@@ -26,6 +26,8 @@ color overlap additive
 
 active connected gears draw same color thin rim or dashed axises connection 
 
+something like dust, relief, faint notch per gear so rotation is visible before anything is painted
+
 #### deferred
 
 webGPU with true HDR support to have additive color pop above 256 on canvas
@@ -53,7 +55,7 @@ mouse wheel and 2 finger gesture to increase/decrease selected gear rot freq
 
 add pan zoom (canvas events outside gears). 
 
-
+global time speed slider of simulation
 
 ### draw tools 
 
@@ -73,8 +75,14 @@ add tool select picker like in typical paint soft to select fill tool to fill wh
 
 - gear's surface a tex buffer or fixed slots with for example hex material storages
 - surface (or slots) near rim or whole gears tile with it
-- separate mode in that material consist from particles, so draw and redistribute is move particles. add mass and friction, so particles can slip from gears if rotation speed create such force
 
+### particle mode
+
+- separate mode in that material consist from particles, so draw and redistribute is move particles. no color exchange, only particles movement
+
+checkbox enable mass and friction, so particles can slip from gears if rotation speed create such force
+
+note in free particle mode without gravity, if mass enabled - then particles can roll out of gear
 
 ### particle gravity mode
 
