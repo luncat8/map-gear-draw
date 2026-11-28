@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Map Gears — material prototype</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05070c;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:#9fb4d0;-webkit-user-select:none;user-select:none}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:crosshair}
+
+  #panel{position:fixed;top:12px;left:12px;width:238px;padding:12px 12px 10px;
+    background:rgba(10,14,22,.82);border:1px solid rgba(90,130,190,.22);
+    border-radius:12px;backdrop-filter:blur(8px);font-size:11px;z-index:10}
+  #panel .title{font-size:11px;letter-spacing:.18em;color:#7fa6d8;margin-bottom:10px}
+  .row{display:flex;align-items:center;gap:8px;margin:6px 0}
+  .row span{width:54px;color:#7d94b3;font-size:10px}
+  .row input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:3px;
+    border-radius:2px;background:#1c2637;outline:none}
+  .row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;
+    border-radius:50%;background:#4d9dff;cursor:pointer;box-shadow:0 0 6px #4d9dff88}
+  .row input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;
+    background:#4d9dff;cursor:pointer}
+  .row b{width:32px;text-align:right;color:#b9d0ee;font-weight:500;font-size:10px}
+  button{width:100%;margin-top:10px;padding:7px;border-radius:8px;cursor:pointer;
+    background:#16233a;color:#9fc6ff;border:1px solid rgba(90,140,220,.35);
+    font-family:inherit;font-size:11px;letter-spacing:.08em;transition:.15s}
+  button:hover{background:#1d3050}
+  button.on{background:#1f4a8a;color:#dceaff;border-color:#4d9dff}
+
+  #dock{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;display:flex;
+    align-items:center;gap:12px;padding:8px 12px;border-radius:12px;
+    background:rgba(10,14,22,.82);border:1px solid rgba(90,130,190,.22);
+    backdrop-filter:blur(8px);z-index:10}
+  #palette{display:flex;gap:6px}
+  .sw{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+    transition:.15s}
+  .sw.sel{border-color:#fff;transform:scale(1.15)}
+  #drawBtn{width:auto;margin:0;padding:6px 12px}
+
+  #hud{position:fixed;top:12px;right:12px;padding:8px 12px;border-radius:10px;
+    background:rgba(10,14,22,.7);border:1px solid rgba(90,130,190,.18);
+    font-size:10px;line-height:1.7;color:#7d94b3;text-align:right;z-index:10;min-width:150px}
+  #hud b{color:#b9d0ee;font-weight:500}
+  #tip{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;font-size:10px;
+    color:#44608a;letter-spacing:.05em;z-index:9;pointer-events:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="title">MAP&nbsp;GEARS</div>
+  <div class="row"><span>Small</span><input id="nSmall" type="range" min="0" max="14" value="5"><b id="vSmall">5</b></div>
+  <div class="row"><span>Medium</span><input id="nMed" type="range" min="0" max="12" value="4"><b id="vMed">4</b></div>
+  <div class="row"><span>Large</span><input id="nLarge" type="range" min="0" max="10" value="3"><b id="vLarge">3</b></div>
+  <div class="row"><span>Size</span><input id="size" type="range" min="60" max="170" value="100"><b id="vSize">1.00</b></div>
+  <div class="row"><span>Speed</span><input id="speed" type="range" min="10" max="300" value="100"><b id="vSpeed">1.00</b></div>
+  <button id="regen">⟳ REGENERATE</button>
+</div>
+
+<div id="hud">—</div>
+<div id="tip">hover = select · hold = draw (delay) · wheel / 2‑finger drag = gear speed</div>
+
+<div id="dock">
+  <div id="palette"></div>
+  <button id="drawBtn" class="on">✏ DRAW</button>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ══════════════════════════════════════════════════════════════
+   CANVAS
+   ══════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+}
+window.addEventListener('resize', resize);
+
+/* ══════════════════════════════════════════════════════════════
+   CONFIG / STATE
+   ══════════════════════════════════════════════════════════════ */
+const BASE_R = { small: 24, med: 40, large: 64 };
+const DRAW_DELAY = 280;               // ms between selecting a gear and being able to draw on it
+const MAX_OMEGA  = 14;
+
+const cfg = { nSmall: 5, nMed: 4, nLarge: 3, size: 1.0, speed: 1.0 };
+
+const PALETTE = [
+  { r:255, g: 92, b: 48 },   // ember
+  { r: 52, g:214, b:235 },   // cyan
+  { r:120, g:255, b:110 },   // lime
+  { r:180, g: 92, b:255 },   // violet
+  { r:255, g:200, b: 60 },   // gold
+  { r:255, g: 80, b:160 },   // rose
+];
+let currentColor = PALETTE[0];
+let drawMode = true;
+
+let gears = [];
+let pairs = [];
+let comps = [];
+let nextId = 1;
+
+/* ══════════════════════════════════════════════════════════════
+   GEAR MODEL
+   ══════════════════════════════════════════════════════════════ */
+function makeGear(x, y, r, type){
+  const g = {
+    id: nextId++,
+    x, y, r, type,
+    angle: Math.random() * Math.PI * 2,
+    omega: 0,
+    amt: 0,                                 // material amount 0..1
+    col: { r:255, g:255, b:255 },           // material colour
+    tooth: Math.max(3, Math.min(8, r * 0.11)),
+    teeth: Math.max(7, Math.round(r / 3.2)),
+    links: [],
+    comp: -1,
+  };
+  gears.push(g);
+  return g;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   LAYOUT GENERATION
+   ══════════════════════════════════════════════════════════════ */
+function findSpot(r){
+  for (let attempt = 0; attempt < 220; attempt++){
+    const p = gears[(Math.random() * gears.length) | 0];
+    const mode = Math.random();
+    let x, y;
+
+    if (mode < 0.18){
+      /* --- concentric (needs >30% size difference) --- */
+      const diff = Math.abs(r - p.r) / Math.max(r, p.r);
+      if (diff < 0.32) continue;
+      x = p.x; y = p.y;
+    } else if (mode < 0.78){
+      /* --- rim to rim (meshed) --- */
+      const a = Math.random() * Math.PI * 2;
+      x = p.x + Math.cos(a) * (p.r + r);
+      y = p.y + Math.sin(a) * (p.r + r);
+    } else {
+      /* --- loose overlap --- */
+      const a = Math.random() * Math.PI * 2;
+      const d = (p.r + r) * (0.46 + Math.random() * 0.34);
+      x = p.x + Math.cos(a) * d;
+      y = p.y + Math.sin(a) * d;
+    }
+
+    const m = r * 1.16;
+    if (x - m < 10 || x + m > W - 10 || y - m < 10 || y + m > H - 10) continue;
+
+    let ok = true;
+    for (const g of gears){
+      const d = Math.hypot(g.x - x, g.y - y);
+      if (d < 2.5){
+        /* same centre — allowed only if size difference > 30% */
+        if (Math.abs(g.r - r) / Math.max(g.r, r) <= 0.32){ ok = false; break; }
+        continue;
+      }
+      /* avoid swallowing / near-total containment */
+      if (d < Math.max(g.r, r) * 0.62){ ok = false; break; }
+    }
+    if (ok) return { x, y };
+  }
+  return null;
+}
+
+function generate(){
+  gears = []; pairs = []; comps = []; nextId = 1;
+  selectedGear = null; hoverGear = null;
+
+  const counts = [cfg.nSmall, cfg.nMed, cfg.nLarge];
+  const types  = ['small', 'med', 'large'];
+  const sizes  = [
+    BASE_R.small * cfg.size,
+    BASE_R.med   * cfg.size,
+    BASE_R.large * cfg.size,
+  ];
+
+  const queue = [];
+  for (let t = 0; t < 3; t++)
+    for (let i = 0; i < counts[t]; i++) queue.push(t);
+
+  if (!queue.length) return;
+
+  /* shuffle */
+  for (let i = queue.length - 1; i > 0; i--){
+    const j = (Math.random() * (i + 1)) | 0;
+    const tmp = queue[i]; queue[i] = queue[j]; queue[j] = tmp;
+  }
+
+  /* seed gear in the middle */
+  const t0 = queue.shift();
+  makeGear(W / 2, H / 2, sizes[t0], types[t0]);
+
+  for (const t of queue){
+    const r = sizes[t];
+    const pos = findSpot(r);
+    if (pos) makeGear(pos.x, pos.y, r, types[t]);
+  }
+
+  buildLinks();
+  buildPairs();
+  buildComponents();
+  initSpeeds();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CONNECTIONS
+   ══════════════════════════════════════════════════════════════ */
+function buildLinks(){
+  for (const g of gears) g.links = [];
+
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+
+      if (d < 2.5){
+        /* concentric: same centre + >30% size difference → same angular velocity */
+        const diff = Math.abs(a.r - b.r) / Math.max(a.r, b.r);
+        if (diff > 0.30){
+          a.links.push({ g: b, kind: 'conc' });
+          b.links.push({ g: a, kind: 'conc' });
+        }
+      } else if (Math.abs(d - (a.r + b.r)) < 5){
+        /* rims touching → meshed, opposite rotation with gear ratio */
+        a.links.push({ g: b, kind: 'mesh' });
+        b.links.push({ g: a, kind: 'mesh' });
+      }
+    }
+  }
+}
+
+/* overlapping gear pairs — these exchange material */
+function buildPairs(){
+  pairs = [];
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < a.r + b.r - 1){
+        pairs.push({ a, b, active: false, col: null });
+      }
+    }
+  }
+}
+
+function buildComponents(){
+  comps = [];
+  for (const g of gears) g.comp = -1;
+
+  for (const g of gears){
+    if (g.comp >= 0) continue;
+    const idx = comps.length;
+    const list = [];
+    const stack = [g];
+    g.comp = idx;
+    while (stack.length){
+      const cur = stack.pop();
+      list.push(cur);
+      for (const l of cur.links){
+        if (l.g.comp < 0){ l.g.comp = idx; stack.push(l.g); }
+      }
+    }
+    comps.push(list);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ROTATION PROPAGATION
+   ══════════════════════════════════════════════════════════════ */
+function propagate(root){
+  const seen = new Set([root]);
+  const q = [root];
+
+  while (q.length){
+    const g = q.shift();
+    for (const l of g.links){
+      if (seen.has(l.g)) continue;
+      seen.add(l.g);
+      l.g.omega = (l.kind === 'conc')
+        ? g.omega
+        : -g.omega * g.r / l.g.r;
+      if (l.g.omega >  MAX_OMEGA) l.g.omega =  MAX_OMEGA;
+      if (l.g.omega < -MAX_OMEGA) l.g.omega = -MAX_OMEGA;
+      q.push(l.g);
+    }
+  }
+}
+
+function initSpeeds(){
+  for (const list of comps){
+    const root = list[0];
+    const s = cfg.speed * (0.6 + Math.random() * 0.8) * (Math.random() < 0.5 ? -1 : 1);
+    root.omega = s;
+    propagate(root);
+  }
+}
+
+function setSpeed(g, w){
+  g.omega = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, w));
+  propagate(g);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MATERIAL
+   ══════════════════════════════════════════════════════════════ */
+function paintGear(g){
+  g.col = { r: currentColor.r, g: currentColor.g, b: currentColor.b };
+  g.amt = 1;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   PATH BUILDER (gear silhouette)
+   ══════════════════════════════════════════════════════════════ */
+const TOOTH_SEQ = [
+  [0.00, 0],
+  [0.15, 1],
+  [0.40, 1],
+  [0.55, 0],
+  [0.78, 0],
+];
+
+function pathGear(c, g){
+  const step  = Math.PI * 2 / g.teeth;
+  const rRoot = g.r;
+  const rTip  = g.r + g.tooth;
+
+  c.beginPath();
+  let first = true;
+  for (let i = 0; i < g.teeth; i++){
+    const a = g.angle + i * step;
+    for (let k = 0; k < TOOTH_SEQ.length; k++){
+      const ang = a + TOOTH_SEQ[k][0] * step;
+      const rr  = TOOTH_SEQ[k][1] ? rTip : rRoot;
+      const px  = g.x + Math.cos(ang) * rr;
+      const py  = g.y + Math.sin(ang) * rr;
+      if (first){ c.moveTo(px, py); first = false; }
+      else c.lineTo(px, py);
+    }
+  }
+  c.closePath();
+}
+
+const compHue = c => (c * 67 + 195) % 360;
+
+/* ══════════════════════════════════════════════════════════════
+   POINTER / SELECTION STATE
+   ══════════════════════════════════════════════════════════════ */
+let hoverGear = null;
+let selectedGear = null;
+let lastHoverChange = 0;
+
+let pointerDown = false;
+let downTime = 0;
+let downPos = { x: 0, y: 0 };
+let curPos  = { x: 0, y: 0 };
+
+const pointers = new Map();
+let gestureStartY = null;
+let gestureStartOmega = 0;
+
+function gearAt(x, y){
+  for (let i = gears.length - 1; i >= 0; i--){
+    const g = gears[i];
+    if (Math.hypot(g.x - x, g.y - y) < g.r + g.tooth) return g;
+  }
+  return null;
+}
+
+function avgPointerY(){
+  let s = 0, n = 0;
+  for (const p of pointers.values()){ s += p.y; n++; }
+  return n ? s / n : 0;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   UPDATE
+   ══════════════════════════════════════════════════════════════ */
+function update(dt, now){
+  /* --- rotation --- */
+  for (const g of gears) g.angle += g.omega * dt;
+
+  /* --- material redistribution across overlapping gears --- */
+  for (const p of pairs){
+    const a = p.a, b = p.b;
+
+    if (!p.active){
+      if ((a.amt < 0.04 && b.amt > 0.12) || (b.amt < 0.04 && a.amt > 0.12)){
+        p.active = true;
+        p.col = a.amt > b.amt
+          ? { r: a.col.r, g: a.col.g, b: a.col.b }
+          : { r: b.col.r, g: b.col.g, b: b.col.b };
+      }
+    }
+
+    if (p.active){
+      const mean = (a.amt + b.amt) * 0.5;
+      const k = Math.min(1, dt * 2.6);
+
+      a.amt += (mean - a.amt) * k;
+      b.amt += (mean - b.amt) * k;
+      a.col = p.col;
+      b.col = p.col;
+
+      if (Math.abs(a.amt - b.amt) < 0.008){
+        a.amt = b.amt = mean;
+        p.active = false;
+      }
+      if (a.amt + b.amt < 0.01) p.active = false;
+    }
+  }
+
+  /* --- delayed selection settle (hover) --- */
+  if (!pointerDown && hoverGear !== selectedGear && now - lastHoverChange > 150){
+    selectedGear = hoverGear;
+  }
+
+  /* --- drawing (with the selection→draw delay) --- */
+  if (pointerDown && drawMode && selectedGear && pointers.size < 2){
+    const t0 = Math.max(downTime, lastHoverChange);
+    const moved = Math.hypot(curPos.x - downPos.x, curPos.y - downPos.y);
+    if (now - t0 > DRAW_DELAY && moved < 44){
+      paintGear(selectedGear);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   RENDER
+   ══════════════════════════════════════════════════════════════ */
+function drawGrid(){
+  ctx.strokeStyle = 'rgba(38,58,92,0.20)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const s = 64;
+  for (let x = 0; x < W; x += s){ ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+  for (let y = 0; y < H; y += s){ ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  ctx.stroke();
+}
+
+function render(now){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#070910';
+  ctx.fillRect(0, 0, W, H);
+  drawGrid();
+
+  /* ---- 1. opaque gear bodies ---- */
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#0c1018';
+  for (const g of gears){
+    pathGear(ctx, g);
+    ctx.fill();
+  }
+
+  /* ---- 2. material, additive ---- */
+  ctx.globalCompositeOperation = 'lighter';
+  for (const g of gears){
+    if (g.amt < 0.004) continue;
+    const a = Math.min(1, g.amt) * 0.85;
+    pathGear(ctx, g);
+    ctx.fillStyle = `rgba(${g.col.r|0},${g.col.g|0},${g.col.b|0},${a.toFixed(3)})`;
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* ---- 3. gear structure ---- */
+  for (const g of gears){
+    pathGear(ctx, g);
+    ctx.strokeStyle = 'rgba(108,140,192,0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, Math.max(3, g.r * 0.12), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(108,140,192,0.5)';
+    ctx.stroke();
+
+    /* 4 spokes */
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++){
+      const a = g.angle * 0.35 + i * Math.PI / 2;
+      ctx.moveTo(g.x + Math.cos(a) * g.r * 0.16, g.y + Math.sin(a) * g.r * 0.16);
+      ctx.lineTo(g.x + Math.cos(a) * g.r * 0.84, g.y + Math.sin(a) * g.r * 0.84);
+    }
+    ctx.strokeStyle = 'rgba(90,120,170,0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  /* ---- 4. component rims + dashed axis links ---- */
+  for (const g of gears){
+    const hue = compHue(g.comp);
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},80%,62%,0.22)`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.setLineDash([4, 7]);
+  ctx.lineWidth = 1;
+  for (const g of gears){
+    const hue = compHue(g.comp);
+    for (const l of g.links){
+      if (l.g.id < g.id) continue;
+      ctx.beginPath();
+      ctx.moveTo(g.x, g.y);
+      ctx.lineTo(l.g.x, l.g.y);
+      ctx.strokeStyle = `hsla(${hue},85%,66%,0.30)`;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  /* ---- 5. selection / hover ---- */
+  if (selectedGear && gears.indexOf(selectedGear) >= 0){
+    const hue = compHue(selectedGear.comp);
+    pathGear(ctx, selectedGear);
+    ctx.strokeStyle = `hsla(${hue},95%,70%,0.9)`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(selectedGear.x, selectedGear.y, selectedGear.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},95%,72%,0.55)`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  if (hoverGear && hoverGear !== selectedGear){
+    pathGear(ctx, hoverGear);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+
+  /* ---- 6. draw-charge indicator ---- */
+  if (pointerDown && drawMode && selectedGear && pointers.size < 2){
+    const t0 = Math.max(downTime, lastHoverChange);
+    const ch = Math.min(1, (now - t0) / DRAW_DELAY);
+
+    ctx.beginPath();
+    ctx.arc(curPos.x, curPos.y, 16, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,200,255,0.18)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    if (ch < 1){
+      ctx.beginPath();
+      ctx.arc(curPos.x, curPos.y, 16, -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2);
+      ctx.strokeStyle = 'rgba(120,200,255,0.95)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MAIN LOOP
+   ══════════════════════════════════════════════════════════════ */
+let last = performance.now();
+function frame(now){
+  let dt = (now - last) / 1000;
+  last = now;
+  dt = Math.min(dt, 0.05);
+
+  update(dt, now);
+  render(now);
+  updateHUD();
+
+  requestAnimationFrame(frame);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   INPUT
+   ══════════════════════════════════════════════════════════════ */
+function localPoint(e){
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const p = localPoint(e);
+  pointers.set(e.pointerId, p);
+  curPos = p;
+
+  /* ---- two-finger gesture start ---- */
+  if (pointers.size === 2){
+    gestureStartY = avgPointerY();
+    gestureStartOmega = selectedGear ? selectedGear.omega : 0;
+    pointerDown = false;
+    return;
+  }
+  if (pointers.size > 2) return;
+
+  pointerDown = true;
+  downTime = performance.now();
+  downPos = { x: p.x, y: p.y };
+
+  const g = gearAt(p.x, p.y);
+  if (g !== selectedGear){
+    selectedGear = g;
+    lastHoverChange = downTime;
+  }
+  hoverGear = g;
+});
+
+canvas.addEventListener('pointermove', e => {
+  const p = localPoint(e);
+  curPos = p;
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+
+  /* ---- two-finger drag → gear speed ---- */
+  if (pointers.size >= 2){
+    if (gestureStartY !== null && selectedGear){
+      const dy = gestureStartY - avgPointerY();
+      if (Math.abs(dy) > 3){
+        setSpeed(selectedGear, gestureStartOmega + dy * 0.012);
+      }
+    }
+    return;
+  }
+
+  const g = gearAt(p.x, p.y);
+  if (g !== hoverGear){
+    hoverGear = g;
+    lastHoverChange = performance.now();
+  }
+});
+
+function releasePointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) gestureStartY = null;
+  if (pointers.size === 0){
+    pointerDown = false;
+  }
+}
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+
+canvas.addEventListener('pointerleave', () => {
+  if (!pointerDown){
+    hoverGear = null;
+    lastHoverChange = performance.now();
+  }
+});
+
+/* ---- wheel → selected gear rotational frequency ---- */
+canvas.addEventListener('wheel', e => {
+  if (!selectedGear) return;
+  e.preventDefault();
+
+  const dir = Math.sign(e.deltaY);
+  const factor = Math.pow(1.16, -dir);
+  let w = selectedGear.omega * factor;
+
+  if (Math.abs(w) < 0.06) w = 0.06 * (w < 0 ? -1 : 1);
+  setSpeed(selectedGear, w);
+}, { passive: false });
+
+/* ══════════════════════════════════════════════════════════════
+   UI WIRING
+   ══════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+function bindSlider(id, valId, fn, fmt){
+  const el = $(id), out = $(valId);
+  const apply = () => {
+    const v = +el.value;
+    out.textContent = fmt ? fmt(v) : v;
+    fn(v);
+  };
+  el.addEventListener('input', apply);
+  apply();
+  return el;
+}
+
+const sSmall = bindSlider('nSmall', 'vSmall', v => cfg.nSmall = v);
+const sMed   = bindSlider('nMed',   'vMed',   v => cfg.nMed   = v);
+const sLarge = bindSlider('nLarge', 'vLarge', v => cfg.nLarge = v);
+const sSize  = bindSlider('size',   'vSize',  v => cfg.size = v / 100, v => (v / 100).toFixed(2));
+const sSpeed = bindSlider('speed',  'vSpeed', v => cfg.speed = v / 100, v => (v / 100).toFixed(2));
+
+/* regenerate on count change (debounced) */
+let regenTimer = 0;
+[sSmall, sMed, sLarge].forEach(el => {
+  el.addEventListener('input', () => {
+    clearTimeout(regenTimer);
+    regenTimer = setTimeout(generate, 220);
+  });
+});
+
+/* size / speed changes: rebuild layout on size change, rescale speeds on speed change */
+sSize.addEventListener('change', generate);
+sSpeed.addEventListener('change', () => {
+  for (const list of comps){
+    const root = list[0];
+    root.omega = Math.sign(root.omega || 1) * cfg.speed;
+    propagate(root);
+  }
+});
+
+$('regen').addEventListener('click', generate);
+
+/* palette */
+const paletteEl = $('palette');
+PALETTE.forEach((c, i) => {
+  const d = document.createElement('div');
+  d.className = 'sw' + (i === 0 ? ' sel' : '');
+  d.style.background = `rgb(${c.r},${c.g},${c.b})`;
+  d.style.boxShadow = `0 0 10px rgba(${c.r},${c.g},${c.b},0.55)`;
+  d.addEventListener('click', () => {
+    currentColor = c;
+    [...paletteEl.children].forEach(x => x.classList.remove('sel'));
+    d.classList.add('sel');
+  });
+  paletteEl.appendChild(d);
+});
+
+/* draw mode toggle */
+$('drawBtn').addEventListener('click', e => {
+  drawMode = !drawMode;
+  e.currentTarget.classList.toggle('on', drawMode);
+});
+
+/* ══════════════════════════════════════════════════════════════
+   HUD
+   ══════════════════════════════════════════════════════════════ */
+const hudEl = $('hud');
+let hudAcc = 0;
+
+function updateHUD(){
+  if (!selectedGear || gears.indexOf(selectedGear) < 0){
+    hudEl.innerHTML = 'no gear<br><b>hover the map</b>';
+    return;
+  }
+  const g = selectedGear;
+  const hue = compHue(g.comp);
+  hudEl.innerHTML =
+    `<b>gear #${g.id}</b> · ${g.type}<br>` +
+    `r <b>${g.r.toFixed(0)}</b> · teeth <b>${g.teeth}</b><br>` +
+    `ω <b style="color:hsl(${hue},85%,70%)">${g.omega >= 0 ? '+' : ''}${g.omega.toFixed(2)}</b> rad/s<br>` +
+    `mat <b>${(g.amt * 100) | 0}%</b> · comp <b>${g.comp}</b><br>` +
+    `<span style="color:#4d6a8f">${cfg.size.toFixed(2)}× size · ${cfg.speed.toFixed(2)}× speed</span>`;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   BOOT
+   ══════════════════════════════════════════════════════════════ */
+resize();
+generate();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

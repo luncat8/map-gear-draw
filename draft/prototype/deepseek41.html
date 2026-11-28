@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>gear map · material flux</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh;
+            background: #1a1e2a;
+            display: flex; justify-content: center; align-items: center;
+            font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+        }
+        .container {
+            background: #0e121c;
+            border-radius: 2rem;
+            padding: 1.5rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        }
+        canvas {
+            display: block; width: 900px; height: 600px;
+            border-radius: 1.2rem;
+            box-shadow: inset 0 0 30px #00000055, 0 0 0 1px #2f3b4e;
+            cursor: crosshair;
+        }
+        .info-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-top: 0.9rem; color: #b7c7e0; font-size: 0.95rem;
+            padding: 0 0.3rem;
+        }
+        .hint { display: flex; gap: 0.8rem; align-items: center; }
+        .hint span {
+            display: inline-block; width: 12px; height: 12px;
+            border-radius: 50%; margin-right: 5px;
+        }
+        .clear-btn {
+            background: #232b3a; border: none; color: #ccddf5;
+            padding: 0.4rem 1.2rem; border-radius: 2rem;
+            font-weight: 500; cursor: pointer; transition: 0.2s;
+            box-shadow: 0 2px 6px #00000050; letter-spacing: 0.3px;
+        }
+        .clear-btn:hover { background: #2f3a4e; color: white; }
+        .badge {
+            background: #1e2635; padding: 0.2rem 0.9rem;
+            border-radius: 2rem; color: #98b1dd; font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <canvas id="gearCanvas" width="900" height="600"></canvas>
+    <div class="info-bar">
+        <div class="hint">
+            <span style="background:#ff6b6b;"></span> click to place material
+            <span style="background:#4ecdc4; margin-left:1rem;"></span> gear surface
+            <span style="background:#ffe66d; margin-left:1rem;"></span> active connection
+        </div>
+        <div>
+            <span class="badge" id="stats">0 gears</span>
+            <button class="clear-btn" id="clearBtn">clear material</button>
+        </div>
+    </div>
+</div>
+<script>
+    (function() {
+        const canvas = document.getElementById('gearCanvas');
+        const ctx = canvas.getContext('2d');
+        const statsSpan = document.getElementById('stats');
+
+        // ---------- parameters ----------
+        const BASE_RADIUS = 58;
+        const SURFACE_COLOR_EMPTY = '#2a3444';
+        const SURFACE_COLOR_EMPTY_OVERLAY = '#354153';
+
+        // ---------- data (declared ONCE) ----------
+        let gears = [];
+        let materialData = [];
+        let relTypes = [];
+        let overlapPairs = [];
+
+        let time = 0;
+        let animationFrame;
+
+        // ----- helpers -----
+        function dist(x1, y1, x2, y2) {
+            return Math.hypot(x1 - x2, y1 - y2);
+        }
+
+        // ----- initialize gears with overlaps and concentric relations -----
+        function buildGearLayout() {
+            const g = [];
+
+            // gear 0 : large base gear
+            g.push({ x: 380, y: 280, r: BASE_RADIUS, rotSpeed: 0.006, angle: 0 });
+
+            // gear 1 : concentric with gear0, 40% smaller
+            const r1 = BASE_RADIUS * 0.6;
+            g.push({ x: 380, y: 280, r: r1, rotSpeed: 0.006, angle: 0 });
+
+            // gear 2 : touches gear0 rim
+            const r2 = 42;
+            const angle2 = 0.3;
+            const dx2 = (BASE_RADIUS + r2) * Math.cos(angle2);
+            const dy2 = (BASE_RADIUS + r2) * Math.sin(angle2);
+            g.push({ x: 380 + dx2, y: 280 + dy2, r: r2, rotSpeed: 0.006, angle: 0.2 });
+
+            // gear 3 : touches gear2 rim
+            const r3 = 32;
+            const angle3 = angle2 + 0.9;
+            const dx3 = (r2 + r3) * Math.cos(angle3);
+            const dy3 = (r2 + r3) * Math.sin(angle3);
+            g.push({ x: g[2].x + dx3, y: g[2].y + dy3, r: r3, rotSpeed: 0.006, angle: 1.0 });
+
+            // gear 4 : overlaps gear3 (partial)
+            const r4 = 36;
+            g.push({ x: 0, y: 0, r: r4, rotSpeed: 0.006, angle: 0.5 });
+            const overlapFactor = 0.62;
+            const d34 = (g[3].r + r4) * overlapFactor;
+            const angle34 = 2.3;
+            g[4].x = g[3].x + d34 * Math.cos(angle34);
+            g[4].y = g[3].y + d34 * Math.sin(angle34);
+
+            // gear 5 : concentric with gear2, 45% smaller
+            const r5 = r2 * 0.55;
+            g.push({ x: g[2].x, y: g[2].y, r: r5, rotSpeed: 0.006, angle: 0.8 });
+
+            // gear 6 : touches gear5 rim
+            const r6 = 28;
+            const d56 = r5 + r6;
+            const angle56 = 2.0;
+            g.push({
+                x: g[5].x + d56 * Math.cos(angle56),
+                y: g[5].y + d56 * Math.sin(angle56),
+                r: r6, rotSpeed: 0.006, angle: 0.9
+            });
+
+            // gear 7 : overlaps gear6 (partial)
+            const r7 = 34;
+            const d67 = (r6 + r7) * 0.7;
+            const angle67 = 4.1;
+            g.push({
+                x: g[6].x + d67 * Math.cos(angle67),
+                y: g[6].y + d67 * Math.sin(angle67),
+                r: r7, rotSpeed: 0.006, angle: 1.2
+            });
+
+            // gear 8 : concentric with gear7, 35% smaller
+            const r8 = r7 * 0.65;
+            g.push({ x: g[7].x, y: g[7].y, r: r8, rotSpeed: 0.006, angle: 2.1 });
+
+            for (let gg of g) gg.rotSpeed = 0.005;
+            return g;
+        }
+
+        // ----- build connections -----
+        function buildConnections(gearList) {
+            const n = gearList.length;
+            const adj = Array(n).fill().map(() => []);
+            const relType = Array(n).fill().map(() => Array(n).fill(null));
+
+            for (let i = 0; i < n; i++) {
+                for (let j = i + 1; j < n; j++) {
+                    const a = gearList[i];
+                    const b = gearList[j];
+                    const d = dist(a.x, a.y, b.x, b.y);
+
+                    // concentric
+                    if (d < 1.0) {
+                        const rMax = Math.max(a.r, b.r);
+                        const rMin = Math.min(a.r, b.r);
+                        if (rMax > 0 && (rMax - rMin) / rMax > 0.30) {
+                            adj[i].push({ to: j, type: 'concentric' });
+                            adj[j].push({ to: i, type: 'concentric' });
+                            relType[i][j] = 'concentric';
+                            relType[j][i] = 'concentric';
+                            continue;
+                        }
+                    }
+
+                    // rim touch
+                    const sumR = a.r + b.r;
+                    if (Math.abs(d - sumR) < 1.5) {
+                        adj[i].push({ to: j, type: 'rim' });
+                        adj[j].push({ to: i, type: 'rim' });
+                        relType[i][j] = 'rim';
+                        relType[j][i] = 'rim';
+                    }
+                }
+            }
+
+            // overlaps (not touching, not concentric)
+            const overlaps = [];
+            for (let i = 0; i < n; i++) {
+                for (let j = i + 1; j < n; j++) {
+                    const a = gearList[i];
+                    const b = gearList[j];
+                    const d = dist(a.x, a.y, b.x, b.y);
+                    const sumR = a.r + b.r;
+                    const areConcentric = relType[i][j] === 'concentric';
+                    const areRimTouch = relType[i][j] === 'rim';
+                    if (!areConcentric && !areRimTouch && d < sumR - 0.5) {
+                        overlaps.push([i, j]);
+                    }
+                }
+            }
+
+            return { adj, relType, overlaps };
+        }
+
+        // ----- assign rotation signs via BFS -----
+        function assignRotationSigns(gearList, adj) {
+            const n = gearList.length;
+            const visited = new Array(n).fill(false);
+            const sign = new Array(n).fill(1);
+
+            for (let start = 0; start < n; start++) {
+                if (visited[start]) continue;
+                visited[start] = true;
+                sign[start] = 1;
+                const queue = [start];
+                while (queue.length > 0) {
+                    const u = queue.shift();
+                    for (let edge of adj[u]) {
+                        const v = edge.to;
+                        if (!visited[v]) {
+                            visited[v] = true;
+                            sign[v] = (edge.type === 'rim') ? -sign[u] : sign[u];
+                            queue.push(v);
+                        }
+                    }
+                }
+            }
+
+            for (let i = 0; i < n; i++) {
+                gearList[i].rotSpeed = 0.005 * sign[i];
+            }
+        }
+
+        function initMaterialData(n) {
+            const mat = [];
+            for (let i = 0; i < n; i++) mat.push({ r: 0, g: 0, b: 0 });
+            return mat;
+        }
+
+        // ----- vector-based material redistribution between overlapping gears -----
+        function redistributeMaterialVector(gears, matData, overlaps) {
+            for (let [i, j] of overlaps) {
+                const a = matData[i];
+                const b = matData[j];
+                const sumA = a.r + a.g + a.b;
+                const sumB = b.r + b.g + b.b;
+                const total = sumA + sumB;
+                if (total < 0.0001) continue;
+
+                const target = total / 2;
+                let newA = { r: 0, g: 0, b: 0 };
+                let newB = { r: 0, g: 0, b: 0 };
+
+                if (sumA > 0.0001 && sumB > 0.0001) {
+                    const avgR = (a.r + b.r) / total;
+                    const avgG = (a.g + b.g) / total;
+                    const avgB = (a.b + b.b) / total;
+                    newA = { r: avgR * target, g: avgG * target, b: avgB * target };
+                    newB = { r: avgR * target, g: avgG * target, b: avgB * target };
+                } else if (sumA > 0.0001) {
+                    const s = 1 / sumA;
+                    newA = { r: a.r * s * target, g: a.g * s * target, b: a.b * s * target };
+                    newB = { r: a.r * s * target, g: a.g * s * target, b: a.b * s * target };
+                } else if (sumB > 0.0001) {
+                    const s = 1 / sumB;
+                    newA = { r: b.r * s * target, g: b.g * s * target, b: b.b * s * target };
+                    newB = { r: b.r * s * target, g: b.g * s * target, b: b.b * s * target };
+                }
+
+                matData[i] = newA;
+                matData[j] = newB;
+            }
+        }
+
+        // ----- draw -----
+        function drawScene() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // gear surfaces
+            for (let i = 0; i < gears.length; i++) {
+                const g = gears[i];
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+                ctx.fillStyle = SURFACE_COLOR_EMPTY;
+                ctx.fill();
+                ctx.strokeStyle = '#4e5b70';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.r * 0.82, 0, Math.PI * 2);
+                ctx.strokeStyle = SURFACE_COLOR_EMPTY_OVERLAY;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // teeth
+                const teethCount = 12;
+                for (let t = 0; t < teethCount; t++) {
+                    const angle = (t / teethCount) * Math.PI * 2 + g.angle * 0.5;
+                    const x1 = g.x + Math.cos(angle) * (g.r - 3);
+                    const y1 = g.y + Math.sin(angle) * (g.r - 3);
+                    const x2 = g.x + Math.cos(angle) * (g.r + 2);
+                    const y2 = g.y + Math.sin(angle) * (g.r + 2);
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.strokeStyle = '#6a7a92';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+
+                // hub
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.r * 0.18, 0, Math.PI * 2);
+                ctx.fillStyle = '#1d2330';
+                ctx.fill();
+                ctx.strokeStyle = '#5a6a82';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+
+            // material overlays (additive)
+            ctx.globalCompositeOperation = 'screen';
+            for (let i = 0; i < gears.length; i++) {
+                const g = gears[i];
+                const mat = materialData[i];
+                const total = mat.r + mat.g + mat.b;
+                if (total < 0.01) continue;
+
+                const alpha = Math.min(1.0, total * 0.8);
+                const r = Math.min(255, Math.floor(mat.r * 280 + 40));
+                const gVal = Math.min(255, Math.floor(mat.g * 280 + 30));
+                const b = Math.min(255, Math.floor(mat.b * 280 + 30));
+
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.r * 0.92, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${r}, ${gVal}, ${b}, ${alpha})`;
+                ctx.fill();
+            }
+            ctx.globalCompositeOperation = 'source-over';
+
+            // rim connections
+            ctx.strokeStyle = '#ffe66d';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([6, 6]);
+            for (let i = 0; i < gears.length; i++) {
+                for (let j = i + 1; j < gears.length; j++) {
+                    if (relTypes[i][j] === 'rim') {
+                        const a = gears[i];
+                        const b = gears[j];
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            ctx.setLineDash([]);
+
+            // concentric markers
+            for (let i = 0; i < gears.length; i++) {
+                for (let j = i + 1; j < gears.length; j++) {
+                    if (relTypes[i][j] === 'concentric') {
+                        const a = gears[i];
+                        ctx.beginPath();
+                        ctx.arc(a.x, a.y, 4, 0, Math.PI * 2);
+                        ctx.fillStyle = '#4ecdc4';
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(a.x, a.y, 8, 0, Math.PI * 2);
+                        ctx.strokeStyle = '#4ecdc4';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        break;
+                    }
+                }
+            }
+
+            statsSpan.textContent = `${gears.length} gears · ${overlapPairs.length} overlaps`;
+        }
+
+        // ----- animation -----
+        function animate() {
+            time += 0.016;
+            for (let g of gears) g.angle += g.rotSpeed * 1.2;
+            redistributeMaterialVector(gears, materialData, overlapPairs);
+            drawScene();
+            animationFrame = requestAnimationFrame(animate);
+        }
+
+        // ----- interaction -----
+        function placeMaterialAt(mx, my) {
+            let closestIdx = -1;
+            let minDist = Infinity;
+            for (let i = 0; i < gears.length; i++) {
+                const g = gears[i];
+                const d = dist(mx, my, g.x, g.y);
+                if (d < g.r && d < minDist) {
+                    minDist = d;
+                    closestIdx = i;
+                }
+            }
+            if (closestIdx === -1) return false;
+            const mat = materialData[closestIdx];
+            mat.r = Math.min(1.0, mat.r + 0.25);
+            mat.g = Math.min(1.0, mat.g + 0.10);
+            mat.b = Math.min(1.0, mat.b + 0.05);
+            return true;
+        }
+
+        function clearAllMaterial() {
+            for (let i = 0; i < materialData.length; i++) {
+                materialData[i] = { r: 0, g: 0, b: 0 };
+            }
+        }
+
+        // ----- init -----
+        function init() {
+            gears = buildGearLayout();
+
+            const { adj, relType, overlaps } = buildConnections(gears);
+            relTypes = relType;
+            overlapPairs = overlaps;
+
+            assignRotationSigns(gears, adj);
+            materialData = initMaterialData(gears.length);
+
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                const mouseX = (e.clientX - rect.left) * scaleX;
+                const mouseY = (e.clientY - rect.top) * scaleY;
+                placeMaterialAt(mouseX, mouseY);
+            });
+
+            document.getElementById('clearBtn').addEventListener('click', clearAllMaterial);
+
+            if (animationFrame) cancelAnimationFrame(animationFrame);
+            animate();
+        }
+
+        init();
+    })();
+</script>
+</body>
+</html>

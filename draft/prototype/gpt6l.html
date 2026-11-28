@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Material Gear Map</title>
+<style>
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		background: #111719;
+		color: #d9e3df;
+		font: 14px system-ui, sans-serif;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 16px;
+		background: #1b2425;
+		border-bottom: 1px solid #34403d;
+	}
+	header strong { font-size: 15px; }
+	header span { color: #9aaba4; }
+	main { padding: 14px; }
+	canvas {
+		display: block;
+		width: 100%;
+		height: min(74vh, 680px);
+		min-height: 420px;
+		border: 1px solid #34403d;
+		border-radius: 8px;
+		background: #101718;
+		cursor: crosshair;
+		touch-action: none;
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+		align-items: center;
+		margin: 12px 2px 0;
+		color: #aebbb6;
+	}
+	button {
+		padding: 7px 11px;
+		color: #e3ece7;
+		background: #25312e;
+		border: 1px solid #45534e;
+		border-radius: 5px;
+		cursor: pointer;
+	}
+	input[type="color"] {
+		width: 32px;
+		height: 26px;
+		padding: 0;
+		vertical-align: middle;
+		border: 0;
+		background: transparent;
+	}
+	.hint { color: #84958e; }
+</style>
+</head>
+<body>
+<header>
+	<strong>Material Gear Map</strong>
+	<span>Click a gear to add material · drag to move</span>
+</header>
+<main>
+	<canvas id="map"></canvas>
+	<div class="controls">
+		<label>Material <input id="color" type="color" value="#52e0b2"></label>
+		<label>Brush <input id="brush" type="range" min="1" max="5" value="2"></label>
+		<button id="reset">Reset map</button>
+		<span class="hint">Overlapping gears exchange material if one is empty.</span>
+	</div>
+</main>
+<script>
+(() => {
+	const canvas = document.querySelector("#map");
+	const ctx = canvas.getContext("2d");
+	const colorInput = document.querySelector("#color");
+	const brushInput = document.querySelector("#brush");
+
+	let W = 0, H = 0, dpr = 1;
+	let drag = null;
+	let lastTime = 0;
+	let gears = [];
+
+	function makeGear(id, x, y, r, speed) {
+		return { id, x, y, r, angle: Math.random() * 6.28, speed,
+			amount: 0, color: null };
+	}
+
+	function setupGears() {
+		gears = [
+			makeGear("A", W * .30, H * .48, 102, .50),
+			makeGear("B", W * .48, H * .48, 72, -.72),
+			makeGear("C", W * .48, H * .48, 37, .95),
+			makeGear("D", W * .70, H * .40, 82, -.42),
+			makeGear("E", W * .75, H * .68, 54, .62),
+			makeGear("F", W * .23, H * .78, 45, -.8)
+		];
+	}
+
+	function resize() {
+		const rect = canvas.getBoundingClientRect();
+		dpr = Math.max(1, window.devicePixelRatio || 1);
+		W = rect.width;
+		H = rect.height;
+		canvas.width = Math.round(W * dpr);
+		canvas.height = Math.round(H * dpr);
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		setupGears();
+	}
+	window.addEventListener("resize", resize);
+	resize();
+
+	const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+	function links(a, b) {
+		const d = dist(a, b);
+		const concentric = d < 3 &&
+			Math.abs(a.r - b.r) / Math.max(a.r, b.r) > .30;
+		const rimTouch = Math.abs(d - (a.r + b.r)) < 9;
+		return { concentric, rimTouch, overlap: d < a.r + b.r };
+	}
+
+	// Add material only to empty, overlapping gears. Splitting preserves total amount.
+	function redistribute() {
+		for (let pass = 0; pass < 2; pass++) {
+			for (let i = 0; i < gears.length; i++) {
+				for (let j = i + 1; j < gears.length; j++) {
+					const a = gears[i], b = gears[j];
+					if (!links(a, b).overlap) continue;
+					const total = a.amount + b.amount;
+					if (total <= 0) continue;
+
+					if (a.amount > 0 && b.amount === 0) {
+						b.color = a.color;
+						a.amount = total * .5;
+						b.amount = total * .5;
+					} else if (b.amount > 0 && a.amount === 0) {
+						a.color = b.color;
+						a.amount = total * .5;
+						b.amount = total * .5;
+					}
+				}
+			}
+		}
+	}
+
+	// Rotation is derived from the gear relations so connected gears stay synchronized.
+	function updateRotations(dt) {
+		const assigned = new Set();
+		for (const root of gears) {
+			if (assigned.has(root)) continue;
+			root.angle += root.speed * dt;
+			assigned.add(root);
+			const queue = [root];
+
+			while (queue.length) {
+				const a = queue.shift();
+				for (const b of gears) {
+					if (assigned.has(b)) continue;
+					const relation = links(a, b);
+					if (!relation.concentric && !relation.rimTouch) continue;
+
+					const ratio = a.r / b.r;
+					b.speed = relation.concentric ? a.speed : -a.speed * ratio;
+					b.angle += b.speed * dt;
+					assigned.add(b);
+					queue.push(b);
+				}
+			}
+		}
+	}
+
+	function hexRgb(hex) {
+		const n = parseInt(hex.slice(1), 16);
+		return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+	}
+
+	function drawGear(g) {
+		const { x, y, r } = g;
+
+		// Subtle map field.
+		ctx.save();
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2);
+		ctx.clip();
+
+		ctx.fillStyle = "#17211f";
+		ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+		// Radial material field; opacity scales with stored amount.
+		if (g.amount > 0 && g.color) {
+			const [cr, cg, cb] = hexRgb(g.color);
+			const alpha = Math.min(.74, .12 + g.amount * .018);
+			const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+			gradient.addColorStop(0, `rgba(${cr},${cg},${cb},${alpha})`);
+			gradient.addColorStop(1, `rgba(${cr},${cg},${cb},${alpha * .28})`);
+			ctx.fillStyle = gradient;
+			ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+			// Moving flecks make stored material visible in the rotating surface.
+			ctx.save();
+			ctx.translate(x, y);
+			ctx.rotate(g.angle);
+			for (let k = 0; k < 9; k++) {
+				const a = k * Math.PI * 2 / 9;
+				const rr = r * (.27 + (k % 3) * .19);
+				ctx.beginPath();
+				ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 2 + (k % 2), 0, 6.283);
+				ctx.fillStyle = `rgba(${cr},${cg},${cb},${Math.min(.95, alpha + .25)})`;
+				ctx.fill();
+			}
+			ctx.restore();
+		}
+
+		// Gear teeth, drawn as part of the rotating surface.
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(g.angle);
+		const teeth = Math.max(12, Math.round(r / 6));
+		for (let i = 0; i < teeth; i++) {
+			const a = i * Math.PI * 2 / teeth;
+			ctx.save();
+			ctx.rotate(a);
+			ctx.fillStyle = "#40504a";
+			ctx.fillRect(r - 3, -3, 10, 6);
+			ctx.restore();
+		}
+		ctx.restore();
+
+		ctx.restore();
+
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2);
+		ctx.strokeStyle = g.amount > 0 ? "#93b8a9" : "#65756e";
+		ctx.lineWidth = 2;
+		ctx.stroke();
+
+		ctx.beginPath();
+		ctx.arc(x, y, Math.max(7, r * .13), 0, Math.PI * 2);
+		ctx.fillStyle = "#111817";
+		ctx.fill();
+		ctx.strokeStyle = "#64766e";
+		ctx.lineWidth = 2;
+		ctx.stroke();
+
+		ctx.fillStyle = "#d3e1da";
+		ctx.font = "12px system-ui";
+		ctx.textAlign = "center";
+		ctx.fillText(g.id, x, y + 4);
+		ctx.fillStyle = "#91a49b";
+		ctx.font = "11px system-ui";
+		ctx.fillText(g.amount > 0 ? `${Math.round(g.amount)} u` : "empty", x, y + r + 17);
+	}
+
+	function drawConnections() {
+		for (let i = 0; i < gears.length; i++) {
+			for (let j = i + 1; j < gears.length; j++) {
+				const a = gears[i], b = gears[j];
+				const rel = links(a, b);
+				if (!rel.concentric && !rel.rimTouch) continue;
+				ctx.beginPath();
+				ctx.moveTo(a.x, a.y);
+				ctx.lineTo(b.x, b.y);
+				ctx.setLineDash([4, 6]);
+				ctx.strokeStyle = rel.concentric ? "#8e78b055" : "#d3a65b55";
+				ctx.lineWidth = 1;
+				ctx.stroke();
+				ctx.setLineDash([]);
+			}
+		}
+	}
+
+	function render(t) {
+		const dt = Math.min(.05, (t - lastTime) / 1000 || 0);
+		lastTime = t;
+		updateRotations(dt);
+		redistribute();
+
+		ctx.clearRect(0, 0, W, H);
+		ctx.fillStyle = "#101718";
+		ctx.fillRect(0, 0, W, H);
+
+		// Fine background grid.
+		ctx.strokeStyle = "#24302c";
+		ctx.lineWidth = 1;
+		for (let x = 0; x < W; x += 32) {
+			ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+		}
+		for (let y = 0; y < H; y += 32) {
+			ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+		}
+
+		drawConnections();
+		// Draw larger disks first; translucent fills blend where they overlap.
+		[...gears].sort((a, b) => b.r - a.r).forEach(drawGear);
+		requestAnimationFrame(render);
+	}
+	requestAnimationFrame(render);
+
+	function pointerPos(e) {
+		const r = canvas.getBoundingClientRect();
+		return { x: e.clientX - r.left, y: e.clientY - r.top };
+	}
+
+	canvas.addEventListener("pointerdown", e => {
+		const p = pointerPos(e);
+		const hit = [...gears].reverse().find(g => dist(g, p) <= g.r);
+		if (hit) {
+			drag = { gear: hit, dx: p.x - hit.x, dy: p.y - hit.y, moved: false };
+			canvas.setPointerCapture(e.pointerId);
+		}
+	});
+
+	canvas.addEventListener("pointermove", e => {
+		if (!drag) return;
+		const p = pointerPos(e);
+		if (Math.hypot(p.x - drag.gear.x - drag.dx, p.y - drag.gear.y - drag.dy) > 3)
+			drag.moved = true;
+		drag.gear.x = Math.max(drag.gear.r, Math.min(W - drag.gear.r, p.x - drag.dx));
+		drag.gear.y = Math.max(drag.gear.r, Math.min(H - drag.gear.r, p.y - drag.dy));
+	});
+
+	canvas.addEventListener("pointerup", e => {
+		if (!drag) return;
+		if (!drag.moved) {
+			const g = drag.gear;
+			const brush = Number(brushInput.value);
+			g.color = colorInput.value;
+			g.amount += brush;
+		}
+		drag = null;
+	});
+
+	document.querySelector("#reset").addEventListener("click", () => {
+		gears.forEach(g => { g.amount = 0; g.color = null; });
+	});
+})();
+</script>
+</body>
+</html>

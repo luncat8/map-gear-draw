@@ -7,7 +7,7 @@ click to place material on map
 
 there are gears circles on map:
 - some gears overlapped
-- some touch rim and therefore connected and rotated opposite according gear ration
+- some touch rim and therefore connected and rotated opposite, match freq according gears ratio
 - some concentric (>30% size difference): connected and rotated together with same freq
 
 gears has surface that store material and if user place material on map then it draws to it
@@ -16,17 +16,32 @@ overlapped gears redistribute material between them in case of one has material 
 keep color amount so after redistribution render visually show same color because of additive overlap render
 
 
+startup - generate random and fit to view
+
 ### render:
+
+no gears teeth in early development to easy draw and distribute colors make gears just circles. plan teeth for late deferred.
 
 color overlap additive
 
-webGPU with hdr support to have additive color pop above 256 on canvas
+active connected gears draw same color thin rim or dashed axises connection 
+
+#### deferred
+
+webGPU with true HDR support to have additive color pop above 256 on canvas
 
 ### settings
 
-gear number of each type
-average size
-average rotation speed
+- gear number of each type overlapped, connected, concentric
+- average size
+- average rotation speed
+
+- by default gears glass looking transparent, visible background throw it. | opaque
+
+add few color mix and render settings after additive to possible preserve hue and not going to white and add fade slider to fade all existing over time
+
+add button to copy state without colors arrays, and possibility to paste state as url to share.
+
 
 ### ui
 
@@ -36,16 +51,49 @@ hover highlight gear rim and select top gear, also touch/press select top gear t
 
 mouse wheel and 2 finger gesture to increase/decrease selected gear rot freq
 
+add pan zoom (canvas events outside gears). 
+
+
 
 ### draw tools 
+
+implement brush draw on gears circular surface and per pixel redistribution of colors.
 
 brush
 pick color, transparency, radial gradient, shape, animation,
 by default circle brush with cone transparency to rim and animate green...blue color change
 show brush preview
 
-### open questions and possible variants, implement as settings:
+add tool Living brush (constant color source): user place and move Living brush continue to draw under it. while Living brush color source selected - current color sassing works as editor and apply changes to it
+
+
+add tool select picker like in typical paint soft to select fill tool to fill whole gear with color
+
+## open questions and possible variants, implement as settings:
 
 - gear's surface a tex buffer or fixed slots with for example hex material storages
 - surface (or slots) near rim or whole gears tile with it
 - separate mode in that material consist from particles, so draw and redistribute is move particles. add mass and friction, so particles can slip from gears if rotation speed create such force
+
+
+### particle gravity mode
+
+in this mode gears without teeth
+in this mode we look on scene from the side and particles are inside hollow circles and moving by friction vs collision vs gravity like in good object mixer wash machine demos.
+difference is particles are not only restricted by single circle but can fall to other overlapped circles. so it is not 2d but multilayered 2d collision simulation. and if other layers has empty space then particles can fall to it
+
+
+## sound synth - after all
+
+### simple
+only for connected gears
+gear size ~ freq
+speed ~ low modulation ~ teeth touch
+
+### advanced
+do not use size and speed directly
+think what be more interesting and good sound
+
+use :
+- color change | average color of gear | change of average color
+
