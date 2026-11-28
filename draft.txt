@@ -1,0 +1,51 @@
+
+## Map gears drawing: art design prototype for games
+
+useful for games with material conversion, some hidden background flux, realistic magic, etc.
+
+click to place material on map
+
+there are gears circles on map:
+- some gears overlapped
+- some touch rim and therefore connected and rotated opposite according gear ration
+- some concentric (>30% size difference): connected and rotated together with same freq
+
+gears has surface that store material and if user place material on map then it draws to it
+
+overlapped gears redistribute material between them in case of one has material and other is empty.
+keep color amount so after redistribution render visually show same color because of additive overlap render
+
+
+### render:
+
+color overlap additive
+
+webGPU with hdr support to have additive color pop above 256 on canvas
+
+### settings
+
+gear number of each type
+average size
+average rotation speed
+
+### ui
+
+press draw
+
+hover highlight gear rim and select top gear, also touch/press select top gear to draw or interact, add some delay between change selection and draw
+
+mouse wheel and 2 finger gesture to increase/decrease selected gear rot freq
+
+
+### draw tools 
+
+brush
+pick color, transparency, radial gradient, shape, animation,
+by default circle brush with cone transparency to rim and animate green...blue color change
+show brush preview
+
+### open questions and possible variants, implement as settings:
+
+- gear's surface a tex buffer or fixed slots with for example hex material storages
+- surface (or slots) near rim or whole gears tile with it
+- separate mode in that material consist from particles, so draw and redistribute is move particles. add mass and friction, so particles can slip from gears if rotation speed create such force
