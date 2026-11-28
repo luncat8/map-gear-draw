@@ -129,10 +129,8 @@ getObj().data().action()
 
 ## current workstream
 
-[rewritten each phase, never accumulated. only constraints that matter right now. delete lines that stopped mattering.]
-
-e.g. splitting ui.js per plan 0.4: dom_smoke after each move, benches at end only.
-e.g. experiment loader derives scripts from index.html and runs them in one VM context.
+plans written from draft.txt: plan-roadmap.md lists subjects, order and deferred items. no implementation yet —
+index.html is a bare canvas stub. next: implement plan-0.1-gears.md.
 
 ## housekeeping
 

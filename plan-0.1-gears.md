@@ -1,0 +1,71 @@
+# 0.1 gears
+
+model, generation, rotation and rendering of gears as glass circles on a map.
+no teeth, no ink yet — circles only, so layout and motion are proven first.
+
+## gear model
+
+- gear = plain object: x, y, r (world px), angle (rad, accumulated), omega (rad/s, signed), parent (gear id or 0).
+- kind is derived from geometry, never stored:
+	- concentric: same center as parent (dist < 1px), radius ratio <= 0.65 — the >30% size difference rule.
+	- rim-touch: |dist - (r_a + r_b)| <= 0.5px — mechanical pair.
+	- overlapped: dist < r_a + r_b - eps and not concentric — no mechanical link; ink redistribution partner (0.2).
+- z order = array order: concentric child right after its parent, else generation order. top gear = last under a point.
+
+## rotation
+
+- per frame: angle += omega * dt * sim.timeScale.
+- mechanical groups: rim-touch edges (sign flip, ratio match) + concentric edges (same omega). one driver per group — the gear whose omega the user set; at generation the first gear of the group.
+- propagation (on generation and on any omega change): BFS over group edges from the driver:
+	- rim-touch: omega_b = omega_a * (r_a / r_b) * -1
+	- concentric: omega_b = omega_a
+- conflicting loops keep the first assignment.
+
+## generation
+
+- counts define relations: countConnected = rim-touch pairs, countOverlapped = gears added overlapping existing ones, countConcentric = concentric children.
+- radii and |omega| drawn from avg +- spread * random, omega sign varied.
+- base gears: n = countConnected + countOverlapped + 1, random points with min spacing (sum of radii * 1.15), retries, accept what fits.
+- connected: pick bases with free rim space, move one so dist = r_a + r_b exactly, radius ratio 0.4..1.0.
+- overlapped: place each new gear so dist to a random existing gear lies in (|r_a - r_b| + margin, r_a + r_b - 2*eps), concentric with nothing.
+- concentric: child at a random base center, radius ratio 0.25..0.65, same omega sign as parent.
+- a placement that finds no room after retries is skipped — layout always completes.
+- boot: generate with current settings, fit to view. gears.regenerate() is the same path for gui.1.
+
+## camera
+
+- camera.js: world<->screen transforms + fit(). bbox of all circles + 8% margin -> scale + center. pan/zoom arrives in ui.1.
+
+## render
+
+- glass (default): disc fill rgba(255,255,255,0.05), rim stroke 1.5px rgba(255,255,255,0.30), background visible through. opaque option: dark disc fill rgba(10,12,16,0.92) first, rims unchanged.
+- notch: one short radial tick per gear at its angle, center to 0.85r, faint white — makes rotation readable before any ink exists (setting, on by default).
+- connections: each mechanical group gets a stable hue; member rims stroked 1px in that hue over the white rim. dashed axes: line through the two centers (4-4 dash, alpha 0.4); concentric draws a dashed radius instead. setting: off / rims / rims+axes.
+- draw order: background -> per gear (glass disc, ink from 0.2, rim, notch) -> connection overlays -> interaction highlights (ui.1).
+
+## files
+
+- gears.js — model, generation, groups, omega propagation, sim step. edit for layout/motion.
+- camera.js — transforms, fit to view. edit for view mapping.
+- render.js — canvas render pass. edit for visuals.
+- main.js — composer: globals, boot tail, implements nothing.
+- index.html — title 'Map gears', canvas, script order (grows with each plan: ink, input, tools, gui, share before main).
+
+## settings keys
+
+- gears.countOverlapped = 4, gears.countConnected = 3, gears.countConcentric = 2
+- gears.radiusAvg = 110, gears.radiusSpread = 0.55
+- gears.speedAvg = 0.35 (rad/s), gears.speedSpread = 0.8
+- render.glass = true, render.notch = true, render.links = 'rims' (render.js)
+- sim.timeScale = 1 (main.js; consumed by gears and ink)
+
+## validation
+
+L1 per file, L2 at plan close (new boot files).
+
+manual pass:
+- 20 reloads: layout always fits the view, no NaN, no gear half off-screen.
+- small rim-touched gear does exactly the ratio turns vs its driver, opposite direction (ratio 2 -> 2 turns per 1).
+- concentric pair: notches move together, same direction, same speed.
+- overlapped pair: notches fully independent.
+- opaque toggle: background hidden under discs, rims and notches unchanged.
