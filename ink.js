@@ -2,7 +2,7 @@
 // edit for: ink storage, stamps, fade and transfer
 const ink = {
 	tex: 160, surfaces: new Map(),
-	redistMode: 'empty', transferRate: 0.5, fadeHalfLife: 0,
+	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild
