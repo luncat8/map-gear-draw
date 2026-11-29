@@ -34,6 +34,10 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 		per step, both directions, buffer sum conserved per pixel. colors slowly blend; the displayed split
 		shifts as ink moves (non-linear tone map) — intended for this mode.
 - rim-touch gears do not exchange ink (deferred, roadmap).
+- gears differ in radius, so texels differ in area: the lens is walked on the smaller gear's grid and ink is
+	conserved area-weighted (value * r^2); equal radii reduce to the plain buffer sum. smaller -> larger moves
+	bilinear-splat (no holes), larger -> smaller split each texel among the fine texels that sample it.
+- ink.rebuild() refreshes the pair cache; ink.reset() marks it dirty. callers of gears.randomizePositions() call it.
 
 ## fade
 
