@@ -76,7 +76,7 @@ test('pairs include only true overlaps, not concentric or rim contact', () => {
 	assert.equal(ink.pairs[0].fine, gears.items[2]);
 });
 
-test('empty-gear rule moves lens ink in one step, conserves, then idles', () => {
+test('empty-gear rule drains the full side through the lens, then holds', () => {
 	const [a, b] = layout({x: 0, y: 0, r: 100, angle: 0.3}, {x: 120, y: 0, r: 100, angle: 1.1});
 	ink.paint(a, 60, 0, {...brush, size: 40});
 	ink.paint(a, -60, 0, {...brush, size: 40});
@@ -84,13 +84,25 @@ test('empty-gear rule moves lens ink in one step, conserves, then idles', () => 
 	ink.step(1 / 30);
 	assert.ok(ink.surfaces.get(b).total > 0.1);
 	close(amount([a, b]), before, 'conserved');
-	assert.ok(ink.surfaces.get(a).total > 0.1, 'ink outside the lens stays');
-	const snapshot = Float32Array.from(ink.surfaces.get(a).data);
+	assert.ok(ink.surfaces.get(a).total > 0.1, 'ink outside the lens waits for rotation');
+	const waiting = Float32Array.from(ink.surfaces.get(a).data);
+	ink.step(1 / 30);
+	assert.deepEqual(ink.surfaces.get(a).data, waiting, 'nothing new enters a static lens');
+	for (let i = 0; i < 60 && ink.surfaces.get(a).total > 1e-4; i++) {
+		a.angle += 0.1;
+		ink.step(1 / 30);
+	}
+	close(ink.surfaces.get(a).total, 0, 'source drains as rotation carries ink through');
+	close(amount([a, b]), before, 'conserved across the drain');
+	ink.step(1 / 30);
 	ink.paint(a, 60, 0, brush);
 	const repainted = Float32Array.from(ink.surfaces.get(a).data);
 	ink.step(1 / 30);
-	assert.deepEqual(ink.surfaces.get(a).data, repainted, 'pair idles while both hold ink');
-	assert.notDeepEqual(snapshot, repainted);
+	assert.deepEqual(ink.surfaces.get(a).data, repainted, 'fed receiver blocks re-fire');
+	ink.surfaces.get(b).data.fill(0);
+	ink.surfaces.get(b).total = 0;
+	ink.step(1 / 30);
+	assert.ok(ink.surfaces.get(b).total > 0, 'an emptied receiver re-arms the pair');
 });
 
 test('empty-gear rule conserves area-weighted ink across radii both ways', () => {

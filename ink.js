@@ -119,7 +119,7 @@ function inkRebuild() {
 			const b = items[j];
 			const distance = Math.hypot(a.x - b.x, a.y - b.y);
 			if (distance < 1 || distance >= a.r + b.r - 1) continue;
-			ink.pairs.push(a.r <= b.r ? {fine: a, coarse: b} : {fine: b, coarse: a});
+			ink.pairs.push(a.r <= b.r ? {source: null, receiver: null, fine: a, coarse: b} : {source: null, receiver: null, fine: b, coarse: a});
 		}
 	}
 	ink.pairsDirty = false;
@@ -135,7 +135,7 @@ function inkStep(dt) {
 		for (let i = 0; i < ink.pairs.length; i++) {
 			const pair = ink.pairs[i];
 			if (ink.redistMode === 'level') inkLevel(pair.fine, pair.coarse);
-			else inkEmpty(pair.fine, pair.coarse);
+			else inkEmpty(pair.fine, pair.coarse, pair);
 		}
 	}
 }
@@ -210,17 +210,37 @@ function inkLensMap(fine, coarse) {
 	return count;
 }
 
-function inkEmpty(fine, coarse) {
+// the full side latches as the source and drains through the lens each step until it holds
+// nothing — a one-shot swap would strand ink that only later rotates into the lens.
+// the fed receiver latches too (both sides then hold ink: no re-fire) and releases the
+// pair only when it empties, so painting the drained side never ping-pongs back.
+function inkEmpty(fine, coarse, pair) {
 	const fineSurface = ink.surfaces.get(fine);
 	const coarseSurface = ink.surfaces.get(coarse);
 	const fineFull = fineSurface !== undefined && fineSurface.total >= 1e-4;
 	const coarseFull = coarseSurface !== undefined && coarseSurface.total >= 1e-4;
-	if (fineFull === coarseFull) return;
+	if (!pair.source && pair.receiver) {
+		const receiverSurface = ink.surfaces.get(pair.receiver);
+		if (receiverSurface && receiverSurface.total >= 1e-4) return;
+		pair.receiver = null;
+	}
+	if (!pair.source) {
+		if (fineFull === coarseFull) return;
+		pair.source = fineFull ? fine : coarse;
+	}
+	const sourceSurface = ink.surfaces.get(pair.source);
+	if (!sourceSurface || sourceSurface.total < 1e-4) {
+		const receiver = pair.source === fine ? coarse : fine;
+		const receiverSurface = ink.surfaces.get(receiver);
+		pair.receiver = receiverSurface && receiverSurface.total >= 1e-4 ? receiver : null;
+		pair.source = null;
+		return;
+	}
 	const count = inkLensMap(fine, coarse);
 	if (!count) return;
 	const k = (fine.r / coarse.r) * (fine.r / coarse.r);
-	if (fineFull) inkMoveOut(fineSurface, inkSurface(coarse), count, k);
-	else inkMoveIn(coarseSurface, inkSurface(fine), count, k);
+	if (pair.source === fine) inkMoveOut(sourceSurface, inkSurface(coarse), count, k);
+	else inkMoveIn(sourceSurface, inkSurface(fine), count, k);
 }
 
 // bilinear splat: nearest deposits leave hole/double speckle when the two grids are similar in scale.
