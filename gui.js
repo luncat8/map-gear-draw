@@ -22,11 +22,12 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 	input.addEventListener('input', () => {
 		const value = Number(input.value);
 		if (owner === gears) gears.configure(key, value);
+		else if (owner === tools) tools.set(key, value);
 		else owner[key] = value;
 		output.value = input.value;
 		if (mode === 'regen') guiRegenerate();
 		else if (mode === 'speed') gearApplySpeeds();
-		else guiMotionStatus();
+		else if (mode === 'motion') guiMotionStatus();
 	});
 }
 
@@ -40,6 +41,8 @@ function guiInit() {
 		['geometry-controls', gears, 'radiusSpread', 'Size variation', 0, 1, 0.05, 'regen'],
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
+		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
+		['brush-controls', tools, 'flow', 'Ink flow', 0.05, 1, 0.05, 'paint'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
 	for (const binding of bindings) guiRange(...binding);
@@ -55,10 +58,53 @@ function guiInit() {
 		guiRegenerate();
 	});
 	$('fit-view').addEventListener('click', camera.fit);
+	tools.onChange = guiToolStatus;
+	for (const name of ['move', 'brush', 'living', 'fill']) {
+		$(`tool-${name}`).addEventListener('click', () => {
+			tools.select(name);
+		});
+	}
+	$('brush-color').addEventListener('input', event => tools.set('color', event.target.value));
+	$('brush-falloff').addEventListener('change', event => tools.set('falloff', event.target.value));
+	$('add-random-living').addEventListener('click', tools.addRandom);
+	$('remove-source').addEventListener('click', tools.removeSelected);
+	$('new-source-settings').addEventListener('click', () => { tools.select('living'); tools.deselect(); });
+	$('clear-sources').addEventListener('click', tools.clearSources);
+	guiToolStatus();
+	$('clear-ink').addEventListener('click', ink.reset);
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
 	$('pause-motion').addEventListener('click', guiTogglePause);
+}
+
+function guiToolStatus() {
+	for (const name of ['move', 'brush', 'living', 'fill']) {
+		$(`tool-${name}`).setAttribute('aria-pressed', String(tools.active === name));
+	}
+	const hints = {
+		brush: 'Click or drag on a gear to paint.',
+		fill: 'Click a gear to fill it with color.',
+		living: 'Click a gear to place a Living brush; it paints while motion runs.',
+		move: 'Drag a Living marker to move it. Click a marker to edit it.'
+	};
+	$('tool-hint').textContent = hints[tools.active];
+	const living = tools.active === 'living' || tools.active === 'move';
+	$('brush-editor').textContent = living ? (tools.selected ? 'SELECTED LIVING BRUSH' : 'NEW LIVING BRUSH') : 'BRUSH SETTINGS';
+	const editor = tools.editor();
+	for (const key of ['size', 'flow']) {
+		const input = $(`setting-${key}`);
+		input.value = editor[key];
+		input.previousElementSibling.value = input.value;
+	}
+	$('brush-color').value = editor.color;
+	$('brush-falloff').value = editor.falloff;
+	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
+	$('remove-source').disabled = !tools.selected;
+	$('new-source-settings').disabled = !tools.selected;
+	$('clear-hint').hidden = !tools.sources.length;
+	$('clear-sources').disabled = !tools.sources.length;
+	$('add-random-living').disabled = !gears.items.length;
 }
 
 function guiRegenerate() {
@@ -66,6 +112,8 @@ function guiRegenerate() {
 	if (field.value !== '') gears.configure('seed', Number(field.value));
 	field.value = gears.seed;
 	gears.regenerate();
+	ink.reset();
+	tools.reset();
 	render.refresh();
 	camera.fit();
 	$('pending-status').textContent = 'Seed is repeatable';

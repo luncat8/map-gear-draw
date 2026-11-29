@@ -15,6 +15,7 @@ function simulationFrame(now) {
 	const dt = sim.previous === null ? 0 : Math.min(0.05, (now - sim.previous) / 1000);
 	sim.previous = now;
 	gears.step(dt, sim.timeScale);
+	tools.step(dt * sim.timeScale);
 	render.draw();
 	requestAnimationFrame(simulationFrame);
 }

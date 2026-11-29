@@ -24,7 +24,7 @@ h1 span { display: block; margin-top: 4px; color: #7c8b8d; font-size: 9px; lette
 .mode-label { font: 10px ui-monospace, monospace; color: #89999a; letter-spacing: 1.4px; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 312px; height: calc(100dvh - 88px); min-height: 500px; }
 .stage { position: relative; overflow: hidden; background-color: #0c1519; background-image: radial-gradient(#293438 0.7px, transparent 0.7px), radial-gradient(ellipse at 45% 40%, #18262a, #0c1519 72%); background-size: 24px 24px, 100% 100%; }
-canvas { display: block; width: 100%; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .stage-caption, .stage-footer { position: absolute; left: 28px; right: 28px; display: flex; align-items: center; pointer-events: none; font: 9px ui-monospace, monospace; letter-spacing: 1px; color: #80918f; }
 .stage-caption { top: 26px; gap: 10px; }
 .live-dot { width: 5px; height: 5px; border-radius: 50%; background: #a8c4a4; box-shadow: 0 0 10px #a8c4a444; }
@@ -75,3 +75,21 @@ select { max-width: 135px; padding: 5px 7px; font-size: 11px; }
 	.stage-caption, .stage-footer { left: 18px; right: 18px; }
 	.stage-caption { font-size: 8px; }
 }
+
+.tool-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool-button { min-height: 40px; background: transparent; }
+.tool-button[aria-pressed="true"] { background: #284338; border-color: #86c9a4; color: #c9f6d9; }
+.paint-controls { padding: 4px 0 24px; }
+.color-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 11px; }
+input[type="color"] { width: 42px; height: 30px; padding: 2px; border: 1px solid #465653; border-radius: 5px; background: #172226; cursor: pointer; }
+.composition-hint { color: #9baaa3; font-size: 10px; line-height: 1.5; margin: 16px 0; }
+
+.tool-hint { min-height: 30px; color: #a4b7af; font-size: 11px; line-height: 1.5; margin: 12px 0; }
+.living-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.living-actions button, .source-actions button { font-size: 10px; }
+#source-count { color: #8fa49b; font-size: 10px; white-space: nowrap; }
+.editor-label { margin: 16px 0 0; color: #93b3a3; font: 9px ui-monospace, monospace; letter-spacing: 1px; }
+.source-actions { display: flex; gap: 6px; margin-top: 18px; }
+.source-actions button { flex: 1; padding: 8px 4px; }
+button:disabled { opacity: 0.4; cursor: default; }
+.clear-hint { color: #9baaa3; font-size: 10px; line-height: 1.5; margin: 8px 0 0; }

@@ -44,6 +44,17 @@ function renderDisc(ctx, item) {
 	ctx.fill();
 }
 
+function renderInk(ctx, item) {
+	const image = ink.image(item);
+	if (!image) return;
+	ctx.save();
+	ctx.translate(item.x, item.y);
+	ctx.rotate(item.angle);
+	ctx.globalCompositeOperation = 'lighter';
+	ctx.drawImage(image, -item.r, -item.r, item.r * 2, item.r * 2);
+	ctx.restore();
+}
+
 function renderConnections(ctx) {
 	if (render.links === 'off') return;
 	ctx.lineWidth = 1 / camera.scale;
@@ -93,5 +104,7 @@ function renderDraw() {
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
 	for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+	for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
 	renderConnections(ctx);
+	tools.preview(ctx);
 }

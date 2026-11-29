@@ -25,9 +25,11 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 ## subjects
 
 - 0.1 — plan-0.1-gears.md — gear model, seeded grouped generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — implemented
-- 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — planned
+- paint.1 — plan-paint.1-first-strokes.md — visible brush and fill on rotating local ink — implemented
+- paint.2 — plan-paint.2-living.md — persistent selectable Living brushes and random placement — implemented
+- 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — partially implemented (local buffers and additive display)
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — planned
-- tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — planned
+- tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — partially implemented (brush, fill, movable Living sources and random Living placement)
 - gui.1 — plan-gui.1-settings.md — settings panel, four-tool row, adjacent random icon buttons + palette, regenerate — planned
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — planned
 - teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — deferred until core loop

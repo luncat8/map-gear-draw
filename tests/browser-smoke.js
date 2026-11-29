@@ -74,6 +74,137 @@ async function checkPage(browser, url, mobile) {
 	await page.close();
 }
 
+async function checkPainting(browser, url, mobile) {
+	const page = await browser.newPage({viewport: mobile ? {width: 390, height: 844} : {width: 1440, height: 960}, deviceScaleFactor: 1});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(url);
+	await page.waitForFunction(() => gears.items.length > 0 && camera.width > 1);
+	await page.locator('#pause-motion').click();
+	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
+	const point = await page.evaluate(() => {
+		const item = gears.items[gears.items.length - 1];
+		const rect = document.getElementById('gear-canvas').getBoundingClientRect();
+		return {x: rect.left + camera.screenX(item.x), y: rect.top + camera.screenY(item.y), id: item.id};
+	});
+	await page.mouse.move(point.x, point.y);
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'hover does not paint');
+	await page.mouse.click(point.x, point.y);
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 1, 'click paints while paused');
+	const first = await page.evaluate(() => {
+		const item = tools.hover;
+		return {id: item.id, sum: ink.surfaces.get(item).data.reduce((a, b) => a + b, 0)};
+	});
+	assert.equal(first.id, point.id, 'topmost gear receives paint');
+	assert.ok(first.sum > 0);
+	const pixel = await page.evaluate(() => {
+		const image = ink.image(tools.hover);
+		return image.getContext('2d').getImageData(80, 80, 1, 1).data[3];
+	});
+	assert.ok(pixel > 0, 'paint produces a visible texture');
+	await page.mouse.move(point.x, point.y);
+	await page.mouse.down();
+	await page.mouse.move(point.x + 3, point.y, {steps: 1});
+	await page.mouse.up();
+	assert.ok(await page.evaluate(() => ink.surfaces.get(tools.hover).data.reduce((a, b) => a + b, 0)) > first.sum, 'drag adds ink');
+	await page.locator('#tool-fill').click();
+	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
+	const fillPoint = await page.evaluate(id => {
+		const item = gears.items.find(gear => gear.id === id);
+		const rect = document.getElementById('gear-canvas').getBoundingClientRect();
+		return {x: rect.left + camera.screenX(item.x), y: rect.top + camera.screenY(item.y)};
+	}, point.id);
+	await page.mouse.click(fillPoint.x, fillPoint.y);
+	assert.equal(await page.locator('#tool-fill').getAttribute('aria-pressed'), 'true');
+	assert.ok(await page.evaluate(() => ink.surfaces.get(tools.hover).data.reduce((a, b) => a + b, 0)) > first.sum * 10, 'fill colors the gear');
+	await page.locator('#clear-ink').click();
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
+	await page.locator('#tool-brush').click();
+	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
+	const canvasRect = await page.locator('#gear-canvas').boundingBox();
+	const position = await page.evaluate(id => { const item = gears.items.find(gear => gear.id === id); return {x: camera.screenX(item.x), y: camera.screenY(item.y)}; }, point.id);
+	await page.mouse.click(canvasRect.x + position.x, canvasRect.y + position.y);
+	await page.getByRole('button', {name: 'Regenerate'}).click();
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'regeneration clears old surfaces');
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
+async function sourcePoint(page, sourceIndex = -1) {
+	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
+	return page.evaluate(index => {
+		const rect = document.getElementById('gear-canvas').getBoundingClientRect();
+		const item = index < 0 ? gears.items[gears.items.length - 1] : tools.sources[index];
+		const x = item.x + (index < 0 ? item.r * 0.5 : 0);
+		return {x: rect.left + camera.screenX(x), y: rect.top + camera.screenY(item.y)};
+	}, sourceIndex);
+}
+
+async function checkLiving(browser, url, mobile) {
+	const page = await browser.newPage({viewport: mobile ? {width: 390, height: 844} : {width: 1440, height: 960}, deviceScaleFactor: 1});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(url);
+	await page.waitForFunction(() => gears.items.length > 0 && camera.width > 1);
+	await page.locator('#pause-motion').click();
+	await page.locator('#tool-living').click();
+	const point = await sourcePoint(page);
+	await page.mouse.click(point.x, point.y);
+	assert.equal(await page.evaluate(() => tools.sources.length), 1);
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'paused source does not paint');
+	assert.equal(await page.locator('#brush-editor').textContent(), 'SELECTED LIVING BRUSH');
+	await range(page, 'size', 70);
+	assert.equal(await page.evaluate(() => tools.selected.size), 70);
+	await page.locator('#tool-brush').click();
+	assert.equal(await page.locator('#setting-size').inputValue(), '36', 'brush settings are separate');
+	await page.locator('#pause-motion').click();
+	await page.waitForFunction(() => ink.surfaces.size > 0);
+	const before = await page.evaluate(() => Array.from(ink.surfaces.values())[0].data.reduce((a, b) => a + b, 0));
+	await page.waitForFunction(before => Array.from(ink.surfaces.values())[0].data.reduce((a, b) => a + b, 0) > before, before);
+	await page.locator('#pause-motion').click();
+	await page.locator('#tool-move').click();
+	const marker = await sourcePoint(page, 0);
+	const oldX = await page.evaluate(() => tools.sources[0].x);
+	await page.mouse.move(marker.x, marker.y);
+	await page.mouse.down();
+	await page.mouse.move(marker.x + 8, marker.y);
+	await page.mouse.up();
+	assert.notEqual(await page.evaluate(() => tools.sources[0].x), oldX);
+	assert.equal(await page.evaluate(() => tools.sources.length), 1);
+	await page.locator('#remove-source').click();
+	assert.equal(await page.evaluate(() => tools.sources.length), 0);
+	await page.locator('#add-random-living').focus();
+	await page.keyboard.press('Enter');
+	const batch = await page.evaluate(() => Math.ceil(gears.items.length / 2));
+	assert.equal(await page.evaluate(() => tools.sources.length), batch);
+	assert.equal(await page.evaluate(() => new Set(tools.sources.map(source => source.target)).size), batch);
+	await page.keyboard.press('Space');
+	assert.equal(await page.evaluate(() => tools.sources.length), batch * 2);
+	assert.equal(await page.locator('#tool-move').getAttribute('aria-pressed'), 'true');
+	await page.locator('#clear-sources').click();
+	assert.equal(await page.evaluate(() => tools.sources.length), 0);
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
+async function checkTouch(browser, url) {
+	const page = await browser.newPage({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
+	await page.goto(url);
+	await page.waitForFunction(() => gears.items.length > 0 && camera.width > 1);
+	await page.locator('#tool-living').tap();
+	const point = await sourcePoint(page);
+	await page.touchscreen.tap(point.x, point.y);
+	assert.equal(await page.evaluate(() => tools.sources.length), 1, 'touch places a source');
+	await page.waitForFunction(() => ink.surfaces.size > 0);
+	await page.locator('#tool-move').tap();
+	const marker = await sourcePoint(page, 0);
+	await page.touchscreen.tap(marker.x, marker.y);
+	assert.equal(await page.evaluate(() => tools.selected === tools.sources[0]), true, 'touch selects a marker');
+	await page.locator('#remove-source').tap();
+	assert.equal(await page.evaluate(() => tools.sources.length), 0);
+	await page.close();
+}
+
 async function run() {
 	const browser = await chromium.launch({
 		headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -83,7 +214,17 @@ async function run() {
 		const file = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 		await checkPage(browser, file, false);
 		await checkPage(browser, file, true);
-		if (process.env.PREVIEW_URL) await checkPage(browser, process.env.PREVIEW_URL, false);
+		await checkPainting(browser, file, false);
+		await checkPainting(browser, file, true);
+		await checkLiving(browser, file, false);
+		await checkLiving(browser, file, true);
+		await checkTouch(browser, file);
+		if (process.env.PREVIEW_URL) {
+			await checkPage(browser, process.env.PREVIEW_URL, false);
+			await checkPainting(browser, process.env.PREVIEW_URL, false);
+			await checkLiving(browser, process.env.PREVIEW_URL, false);
+			await checkTouch(browser, process.env.PREVIEW_URL);
+		}
 		console.log(`file_desktop=pass file_mobile=pass http=${process.env.PREVIEW_URL ? 'pass' : 'not_run'}`);
 	} finally { await browser.close(); }
 }
