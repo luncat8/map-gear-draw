@@ -47,3 +47,93 @@ test('fill replaces the disc only and display preserves transparency', () => {
 	ink.reset();
 	assert.equal(ink.image(item), null);
 });
+
+global.gears = {items: []};
+const sum = item => ink.surfaces.get(item).data.reduce((total, value) => total + value, 0);
+const amount = items => items.reduce((total, item) => total + (ink.surfaces.has(item) ? sum(item) * item.r * item.r : 0), 0);
+const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) <= Math.abs(expected) * 1e-4 + 1e-6, `${label}: ${actual} vs ${expected}`);
+function layout(...items) {
+	ink.reset();
+	ink.redistMode = 'empty';
+	ink.fadeHalfLife = 0;
+	ink.transferRate = 0.5;
+	gears.items = items;
+	return items;
+}
+
+test('cached totals follow capped paint and fill', () => {
+	const [item] = layout(gear());
+	for (let i = 0; i < 6; i++) ink.paint(item, 60, 20, brush);
+	close(ink.surfaces.get(item).total, sum(item), 'paint');
+	ink.fill(item, brush);
+	close(ink.surfaces.get(item).total, sum(item), 'fill');
+});
+
+test('pairs include only true overlaps, not concentric or rim contact', () => {
+	layout({x: 0, y: 0, r: 50, angle: 0}, {x: 0, y: 0, r: 20, angle: 0}, {x: 100, y: 0, r: 50, angle: 0}, {x: 160, y: 0, r: 50, angle: 0});
+	ink.step(1 / 30);
+	assert.equal(ink.pairs.length, 1);
+	assert.equal(ink.pairs[0].fine, gears.items[2]);
+});
+
+test('empty-gear rule moves lens ink in one step, conserves, then idles', () => {
+	const [a, b] = layout({x: 0, y: 0, r: 100, angle: 0.3}, {x: 120, y: 0, r: 100, angle: 1.1});
+	ink.paint(a, 60, 0, {...brush, size: 40});
+	ink.paint(a, -60, 0, {...brush, size: 40});
+	const before = amount([a, b]);
+	ink.step(1 / 30);
+	assert.ok(ink.surfaces.get(b).total > 0.1);
+	close(amount([a, b]), before, 'conserved');
+	assert.ok(ink.surfaces.get(a).total > 0.1, 'ink outside the lens stays');
+	const snapshot = Float32Array.from(ink.surfaces.get(a).data);
+	ink.paint(a, 60, 0, brush);
+	const repainted = Float32Array.from(ink.surfaces.get(a).data);
+	ink.step(1 / 30);
+	assert.deepEqual(ink.surfaces.get(a).data, repainted, 'pair idles while both hold ink');
+	assert.notDeepEqual(snapshot, repainted);
+});
+
+test('empty-gear rule conserves area-weighted ink across radii both ways', () => {
+	const [small, large] = layout({x: 0, y: 0, r: 40, angle: 0.7}, {x: 90, y: 10, r: 110, angle: 2});
+	ink.fill(small, brush);
+	let before = amount([small, large]);
+	ink.step(1 / 30);
+	assert.ok(ink.surfaces.get(large).total > 0);
+	close(amount([small, large]), before, 'fine to coarse');
+	ink.reset();
+	ink.fill(large, brush);
+	before = amount([small, large]);
+	ink.step(1 / 30);
+	assert.ok(ink.surfaces.get(small).total > 0);
+	close(amount([small, large]), before, 'coarse to fine');
+	close(ink.surfaces.get(small).total, sum(small), 'receiver total cache');
+	close(ink.surfaces.get(large).total, sum(large), 'source total cache');
+});
+
+test('leveling exchanges both ways and conserves', () => {
+	const [a, b] = layout({x: 0, y: 0, r: 60, angle: 0}, {x: 70, y: 0, r: 90, angle: 0.4});
+	ink.redistMode = 'level';
+	ink.fill(a, {rgb: [1, 0, 0]});
+	ink.fill(b, {rgb: [0, 0, 1]});
+	const before = amount([a, b]);
+	for (let i = 0; i < 5; i++) ink.step(1 / 30);
+	const blue = ink.surfaces.get(a).data.reduce((total, value, index) => total + (index % 3 === 2 ? value : 0), 0);
+	const red = ink.surfaces.get(b).data.reduce((total, value, index) => total + (index % 3 === 0 ? value : 0), 0);
+	assert.ok(blue > 0 && red > 0);
+	close(amount([a, b]), before, 'level conserved');
+});
+
+test('fade halves per half-life and freezes at zero dt', () => {
+	const [item] = layout(gear());
+	ink.fadeHalfLife = 1;
+	ink.fill(item, brush);
+	const start = sum(item);
+	ink.step(0);
+	assert.equal(sum(item), start);
+	for (let i = 0; i < 30; i++) ink.step(1 / 30 + 1e-9);
+	close(sum(item), start / 2, 'half');
+	ink.fadeHalfLife = 0.05;
+	for (let i = 0; i < 90; i++) ink.step(1 / 30);
+	assert.equal(ink.surfaces.get(item).total, 0);
+	assert.equal(sum(item), 0);
+});
