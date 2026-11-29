@@ -35,6 +35,9 @@ material layer; ink buffers and particles never run at the same time.
 
 - settings: particles.mode = 'off' | 'free' | 'gravity' (off = ink buffers, the 0.2 path),
 	particles.friction, particles.mass, particles.countPerStamp.
+- gui.1 gains a particles group through the binding table: mode select, friction and mass as checks,
+	countPerStamp range.
+- share.1 keeps particle arrays out of the url payload, same rule as ink buffers.
 - switching modes despawns particles and re-enables the ink path; buffer redistribution runs only in ink mode.
 
 ## open design (decide during work)
@@ -47,6 +50,7 @@ material layer; ink buffers and particles never run at the same time.
 - particles.js — owns the whole sim. edit for particle behavior.
 - render.js — mode branch: dots vs buffers; side view in gravity mode.
 - tools.js — spawn path.
+- gui.js — particles group rows through the existing binding table.
 
 ## validation
 
@@ -56,3 +60,4 @@ manual pass:
 - gravity mode: stopped gears pile particles at the bottom; spinning gears swirl them; a lens window lets particles
 	cross between two circles and they settle in the lower one.
 - mode back to off: ink brush works exactly as before.
+- particles group controls take effect live: mode switch mid-run; friction/mass checks change slip without reload.

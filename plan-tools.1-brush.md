@@ -8,8 +8,13 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - params: size (world px), flow (alpha per stamp), color, falloff, shape, animation.
 - falloff 'cone' (default): kernel eases to 0 at the brush rim — transparent cone. 'flat': constant to 80% then a short edge fade.
 - shape: circle (default); the kernel generator takes a shape fn, square is trivial to add later. other shapes deferred.
-- animation: color drifts green -> blue -> green, period ~4 s, phase from the sim clock; off = fixed color. animated is the default (draft default behavior).
+- animation: color drifts green -> blue -> green, period ~4 s, phase from the sim clock; off = fixed color. animated is the default.
 - defaults: circle, cone, animated, size 36, flow 0.35.
+
+## stamping
+- the plain brush stamps once per sim step while the primary button is down and the ui.1 gate is open;
+	stamps interpolate along pointer movement (same path as the living brush) so fast strokes leave no gaps.
+- a click without movement is a single stamp — click places material, drag draws.
 
 ## preview
 

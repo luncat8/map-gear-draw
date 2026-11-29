@@ -24,12 +24,15 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 - overlapped pairs recomputed only when the layout changes (kinds from 0.1).
 - per pair per sim step (fixed 30 Hz, decoupled from render), work inside the overlap lens only
 	(world-space lens rect -> local rects in both buffers):
-	- empty-gear rule (default): transfers only while the receiver is empty. for each lens pixel present in both
-		gears: move m = transferRate * dstA from A to B — premultiplied channels move as-is, so the additive sum
-		in the lens is unchanged and the overlap keeps showing the same color while ink spreads.
-		after the first successful transfer the receiver is non-empty -> the pair freezes.
+	- empty-gear rule (default): the side holding ink is the source, the empty side the receiver; both full or
+		both empty -> nothing. each lens pixel moves in full, in one step: (a, 0) -> (0, a). premultiplied
+		channels move as-is, so the buffer sum is conserved — and because the swap pushes the same value through
+		the same tone map on both sides, the displayed overlap color is exactly unchanged under every tone map.
+		the pair idles while the receiver holds ink (inkTotal test each step); fade or paint emptying a side
+		re-arms it. source ink outside the lens joins in as rotation carries it into the lens.
 	- leveling mode (setting): continuous exchange while overlapped, flux m = transferRate * (a - b) per pixel
-		per step, both directions, conserved. colors slowly blend.
+		per step, both directions, buffer sum conserved per pixel. colors slowly blend; the displayed split
+		shifts as ink moves (non-linear tone map) — intended for this mode.
 - rim-touch gears do not exchange ink (deferred, roadmap).
 
 ## fade
@@ -41,8 +44,11 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 
 - per gear per frame: buffer -> preallocated scratch canvas (ImageData) with tone map applied per pixel,
 	then drawImage rotated by angle into the gear clip with globalCompositeOperation 'lighter'.
-- tone map modes (gui.1): 'clamp' — c*255; 'reinhard' (default) — c*e/(1+c*e)*255, exposure e = 1.6.
-	reinhard compresses before the 8-bit additive composite, so saturated overlaps keep hue instead of blowing to white.
+- tone map modes (gui.1), applied per gear buffer before the 8-bit additive composite:
+	'hue' (default) — luminance-preserving: t = reinhard(lum) / lum, out = c * t; channel ratios never
+	change, so hot overlaps grow brighter without drifting toward white.
+	'reinhard' — per channel c*e/(1+c*e)*255, exposure e = 1.6; gentle saturation instead of clipping.
+	'clamp' — c*255; exact linear add while sums stay <= 1, blows to white above it.
 - glass vs opaque base (0.1) unchanged: ink draws after the disc fill, before the rim.
 
 ## files
@@ -55,17 +61,18 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 
 - ink.tex = 160
 - ink.redistMode = 'empty' | 'level'
-- ink.transferRate = 0.5
+- ink.transferRate = 0.5 (leveling mode only — the empty rule transfers in full)
 - ink.fadeHalfLife = 0 (seconds, off)
-- render.toneMap = 'reinhard', render.exposure = 1.6
+- render.toneMap = 'hue', render.exposure = 1.6
 - sim.timeScale (0.1)
 
 ## validation
 
 manual pass:
 - stroke a spinning gear: stroke lands in arcs, travels with the surface, returns to the same map spot each revolution.
-- paint one of an overlapped pair, other empty: the empty gear lights up in the lens within one sim step,
-	overlap color stays constant, ink outside the lens stays on the painted gear.
-- leveling: colors creep between both gears while overlapped, total glow conserved.
+- paint one of an overlapped pair, other empty: the empty gear takes the ink within one sim step while the
+	overlap shows no color change at the swap instant (any tone map); ink outside the lens stays on the painted gear.
+- leveling: colors creep between both gears while overlapped, buffer sum conserved.
 - fade slider: all ink decays together; timeScale 0 freezes rotation, redistribution and fade.
-- reinhard vs clamp on a hot overlap: reinhard keeps hue longer, clamp goes white earlier.
+- hue vs reinhard vs clamp on a hot overlap: hue keeps channel ratios (brightness only), reinhard drifts
+	toward white as channels saturate, clamp clips to white first.

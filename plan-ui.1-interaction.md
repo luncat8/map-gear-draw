@@ -12,7 +12,8 @@ this plan owns everything between pointer events and gear/ink calls; painting it
 
 ## draw gating
 
-- after a selection change, strokes are dropped for D = 180 ms.
+- painting happens only while the primary button (mouse) or finger (touch) is down; hover never paints.
+- after a selection change, strokes are dropped for D = 180 ms — a press inside that window paints nothing.
 - touch: first press selects, drawing begins only after D with the pointer still down on the same gear.
 - prevents accidental strokes while brushing across several gears.
 

@@ -8,8 +8,9 @@ initializes AudioContext (autoplay rules).
 - voices only for mechanical groups: one voice per rim-touch pair; concentric children share the parent voice;
 	gears with no mechanical connection stay silent.
 - per connection: one oscillator, freq = clamp(55 * 110 / r_pair_avg, 40, 520) — bigger gears, lower pitch.
-- teeth-touch modulation: LFO on gain, rate = |omega_a| * r_a (relative surface speed at the touch point),
-	depth fixed 0.4 — faster meshing, faster tremolo.
+- contact tremolo: LFO on gain, rate = |omega_a| * r_a — relative surface speed at the touch point; gears
+	mesh by rim contact, no teeth required (teeth.1 adds tick accents later). depth fixed 0.4 —
+	faster meshing, faster tremolo.
 - master gain low (0.15); mute toggle added to the gui.1 panel header.
 
 ## advanced (sound.2, same file, later subject)
@@ -23,6 +24,7 @@ initializes AudioContext (autoplay rules).
 ## files
 
 - sound.js — owns AudioContext, voices, mapping. edit for sound.
+- gui.js — mute toggle in the panel header.
 - gears.js — exposes groups and per-gear omega/r (already computed for 0.1 propagation).
 - ink.js — exposes average color hooks for sound.2.
 
