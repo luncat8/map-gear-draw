@@ -16,11 +16,15 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - shared URLs include Living sources with individual sizes/settings; material arrays stay excluded and
 	restored sources resume painting. gear movement preserves mechanical groups rather than regenerating.
 - Living brushes are persistent placed sources, selectable/movable and editable independently of the plain brush.
+- composition: seeded deterministic tree growth, grouping factor for main-group dominance, sparse satellite
+	and partial-overlap layers; bounded retries, actual counts reported. Regenerate repeats, New seed varies.
+- teeth size/angle: shared scene module and flank angle, radius quantization and compatible contact phase;
+	structural regeneration settings, deferred with teeth.1 rather than cosmetic per-gear teeth.
 - rotation: mechanical groups — rim-touch flips sign and matches ratio, concentric shares omega; the user sets one driver, the group re-propagates.
 
 ## subjects
 
-- 0.1 — plan-0.1-gears.md — gear model, generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — planned
+- 0.1 — plan-0.1-gears.md — gear model, seeded grouped generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — planned
 - 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — planned
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — planned
 - tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — planned
