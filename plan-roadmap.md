@@ -1,38 +1,32 @@
 # roadmap
 
-source: draft.txt. plan numbers identify subjects, not version or execution order.
+Design for the prototype described in draft.txt. Plan numbers identify subjects, not versions.
 
-## core decisions (apply everywhere)
+## shared decisions
 
-- paint is gear-local: ink is stored in each gear's rotating local frame, strokes travel with the surface.
-- material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
-- render is additive ('lighter') with per-gear tone mapping until gpu.1 brings true HDR.
-- redistribution: empty-gear rule default, continuous leveling as a setting.
-- rotation: mechanical groups — rim-touch flips sign and matches ratio, concentric shares omega; the user sets one driver, the group re-propagates.
+- Gears are circles in world coordinates. Mechanical links are explicit, generated as a forest: rim links reverse angular velocity in proportion to radii; concentric links share angular velocity. Positive-area geometric overlaps exchange material; overlap alone does not transmit motion.
+- Ink is stored in rotating gear-local textures over the full disc. Redistribution moves linear RGB material, not display colors. The default starts a transfer when a gear is empty; continuous leveling is optional.
+- Composite ink additively in linear light, then tone-map the combined result once. Canvas 2D is the initial display target, not true HDR output. Keep teeth, GPU/HDR, hex slots, and rim-only material deferred.
+- Simulation time drives rotation, redistribution, fade and animated tools. Camera and interaction use real time. A zero time scale pauses simulation.
+- Feature files own their state and expose APIs; main.js wires them. Classic scripts work from file:// without a build or network access.
 
-## subjects
+## subjects and delivery order
 
-- 0.1 — plan-0.1-gears.md — gear model, generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — planned
-- 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — planned
-- ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — planned
-- tools.1 — plan-tools.1-brush.md — brush params + preview, living brush, fill — planned
-- gui.1 — plan-gui.1-settings.md — settings panel, regenerate — planned
-- share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — planned
-- particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned
-- sound.1 — plan-sound.1.md — simple synth for connected gears — planned
-- sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
+1. 0.1 — plan-0.1-gears.md: generation, explicit links, motion and initial view.
+2. 0.2 — plan-0.2-material.md: ink storage, compositing, transfer, fade and a minimal painting interaction to exercise them.
+3. ui.1 — plan-ui.1-interaction.md: selection, gated drawing, speed and camera gestures; replaces the temporary input.
+4. tools.1 — plan-tools.1-brush.md: brush, living brush and fill, with minimal controls usable before gui.1.
+5. gui.1 — plan-gui.1-settings.md: unified settings and regeneration; replaces temporary tool controls.
+6. share.1 — plan-share.1-state-url.md: validated scene URLs without material.
+7. particles.1 — plan-particles.1.md: alternative particle materials; resolve its design gates before implementation.
+8. sound.1, then sound.2 — plan-sound.1.md: simple connected-gear sound, then color-driven experiments.
 
-## order
-
-0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> particles.1 -> sound.1 -> sound.2
-
-- 0.2 needs 0.1. ui.1 needs 0.1 (selection) and 0.2 (gated painting). tools.1 needs 0.2.
-- gui.1 binds whatever exists when it lands. share.1 after settings settle. particles and sound last.
+Each subject is independently usable and testable at its handoff. Later controls are only added when their owning feature exists.
 
 ## deferred
 
-- teeth.1 — gear teeth, meshing visuals, teeth-tick sound accents. after the core loop is fun.
-- gpu.1 — WebGPU renderer: float16 HDR additive, tone map at present, color pops above 1.0.
-- hex.1 — hexagonal slot material storage as an alternative model (low priority).
-- ring-only material area — ink restricted to a rim band instead of the whole disc.
-- rim-contact ink transfer — rim-touching gears smearing ink at the touch point; revisit only after redistribution settles.
+- teeth.1 — teeth, meshing visuals and teeth-tick accents.
+- gpu.1 — GPU renderer and true HDR output.
+- hex.1 — hexagonal material storage as an alternative to textures.
+- ring-only material — material restricted to a rim band instead of the full disc.
+- rim-contact transfer — ink exchange at rim contacts; revisit after overlap transfer is satisfactory.

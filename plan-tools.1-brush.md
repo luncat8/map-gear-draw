@@ -1,57 +1,28 @@
 # tools.1 brush
 
-brush parameters + preview, living brush, fill tool.
-ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
+Brush parameters and preview, living brush and fill, using ink.js rather than writing its buffers directly. Provide a small temporary tool control panel now; gui.1 replaces it with unified controls.
 
 ## brush
 
-- params: size (world px), flow (alpha per stamp), color, falloff, shape, animation.
-- falloff 'cone' (default): kernel eases to 0 at the brush rim — transparent cone. 'flat': constant to 80% then a short edge fade.
-- shape: circle (default); the kernel generator takes a shape fn, square is trivial to add later. other shapes deferred.
-- animation: color drifts green -> blue -> green, period ~4 s, phase from the sim clock; off = fixed color. animated is the default (draft default behavior).
-- defaults: circle, cone, animated, size 36, flow 0.35.
-
-## preview
-
-- ring at the cursor in world space: current size, current color, 1px, plus a faint radial gradient fill.
-- drawn in the render pass (render.js hook), never DOM. hidden over background.
+- Parameters: diameter in world px, flow (amount per unit stroke distance or simulated time), color, falloff, shape and animation. Default circle, cone falloff to zero at rim, diameter 36, flow 0.35, animated green to blue and back with a 4 simulated-second period. Flat falloff is constant to 80% then fades at the edge; other shapes deferred.
+- A click deposits one stamp; drag samples at spacing no greater than one quarter of diameter, with normalized flow so event rate does not change deposition. Convert selected sRGB color to linear at the ink boundary. Rebuild and reuse the kernel when parameters change. Animation off uses the chosen color; when on, specify the green-blue cycle independently of the color picker and show the current effective color.
+- Draw a world-space preview at the pointer, with current diameter, color and falloff. Hide it outside a gear and during gestures.
 
 ## living brush
 
-- tool toggle. while on, an emitter sits at the pointer position; every sim step it stamps under itself into the
-	topmost gear under it — with the surface rotating, a held emitter lays a continuous band on the gear.
-- stamps interpolate along pointer movement so moved bands stay solid.
-- living brush bypasses the ui.1 draw delay: it is an explicit tool, selection follows the emitter.
-- when living brush is the active tool, color picking edits the emitter's own color (its state), not the brush's.
+- Selecting living mode does not immediately paint: click/tap a gear to place one persistent emitter at that world position, then drag it to move. It continues emitting while the pointer is released and simulation runs. Another placement moves the same emitter; leaving living mode suspends it, returning resumes it. Regeneration removes it.
+- Each simulated step stamps the topmost gear under the emitter; interpolation along its moved path avoids gaps. It bypasses ui.1 selection delay because placement is explicit. Color controls edit the emitter's own color/animation, leaving ordinary brush settings unchanged. Show an emitter marker even when the pointer is elsewhere.
 
 ## fill
 
-- fill tool: uniform ink over the whole selected gear — buffer channels = fill color * fillLevel (replaces), fillLevel 0.5.
-- redistribution treats filled ink like painted ink (0.2 rules apply unchanged).
+- Click a gear with fill selected: replace its entire disc's material with a uniform chosen linear color times fill level 0.5, update cached totals, and apply normal redistribution. Fill is an explicit replacement, not a conserved transfer.
 
-## tool row
+## ownership and settings
 
-- brush | living | fill (gui.1 renders the row, tools.1 owns the state).
-
-## files
-
-- tools.js — tool state, kernel building, stamp prep, living brush sim hook, fill. edit for tools.
-- ink.js — unchanged API; add ink.fillGear if missing.
-- gui.js — tool row + brush controls (keys below).
-- render.js — preview hook.
-
-## settings keys
-
-- tool.active = 'brush' | 'living' | 'fill'
-- tool.size = 36, tool.flow = 0.35, tool.falloff = 'cone', tool.shape = 'circle'
-- tool.animate = true, tool.color = '#3dff9a' (start of the drift cycle)
+- tools.js owns tool state, reusable kernels, emitter and fill action; ink.js exposes paint and fill. input.js dispatches tool gestures; render.js draws preview/marker. Temporary DOM controls are replaced by gui.js.
+- Defaults: tool.active = 'brush', size = 36, flow = 0.35, falloff = 'cone', shape = 'circle', animate = true, color = '#3dff9a'. Keep separate emitter color/animation settings.
 
 ## validation
 
-manual pass:
-- preview ring matches where ink lands, size and falloff included.
-- cone vs flat: cone stroke has soft edges, flat has a hard rim.
-- animated brush on a stopped gear: repeated stamps at one spot cycle green -> blue.
-- living brush held over a spinning gear lays a solid arc band with no gaps; moving it draws a continuous ribbon across gears.
-- living brush selected + color pick changes the emitter color live, brush color untouched.
-- fill makes the whole gear glow evenly; an empty overlapped neighbor receives from it per the 0.2 rules.
+- Automated: equal stroke distances at different pointer sampling rates produce comparable material; fill updates totals and disc mask; emitter starts only on placement, follows moves, pauses with simulation, and is removed on regeneration.
+- Manual: preview matches size and falloff; animated brush cycles on a paused vs running simulation; emitter makes a continuous band after release and can be moved; emitter color edits leave brush settings intact; fill covers a gear and transfers normally.

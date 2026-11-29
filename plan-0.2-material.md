@@ -1,71 +1,32 @@
 # 0.2 material
 
-ink stored per gear as a per-pixel buffer; tools.1 builds the drawing tools on ink.js API;
-render is additive; overlapped gears redistribute ink; global fade; time scale comes from 0.1.
+Gear-local paint, additive display, overlap transfer and fade. This subject includes a minimal press-and-drag brush so it is usable before ui.1; ui.1 replaces that temporary input, not the ink API.
 
-## storage
+## storage and painting
 
-- one Float32Array per gear: TEX*TEX*3, TEX = 160. premultiplied linear RGB, channels capped at 1.
-- buffer maps the gear's local square [-r, +r]^2, circle mask. local frame rotates with the gear:
-	world -> local: p' = rot(-angle) * (p - center); uv = (p'/r * 0.5 + 0.5) * TEX.
-- paint therefore rotates with the surface — strokes smear into arcs on spinning gears.
-- inkTotal per gear (sum over channels) cached on every write; empty = inkTotal < 1e-4. O(1) checks for redistribution.
-- material area is the whole disc; a rim-band-only variant is deferred (roadmap).
+- Each gear owns a 160 x 160 Float32 RGB texture over local [-r, r]², masked to its disc. Values are nonnegative linear-light material density, not alpha or display RGB. Color-picker sRGB values are converted to linear before painting. Paint adds density; do not clamp stored channels to 1, so bright material and transfers are not silently lost.
+- World-to-local uses rotation by -angle around the center; local texture rotates with the gear. `ink.paint(gear, worldX, worldY, brush)` adds the brush kernel times linear color and flow. Cache the integrated RGB amount per gear, weighted by texel world area and disc coverage; update it on paint, transfer, fade and fill. Empty means total amount below a documented small tolerance. Recompute for tests to catch cache drift.
+- Supply a simple fixed soft green brush and temporary pointer input here; paint only the topmost disc under a press. Later input owns selection and tools own kernel generation.
 
-## painting (ink.js API)
+## simulation
 
-- ink.paint(gear, worldX, worldY, brush) — additive stamp into the selected gear's local buffer only:
-	dst += kernel * brush.color * brush.flow, then cap channels at 1.
-- kernel: preallocated Float32Array rebuilt per brush change (tools.1); cone falloff to 0 at the brush rim.
-- no allocations in the stamp path.
+- Fixed real-time steps at 1/60 s; simulated dt = step * timeScale. Subdivide simulated steps if necessary for bounded transfer and rotation, and cap accumulated real time after a long pause to avoid a catch-up spiral. timeScale 0 freezes rotation, transfer, fade and tool animation. Fade multiplies material by exp(-simulatedDt * ln(2) / halfLife); halfLife 0 disables fade.
+- Rebuild positive-area overlap pairs when layout changes, including concentric pairs. Ignore tangencies. Transfers operate on co-located areas in world space, mapped through each gear's current angle. Process pairs in stable id order, with no negative channels.
+- Default empty mode: when exactly one gear is empty, initiate a directed pair session from the nonempty gear. Continue it after the first transfer until there is no positive source-to-target difference in their overlap, or the pair/layout is removed. A session moves only from its original source, never reverses; a later session can start when one whole gear is empty again. This avoids a one-step freeze while limiting exchange to initially empty receivers.
+- Level mode: exchange in either direction according to the local density difference. Both modes use a time-based fraction `1 - exp(-transferRate * simulatedDt)`; rate is per simulated second, not per frame. For every transferred region subtract and add equal RGB * world area. Rasterization must account for different texel sizes, rotation, clipping and multiple samples to the same texel; no writes outside disc masks. Cache totals reflect actual writes. Paint, fade and explicit fill are the only allowed sources/sinks.
+- A reference implementation may intersect source and destination texel footprints inside the overlap and transfer by intersection area, using preallocated scratch and bounded work; an optimized approximation is acceptable only if its conservation and visual error are measured against that reference. Do not assume one local pixel maps to one pixel on the other gear. Establish and document a resolution/step budget before optimizing; never block the UI indefinitely for the default scene.
 
-## redistribution
+## display
 
-- overlapped pairs recomputed only when the layout changes (kinds from 0.1).
-- per pair per sim step (fixed 30 Hz, decoupled from render), work inside the overlap lens only
-	(world-space lens rect -> local rects in both buffers):
-	- empty-gear rule (default): transfers only while the receiver is empty. for each lens pixel present in both
-		gears: move m = transferRate * dstA from A to B — premultiplied channels move as-is, so the additive sum
-		in the lens is unchanged and the overlap keeps showing the same color while ink spreads.
-		after the first successful transfer the receiver is non-empty -> the pair freezes.
-	- leveling mode (setting): continuous exchange while overlapped, flux m = transferRate * (a - b) per pixel
-		per step, both directions, conserved. colors slowly blend.
-- rim-touch gears do not exchange ink (deferred, roadmap).
+- Sum visible gear ink in linear light in a common screen-space accumulation buffer, then apply exposure and tone mapping once to the sum and convert to sRGB for Canvas 2D. Per-gear tone mapping followed by Canvas `lighter` is not equivalent and can clip or shift hue; it is not the conservation guarantee. For opaque discs define a consistent z-order occlusion mask; in glass mode all gear ink contributes. Draw rims and highlights after ink.
+- Modes: clamp, or Reinhard c*exposure/(1+c*exposure), default exposure 1.6. Both display to 8-bit SDR; hue preservation and exact brightness through redistribution are approximate after rasterization, tone mapping and quantization, not HDR. Avoid per-frame allocations where practical; measure frame time for default and maximum supported settings.
 
-## fade
+## ownership and settings
 
-- one clock: sim.timeScale scales rotation, redistribution and fade together.
-- fadeHalfLife setting (seconds, 0 = off): per step multiply every buffer by exp(-dt * ln2 / halfLife); one scalar computed once per step.
-
-## render
-
-- per gear per frame: buffer -> preallocated scratch canvas (ImageData) with tone map applied per pixel,
-	then drawImage rotated by angle into the gear clip with globalCompositeOperation 'lighter'.
-- tone map modes (gui.1): 'clamp' — c*255; 'reinhard' (default) — c*e/(1+c*e)*255, exposure e = 1.6.
-	reinhard compresses before the 8-bit additive composite, so saturated overlaps keep hue instead of blowing to white.
-- glass vs opaque base (0.1) unchanged: ink draws after the disc fill, before the rim.
-
-## files
-
-- ink.js — buffers, paint API, redistribution, fade, scratch canvases. edit for ink behavior.
-- render.js — draws buffers; tone map lives here.
-- ui.1 / tools.1 call ink.paint; gui.1 binds the settings below.
-
-## settings keys
-
-- ink.tex = 160
-- ink.redistMode = 'empty' | 'level'
-- ink.transferRate = 0.5
-- ink.fadeHalfLife = 0 (seconds, off)
-- render.toneMap = 'reinhard', render.exposure = 1.6
-- sim.timeScale (0.1)
+- ink.js owns buffers, totals, stamping, transfer and fade; render.js owns accumulation and presentation. Remove temporary input when input.js takes ownership. tools.js later supplies brush kernels and fill.
+- Defaults: ink.tex = 160, ink.redistMode = 'empty', ink.transferRate = 0.5 per simulated second, ink.fadeHalfLife = 0 seconds; render.toneMap = 'reinhard', render.exposure = 1.6.
 
 ## validation
 
-manual pass:
-- stroke a spinning gear: stroke lands in arcs, travels with the surface, returns to the same map spot each revolution.
-- paint one of an overlapped pair, other empty: the empty gear lights up in the lens within one sim step,
-	overlap color stays constant, ink outside the lens stays on the painted gear.
-- leveling: colors creep between both gears while overlapped, total glow conserved.
-- fade slider: all ink decays together; timeScale 0 freezes rotation, redistribution and fade.
-- reinhard vs clamp on a hot overlap: reinhard keeps hue longer, clamp goes white earlier.
+- Automated: transforms round-trip; cached totals match recomputation; transfer conserves each RGB integral within a stated numerical tolerance with different radii, angles, partial pixels, multiple overlaps and both modes. Test empty-session continuation, no transfers at rim tangencies, transfer across concentric overlaps, positivity, fade half-life, fixed-step/timeScale behavior and additive sum before tone mapping.
+- Manual: paint while spinning and verify ink travels with the surface. An empty overlapped neighbor gradually receives color; the shared lens has no obvious brightness jump. Level mode exchanges both ways. Pause and fade work. Compare hot overlaps in clamp and Reinhard; check glass and opaque layering. Record frame time at default settings and behavior at the supported limit.

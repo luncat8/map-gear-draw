@@ -1,45 +1,21 @@
 # ui.1 interaction
 
-hover, selection, press-to-draw gating, freq control, pan/zoom.
-this plan owns everything between pointer events and gear/ink calls; painting itself is 0.2/tools.1.
+Replace 0.2 temporary input with selection, gated painting, speed control and camera gestures. Input owns pointer state; ink and tools own material writes.
 
-## selection
+## selection and drawing
 
-- hover highlights the topmost gear under the cursor (brighter rim + faint fill) and selects it — mouse selection follows hover.
-- touch/press selects the topmost gear under the finger; selection persists after the pointer leaves.
-- topmost = last in the gears array under the point (0.1 z order).
-- selection change starts the draw delay below; selecting the same gear again does not restart it.
+- Hit-test in world coordinates in reverse gear array order. Mouse hover highlights and selects the topmost gear; touch/pen press selects it. Touch selection persists on release; mouse selection clears on leaving the canvas or hovering background. GUI pointer events never reach the canvas.
+- A change of selected gear starts a 180 ms real-time draw delay. While pressed, paint only after the pointer has remained on that gear for the delay; repeated samples of the same gear do not restart it. A first press on a previously selected gear can paint immediately. Cancel pending strokes on pointer cancel, lost capture, regeneration or switching to a gesture.
+- Use pointer capture for a drag, interpolate samples between accepted positions to avoid gaps, and convert each sample with the current camera and gear transform. Discard the pre-delay path on selection change. The temporary 0.2 brush remains until tools.1 supplies the tool API.
 
-## draw gating
+## speed and camera
 
-- after a selection change, strokes are dropped for D = 180 ms.
-- touch: first press selects, drawing begins only after D with the pointer still down on the same gear.
-- prevents accidental strokes while brushing across several gears.
+- Wheel over a gear selects it as driver and scales its signed omega by 1.12 per normalized wheel notch; wheel over background zooms at the cursor. Pinch starting with both fingers on the same topmost gear scales its driver speed; otherwise pinch zooms and pans the camera. Do not also paint during a two-pointer gesture.
+- Clamp the *driver* magnitude to a range that keeps all component gear speeds within a documented safe maximum after ratio propagation; do not clamp each linked gear independently and break the ratio. Define a small nonzero speed for restarting a stopped driver. Preserve direction.
+- Drag starting on background pans; wheel/pinch zoom keeps the world point under the cursor/gesture centroid stable. Scale range = fit scale * 0.5..12. Use pointer events and `touch-action: none` on the canvas; handle wheel delta modes and prevent default only for handled canvas gestures.
 
-## freq control
+## files and validation
 
-- wheel over a hovered gear: driver omega *= 1.12^notch (sign kept), re-propagate the group (0.1); the hovered gear becomes the driver.
-- wheel over background: zoom at cursor.
-- two-finger gesture over a gear: pinch delta scales the driver omega the same way.
-- two-finger over background: pinch zoom + pan.
-- clamp |omega| to [0.05, 4] rad/s — gears stay readable and the sim stays stable.
-
-## pan/zoom
-
-- drag on background pans; wheel on background zooms at cursor.
-- camera.js gains gesture handling; transforms unchanged from 0.1. min scale = fit scale * 0.5, max = fit * 12.
-- canvas events only: preventDefault on canvas touch, no scroll, no context menu.
-
-## files
-
-- input.js — pointer/touch/wheel dispatch, hover/selection state, draw gating. edit for interaction.
-- camera.js — pan/zoom gestures live here.
-- render.js — hover/selection highlight hooks.
-
-## validation
-
-manual pass:
-- hover follows the topmost gear: two overlapping gears, hover picks the drawn-on-top one.
-- sweep the pointer across three gears while pressed: nothing paints (each selection restarts the delay); dwell on one gear and it paints.
-- wheel over a gear speeds it up smoothly, its rim-touch partner compensates so the ratio holds; wheel over background zooms.
-- pinch on background zooms and pans; two-finger over a gear changes its speed without moving the view.
+- input.js owns event dispatch, selection and delay. camera.js owns transforms and camera actions; render.js draws highlight overlays. main.js wires them.
+- Automated: topmost hit test, timer reset and cancellation, gesture transitions, driver ratios/clamping, cursor-anchored zoom and transform round trips.
+- Manual: sweep pressed across overlaps without immediate marks, dwell to paint; wheel over a gear changes its entire group while background wheel zooms; mouse drag pans; touch pinch on gear changes speed, background pinch pans/zooms, with no stray paint. Check pointer cancellation and UI controls.
