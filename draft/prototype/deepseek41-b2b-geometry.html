@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Map Gears — meshing teeth · mix · fade · living brushes · share</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: #111719; color: #d9e3df;
+    font: 14px system-ui, -apple-system, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 18px;
+    background: #1b2425; border-bottom: 1px solid #34403d;
+  }
+  header strong { font-size: 14px; letter-spacing: .05em; }
+  header span   { color: #7a8a83; font-size: 12px; }
+  main { padding: 14px; }
+  canvas {
+    display: block; width: 100%;
+    height: min(74vh, 680px); min-height: 420px;
+    border: 1px solid #34403d; border-radius: 8px;
+    background: #101718; cursor: grab; touch-action: none;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap;
+    gap: 10px 16px; align-items: center;
+    margin-top: 12px;
+    color: #aebbb6; font-size: 12px;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; }
+  .ctrl > span { color: #84958e; font-size: 11px; }
+  .ctrl input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 70px; height: 3px; border-radius: 2px;
+    background: #2c3a35; outline: none;
+  }
+  .ctrl input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #52e0b2; cursor: pointer;
+    box-shadow: 0 0 6px #52e0b288;
+  }
+  .ctrl input[type=range]::-moz-range-thumb {
+    width: 12px; height: 12px; border: 0; border-radius: 50%;
+    background: #52e0b2; cursor: pointer;
+  }
+  .ctrl b { color: #d9e3df; font-weight: 500; min-width: 24px; text-align: right; }
+  button {
+    padding: 6px 11px; color: #d9e3df;
+    background: #25312e; border: 1px solid #45534e;
+    border-radius: 5px; cursor: pointer;
+    font: inherit; font-size: 12px; transition: .15s;
+  }
+  button:hover { background: #2d3a36; }
+  button.on {
+    background: #1f4a3e; color: #b8ffe2; border-color: #52e0b2;
+    box-shadow: 0 0 0 1px #52e0b2 inset;
+  }
+  button.accent { border-color: #52e0b2; color: #b8ffe2; }
+
+  select {
+    padding: 4px 6px; color: #d9e3df; background: #25312e;
+    border: 1px solid #45534e; border-radius: 4px;
+    font: inherit; font-size: 12px; cursor: pointer;
+  }
+  select:hover { background: #2d3a36; }
+  select:focus { outline: 1px solid #52e0b2; }
+
+  #tools {
+    display: flex; gap: 4px; padding: 3px;
+    background: #1b2425; border: 1px solid #34403d;
+    border-radius: 7px;
+  }
+  #tools .tool {
+    padding: 5px 10px; margin: 0;
+    background: transparent; border: 1px solid transparent;
+    color: #aebbb6; border-radius: 5px;
+    font-size: 12px; display: flex; align-items: center; gap: 5px;
+  }
+  #tools .tool:hover { background: #25312e; color: #d9e3df; }
+  #tools .tool.on {
+    background: #1f4a3e; color: #b8ffe2;
+    border-color: #52e0b2; box-shadow: none;
+  }
+  #tools .tool .ico {
+    display: inline-block; width: 12px; height: 12px;
+    text-align: center; font-size: 12px; line-height: 12px;
+  }
+
+  #palette { display: flex; gap: 6px; align-items: center; }
+  .sw {
+    width: 20px; height: 20px; border-radius: 50%;
+    cursor: pointer; border: 2px solid transparent; transition: .15s;
+  }
+  .sw.sel { border-color: #fff; transform: scale(1.15); }
+
+  .hud {
+    margin-left: auto; padding: 5px 10px; border-radius: 5px;
+    background: rgba(20,30,28,.6); border: 1px solid #2c3a35;
+    color: #84958e; font-size: 11px; line-height: 1.5;
+    text-align: right; min-width: 220px;
+  }
+  .hud b { color: #d9e3df; font-weight: 500; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Map Gears</strong>
+  <span>middle‑drag pans · wheel over empty = zoom · wheel over gear = speed · Copy URL = share state</span>
+</header>
+<main>
+  <canvas id="c"></canvas>
+  <div class="controls">
+    <div id="tools">
+      <button class="tool"    data-tool="move"> <span class="ico">✥</span>Move </button>
+      <button class="tool on" data-tool="brush"><span class="ico">✏</span>Brush</button>
+      <button class="tool"    data-tool="fill"> <span class="ico">◐</span>Fill </button>
+      <button class="tool"    data-tool="livebrush" title="Living Brush — paints continuously">
+        <span class="ico">◎</span>Living
+      </button>
+    </div>
+    <div id="palette"></div>
+    <label class="ctrl" title="How overlapping material layers composite">
+      <span>Render</span>
+      <select id="renderMode">
+        <option value="additive">Additive</option>
+        <option value="screen">Screen</option>
+        <option value="normal">Normal</option>
+        <option value="color">Color (hue)</option>
+        <option value="hue">Hue blend</option>
+        <option value="lighten">Lighten</option>
+      </select>
+    </label>
+    <label class="ctrl" title="How material mixes inside overlaps">
+      <span>Mix</span>
+      <select id="mixMode">
+        <option value="average">Average</option>
+        <option value="hue-keep">Hue keep</option>
+        <option value="dominant">Dominant</option>
+      </select>
+    </label>
+    <label class="ctrl" title="Fade all material over time (0 = off)">
+      <span>Fade</span>
+      <input id="fade" type="range" min="0" max="100" value="0"><b id="vFade">0</b>
+    </label>
+    <label class="ctrl"><span>Brush</span> <input id="brush"  type="range" min="4"  max="40"  value="16"><b id="vBrush">16</b></label>
+    <label class="ctrl"><span>Size</span>  <input id="size"   type="range" min="60" max="170" value="100"><b id="vSize">1.00</b></label>
+    <label class="ctrl"><span>Speed</span> <input id="speed"  type="range" min="10" max="300" value="100"><b id="vSpeed">1.00</b></label>
+    <label class="ctrl"><span>Small</span><input id="nSmall" type="range" min="0" max="14" value="5"><b id="vSmall">5</b></label>
+    <label class="ctrl"><span>Med</span>  <input id="nMed"   type="range" min="0" max="12" value="4"><b id="vMed">4</b></label>
+    <label class="ctrl"><span>Large</span><input id="nLarge" type="range" min="0" max="10" value="3"><b id="vLarge">3</b></label>
+    <button id="fitView" title="Fit all gears">⊡ Fit</button>
+    <button id="resetView" title="Reset camera">⟲ Reset</button>
+    <button id="clearBrushes" title="Remove all living brushes">✕ Brushes</button>
+    <button id="regen">⟳ Regenerate</button>
+    <button id="copyUrl" class="accent" title="Copy a shareable URL (without material arrays)">⧉ Copy URL</button>
+    <button id="pasteUrl" title="Load state from a pasted URL">⇋ Paste URL</button>
+    <div class="hud" id="hud">—</div>
+  </div>
+</main>
+
+<script>
+(() => {
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════════
+   CANVAS + CAMERA
+   ═══════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+const camera = { x: 0, y: 0, scale: 1 };
+const MIN_SCALE = 0.25, MAX_SCALE = 6;
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  const rect = canvas.getBoundingClientRect();
+  W = rect.width || 800;
+  H = rect.height || 600;
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+
+function screenToWorld(sx, sy){ return { x: sx / camera.scale + camera.x, y: sy / camera.scale + camera.y }; }
+function visibleWorldBounds(){
+  return { x0: camera.x, y0: camera.y, x1: camera.x + W / camera.scale, y1: camera.y + H / camera.scale };
+}
+function localPointWorld(e){
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const w = screenToWorld(sx, sy);
+  return { x: w.x, y: w.y, sx, sy };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONFIG
+   ═══════════════════════════════════════════════════════════════ */
+const BASE_R      = { small: 24, med: 40, large: 64 };
+const DRAW_DELAY  = 280;
+const MAX_OMEGA   = 14;
+const TS          = 2;
+const XFER_RATE   = 6.0;
+const SIL_FLOOR   = 0.02;
+const LIVE_RATE   = 3.0;
+const FADE_MAX    = 1.0;
+
+const RENDER_MAP = {
+  additive: 'lighter', screen: 'screen', normal: 'source-over',
+  color: 'color', hue: 'hue', lighten: 'lighten',
+};
+
+const cfg = {
+  nSmall: 5, nMed: 4, nLarge: 3,
+  size: 1.0, speed: 1.0, brush: 16,
+  fade: 0, renderMode: 'additive', mixMode: 'average',
+};
+
+const PALETTE = [
+  { r:255, g: 92, b: 48 },
+  { r: 52, g:214, b:235 },
+  { r:120, g:255, b:110 },
+  { r:180, g: 92, b:255 },
+  { r:255, g:200, b: 60 },
+  { r:255, g: 80, b:160 },
+];
+let currentColor = { ...PALETTE[0] };
+let currentTool = 'brush';
+
+let gears = [], pairs = [], comps = [], nextId = 1;
+let pairsDirty = false;
+
+let livingBrushes = [];
+let selectedLivingBrush = null;
+let draggingLB = null;
+let dragLBOffX = 0, dragLBOffY = 0;
+
+/* ═══════════════════════════════════════════════════════════════
+   GEAR MODEL
+   ═══════════════════════════════════════════════════════════════ */
+function makeGear(x, y, r, type){
+  const g = {
+    id: nextId++, x, y, r, type: type || 'med',
+    angle: Math.random() * Math.PI * 2,
+    omega: 0,
+    tooth: Math.max(3, Math.min(8, r * 0.11)),
+    teeth: Math.max(7, Math.round(r / 3.2)),
+    links: [], comp: -1,
+    dirty: true, hasMat: false, matSum: 0, fillFlash: 0,
+  };
+  g.ext = r + g.tooth + 4;
+  g.gn  = Math.ceil((2 * g.ext) / TS) + 1;
+  g.mat = new Float32Array(g.gn * g.gn * 4);
+  g.canvas = document.createElement('canvas');
+  g.canvas.width  = g.gn;
+  g.canvas.height = g.gn;
+  g.gctx = g.canvas.getContext('2d');
+  g.img  = g.gctx.createImageData(g.gn, g.gn);
+  gears.push(g);
+  return g;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LAYOUT
+   ═══════════════════════════════════════════════════════════════ */
+function findSpot(r){
+  const b = visibleWorldBounds();
+  for (let attempt = 0; attempt < 240; attempt++){
+    const p = gears[(Math.random() * gears.length) | 0];
+    const mode = Math.random();
+    let x, y;
+    if (mode < 0.18){
+      const diff = Math.abs(r - p.r) / Math.max(r, p.r);
+      if (diff < 0.32) continue;
+      x = p.x; y = p.y;
+    } else if (mode < 0.78){
+      const a = Math.random() * Math.PI * 2;
+      x = p.x + Math.cos(a) * (p.r + r);
+      y = p.y + Math.sin(a) * (p.r + r);
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const d = (p.r + r) * (0.46 + Math.random() * 0.34);
+      x = p.x + Math.cos(a) * d;
+      y = p.y + Math.sin(a) * d;
+    }
+    const m = r * 1.16;
+    if (x - m < b.x0 + 10 || x + m > b.x1 - 10) continue;
+    if (y - m < b.y0 + 10 || y + m > b.y1 - 10) continue;
+    let ok = true;
+    for (const g of gears){
+      const d = Math.hypot(g.x - x, g.y - y);
+      if (d < 2.5){
+        if (Math.abs(g.r - r) / Math.max(g.r, r) <= 0.32){ ok = false; break; }
+        continue;
+      }
+      if (d < Math.max(g.r, r) * 0.62){ ok = false; break; }
+    }
+    if (ok) return { x, y };
+  }
+  return null;
+}
+
+function generate(){
+  gears = []; pairs = []; comps = []; nextId = 1;
+  selectedGear = null; hoverGear = null; lastStamp = null;
+  pairsDirty = false;
+
+  const counts = [cfg.nSmall, cfg.nMed, cfg.nLarge];
+  const types  = ['small', 'med', 'large'];
+  const sizes  = [ BASE_R.small * cfg.size, BASE_R.med * cfg.size, BASE_R.large * cfg.size ];
+
+  const queue = [];
+  for (let t = 0; t < 3; t++)
+    for (let i = 0; i < counts[t]; i++) queue.push(t);
+  if (!queue.length) return;
+  for (let i = queue.length - 1; i > 0; i--){
+    const j = (Math.random() * (i + 1)) | 0;
+    const tmp = queue[i]; queue[i] = queue[j]; queue[j] = tmp;
+  }
+
+  const b = visibleWorldBounds();
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  const t0 = queue.shift();
+  makeGear(cx, cy, sizes[t0], types[t0]);
+  for (const t of queue){
+    const r = sizes[t];
+    const pos = findSpot(r);
+    if (pos) makeGear(pos.x, pos.y, r, types[t]);
+  }
+  buildLinks(); buildPairs(); buildComponents(); initSpeeds();
+  phaseAlign();
+}
+
+function clampGear(g){
+  const B = 5000;
+  const m = g.r + g.tooth + 4;
+  if (g.x < -B + m) g.x = -B + m;
+  if (g.x >  B - m) g.x =  B - m;
+  if (g.y < -B + m) g.y = -B + m;
+  if (g.y >  B - m) g.y =  B - m;
+}
+
+function fitAll(){
+  if (!gears.length){ camera.x = 0; camera.y = 0; camera.scale = 1; return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const g of gears){
+    minX = Math.min(minX, g.x - g.ext); minY = Math.min(minY, g.y - g.ext);
+    maxX = Math.max(maxX, g.x + g.ext); maxY = Math.max(maxY, g.y + g.ext);
+  }
+  const pad = 40;
+  const w = (maxX - minX) + pad * 2;
+  const h = (maxY - minY) + pad * 2;
+  camera.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(W / w, H / h)));
+  camera.x = (minX + maxX) / 2 - (W / camera.scale) / 2;
+  camera.y = (minY + maxY) / 2 - (H / camera.scale) / 2;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONNECTIONS
+   ═══════════════════════════════════════════════════════════════ */
+function buildLinks(){
+  for (const g of gears) g.links = [];
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < 2.5){
+        const diff = Math.abs(a.r - b.r) / Math.max(a.r, b.r);
+        if (diff > 0.30){
+          a.links.push({ g: b, kind: 'conc' });
+          b.links.push({ g: a, kind: 'conc' });
+        }
+      } else if (Math.abs(d - (a.r + b.r)) < 5){
+        a.links.push({ g: b, kind: 'mesh' });
+        b.links.push({ g: a, kind: 'mesh' });
+      }
+    }
+  }
+}
+function buildPairs(){
+  pairs = [];
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < (a.r + a.tooth) + (b.r + b.tooth)) pairs.push({ a, b });
+    }
+  }
+}
+function buildComponents(){
+  comps = [];
+  for (const g of gears) g.comp = -1;
+  for (const g of gears){
+    if (g.comp >= 0) continue;
+    const idx = comps.length;
+    const list = []; const stack = [g];
+    g.comp = idx;
+    while (stack.length){
+      const cur = stack.pop(); list.push(cur);
+      for (const l of cur.links){
+        if (l.g.comp < 0){ l.g.comp = idx; stack.push(l.g); }
+      }
+    }
+    comps.push(list);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ROTATION
+   ═══════════════════════════════════════════════════════════════ */
+function propagate(root){
+  const seen = new Set([root]); const q = [root];
+  while (q.length){
+    const g = q.shift();
+    for (const l of g.links){
+      if (seen.has(l.g)) continue;
+      seen.add(l.g);
+      l.g.omega = (l.kind === 'conc') ? g.omega : -g.omega * g.r / l.g.r;
+      if (l.g.omega >  MAX_OMEGA) l.g.omega =  MAX_OMEGA;
+      if (l.g.omega < -MAX_OMEGA) l.g.omega = -MAX_OMEGA;
+      q.push(l.g);
+    }
+  }
+}
+function initSpeeds(){
+  for (const list of comps){
+    const root = list[0];
+    root.omega = cfg.speed * (0.6 + Math.random() * 0.8) * (Math.random() < 0.5 ? -1 : 1);
+    propagate(root);
+  }
+}
+function setSpeed(g, w){
+  g.omega = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, w));
+  propagate(g);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PHASE ALIGNMENT  —  the key to proper tooth engagement
+   ─────────────────────────────────────────────────────────────
+   For each meshing pair (A at θ toward B), with tooth-tip center at
+   phase 0.25 and valley center at 0.75 in our TOOTH_SEQ, proper
+   meshing means:
+       phase_A(θ) + phase_B(θ+π) ≡ 0  (mod 1)
+   where  phase_G(φ) = (φ − angle_G) / step_G.
+   This sum is *invariant* under ω_B = −ω_A·r_A/r_B, so once set,
+   it holds forever.
+   ═══════════════════════════════════════════════════════════════ */
+function phaseDelta(g, h, theta){
+  /* how much to rotate h's phase to satisfy the meshing constraint */
+  const stepG = Math.PI * 2 / g.teeth;
+  const stepH = Math.PI * 2 / h.teeth;
+  const phaseG = (theta - g.angle) / stepG;
+  const phaseH = (theta + Math.PI - h.angle) / stepH;
+  const S = phaseG + phaseH;
+  let d = -S;
+  d -= Math.round(d);           // clamp to [-0.5, 0.5]
+  return d;                     // add to phaseH, so h.angle -= stepH * d
+}
+
+function phaseAlign(){
+  for (const list of comps){
+    const root = list[0];
+    /* Anchor the root so its first mesh neighbor sees a tooth center */
+    let firstMesh = null;
+    for (const l of root.links){ if (l.kind === 'mesh'){ firstMesh = l; break; } }
+    if (firstMesh){
+      const h = firstMesh.g;
+      const theta = Math.atan2(h.y - root.y, h.x - root.x);
+      const stepRoot = Math.PI * 2 / root.teeth;
+      /* set phase_root(theta) = 0.25  →  root.angle = theta - 0.25*step */
+      root.angle = theta - 0.25 * stepRoot;
+    }
+    /* BFS from root: align every descendant to its parent */
+    const seen = new Set([root]);
+    const q = [root];
+    while (q.length){
+      const g = q.shift();
+      for (const l of g.links){
+        if (seen.has(l.g)) continue;
+        seen.add(l.g);
+        const h = l.g;
+        if (l.kind === 'conc'){
+          h.angle = g.angle;      // concentric: same rotation as parent
+        } else {
+          const theta = Math.atan2(h.y - g.y, h.x - g.x);
+          const stepH = Math.PI * 2 / h.teeth;
+          const d = phaseDelta(g, h, theta);
+          h.angle -= stepH * d;
+        }
+        q.push(h);
+      }
+    }
+  }
+}
+
+/* Realign a single gear to its mesh neighbours (used after drag).
+   Averages the correction across all mesh partners to spread error. */
+function phaseAlignAround(g){
+  let sumD = 0, n = 0;
+  for (const l of g.links){
+    if (l.kind !== 'mesh') continue;
+    const h = l.g;
+    const theta = Math.atan2(h.y - g.y, h.x - g.x);
+    sumD += phaseDelta(g, h, theta);
+    n++;
+  }
+  if (!n) return;
+  const stepG = Math.PI * 2 / g.teeth;
+  g.angle -= stepG * (sumD / n);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GEAR OUTLINE  (root now at r − tooth for proper clearance)
+   ═══════════════════════════════════════════════════════════════ */
+function silhouette(g, rr){
+  const inner = Math.max(0, g.r - g.tooth);
+  const outer = g.r + g.tooth;
+  if (rr <= inner) return 1;
+  if (rr >= outer) return 0;
+  return 1 - (rr - inner) / (outer - inner);
+}
+
+/* 4-point tooth: rise (0 → .10), tip (.10 → .40), fall (.40 → .50), root (.50 → 1).
+   Tip center at phase 0.25, valley center at 0.75 → 50/50 at mid-radius. */
+const TOOTH_SEQ = [[0.00, 0], [0.10, 1], [0.40, 1], [0.50, 0]];
+
+function pathGear(c, g){
+  const step  = Math.PI * 2 / g.teeth;
+  const rRoot = Math.max(2, g.r - g.tooth);   // dedendum
+  const rTip  = g.r + g.tooth;                 // addendum
+  c.beginPath();
+  let first = true;
+  for (let i = 0; i < g.teeth; i++){
+    const a = g.angle + i * step;
+    for (let k = 0; k < TOOTH_SEQ.length; k++){
+      const ang = a + TOOTH_SEQ[k][0] * step;
+      const rr  = TOOTH_SEQ[k][1] ? rTip : rRoot;
+      const px  = g.x + Math.cos(ang) * rr;
+      const py  = g.y + Math.sin(ang) * rr;
+      if (first){ c.moveTo(px, py); first = false; }
+      else c.lineTo(px, py);
+    }
+  }
+  c.closePath();
+}
+const compHue = c => (c * 67 + 160) % 360;
+
+/* ═══════════════════════════════════════════════════════════════
+   BRUSH STAMP
+   ═══════════════════════════════════════════════════════════════ */
+const BRUSH_STRENGTH = 0.09;
+function stamp(g, wx, wy, radius, strength, color){
+  color = color || currentColor;
+  const c = Math.cos(-g.angle), s = Math.sin(-g.angle);
+  const dx = wx - g.x, dy = wy - g.y;
+  const lx = dx * c - dy * s;
+  const ly = dx * s + dy * c;
+  const ext = g.ext, n = g.gn;
+  const i0 = Math.max(0, Math.floor((lx - radius + ext) / TS));
+  const i1 = Math.min(n - 1, Math.floor((lx + radius + ext) / TS));
+  const j0 = Math.max(0, Math.floor((ly - radius + ext) / TS));
+  const j1 = Math.min(n - 1, Math.floor((ly + radius + ext) / TS));
+  if (i1 < i0 || j1 < j0) return false;
+  const r2 = radius * radius;
+  let touched = false;
+  for (let j = j0; j <= j1; j++){
+    const ty = j * TS - ext + TS * 0.5;
+    const dy2 = ty - ly;
+    for (let i = i0; i <= i1; i++){
+      const tx = i * TS - ext + TS * 0.5;
+      const dx2 = tx - lx;
+      const d2 = dx2 * dx2 + dy2 * dy2;
+      if (d2 > r2) continue;
+      const f = silhouette(g, Math.hypot(tx, ty));
+      if (f <= 0) continue;
+      const fall = 1 - Math.sqrt(d2) / radius;
+      const w = strength * fall * fall * f;
+      if (w <= 1e-4) continue;
+      const o = (j * n + i) * 4;
+      const a  = g.mat[o + 3];
+      const na = a + w;
+      const inv = 1 / na;
+      g.mat[o]     = (g.mat[o]     * a + color.r * w) * inv;
+      g.mat[o + 1] = (g.mat[o + 1] * a + color.g * w) * inv;
+      g.mat[o + 2] = (g.mat[o + 2] * a + color.b * w) * inv;
+      g.mat[o + 3] = na > 1 ? 1 : na;
+      touched = true;
+    }
+  }
+  if (touched) g.dirty = true;
+  return touched;
+}
+
+function fillGear(g){
+  const n = g.gn, ext = g.ext, col = currentColor;
+  for (let j = 0; j < n; j++){
+    const ty = j * TS - ext + TS * 0.5;
+    for (let i = 0; i < n; i++){
+      const tx = i * TS - ext + TS * 0.5;
+      const f = silhouette(g, Math.hypot(tx, ty));
+      if (f <= 0.001) continue;
+      const o = (j * n + i) * 4;
+      g.mat[o] = col.r; g.mat[o+1] = col.g; g.mat[o+2] = col.b; g.mat[o+3] = 1;
+    }
+  }
+  g.dirty = true; g.fillFlash = 1;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LIVING BRUSHES
+   ═══════════════════════════════════════════════════════════════ */
+function makeLivingBrush(x, y, color){
+  return {
+    x, y,
+    color: { r: color.r|0, g: color.g|0, b: color.b|0 },
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+function livingBrushAt(x, y){
+  for (let i = livingBrushes.length - 1; i >= 0; i--){
+    const b = livingBrushes[i];
+    if (Math.hypot(b.x - x, b.y - y) <= cfg.brush) return b;
+  }
+  return null;
+}
+function syncPaletteSelection(){
+  [...paletteEl.children].forEach((el, i) => {
+    const pc = PALETTE[i];
+    const sel = currentColor.r === pc.r && currentColor.g === pc.g && currentColor.b === pc.b;
+    el.classList.toggle('sel', sel);
+  });
+}
+function selectLivingBrush(b){
+  selectedLivingBrush = b;
+  selectedGear = null;
+  if (b){
+    currentColor = { r: b.color.r, g: b.color.g, b: b.color.b };
+    syncPaletteSelection();
+  }
+}
+function updateLivingBrushes(dt){
+  if (!livingBrushes.length) return;
+  const rate = LIVE_RATE * dt;
+  for (const b of livingBrushes){
+    b.phase += dt * 4.0;
+    let best = null;
+    for (const g of gears){
+      if (Math.hypot(g.x - b.x, g.y - b.y) < g.r + g.tooth){
+        if (!best || g.r < best.r) best = g;
+      }
+    }
+    if (best) stamp(best, b.x, b.y, cfg.brush, rate, b.color);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COLOR MIXING
+   ═══════════════════════════════════════════════════════════════ */
+function rgbToHsv(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 1e-6){
+    if (max === r)      h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else                h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  return [h, max === 0 ? 0 : d / max, max];
+}
+function hsvToRgb(h, s, v){
+  h = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60)       { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else              { r = c; b = x; }
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function mixHueKeep(cA, aA, cB, aB){
+  const [hA, sA, vA] = rgbToHsv(cA[0], cA[1], cA[2]);
+  const [hB, sB, vB] = rgbToHsv(cB[0], cB[1], cB[2]);
+  const tot = aA + aB;
+  const radA = hA * Math.PI / 180, radB = hB * Math.PI / 180;
+  const x = Math.cos(radA) * aA + Math.cos(radB) * aB;
+  const y = Math.sin(radA) * aA + Math.sin(radB) * aB;
+  let hAvg = Math.atan2(y, x) * 180 / Math.PI;
+  if (hAvg < 0) hAvg += 360;
+  if (Math.hypot(x, y) < 0.1 * tot) hAvg = (aA >= aB) ? hA : hB;
+  const sAvg = (sA * aA + sB * aB) / tot;
+  const vAvg = (vA * aA + vB * aB) / tot;
+  return hsvToRgb(hAvg, sAvg, vAvg);
+}
+
+function blendTexels(g1, o1, g2, o2, k){
+  const aa = g1.mat[o1 + 3], ab = g2.mat[o2 + 3], tot = aa + ab;
+  if (tot < 0.004) return;
+  const cA = [g1.mat[o1], g1.mat[o1+1], g1.mat[o1+2]];
+  const cB = [g2.mat[o2], g2.mat[o2+1], g2.mat[o2+2]];
+  let cr, cg, cb;
+  if (cfg.mixMode === 'hue-keep' && aa > 1e-4 && ab > 1e-4){
+    [cr, cg, cb] = mixHueKeep(cA, aa, cB, ab);
+  } else if (cfg.mixMode === 'dominant'){
+    if (aa >= ab) { cr = cA[0]; cg = cA[1]; cb = cA[2]; }
+    else          { cr = cB[0]; cg = cB[1]; cb = cB[2]; }
+  } else {
+    if (aa > 1e-4 && ab > 1e-4){
+      const inv = 1 / tot;
+      cr = (cA[0] * aa + cB[0] * ab) * inv;
+      cg = (cA[1] * aa + cB[1] * ab) * inv;
+      cb = (cA[2] * aa + cB[2] * ab) * inv;
+    } else if (aa > 1e-4){ cr = cA[0]; cg = cA[1]; cb = cA[2]; }
+    else                 { cr = cB[0]; cg = cB[1]; cb = cB[2]; }
+  }
+  const m = tot * 0.5;
+  g1.mat[o1] = cr; g1.mat[o1+1] = cg; g1.mat[o1+2] = cb;
+  g1.mat[o1+3] = aa + (m - aa) * k;
+  g2.mat[o2] = cr; g2.mat[o2+1] = cg; g2.mat[o2+2] = cb;
+  g2.mat[o2+3] = ab + (m - ab) * k;
+  g1.dirty = true; g2.dirty = true;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   REDISTRIBUTION
+   ═══════════════════════════════════════════════════════════════ */
+function redistribute(dt){
+  const k = Math.min(0.5, dt * XFER_RATE);
+  if (k <= 0) return;
+  for (const p of pairs){
+    const a = p.a, b = p.b;
+    if (!a.hasMat && !b.hasMat) continue;
+    transfer(a, b, k); transfer(b, a, k);
+  }
+}
+function transfer(src, dst, k){
+  const sc = Math.cos(src.angle), ss = Math.sin(src.angle);
+  const dc = Math.cos(dst.angle), ds = Math.sin(dst.angle);
+  const dx0 = dst.x - src.x, dy0 = dst.y - src.y;
+  const blx =  dx0 * sc + dy0 * ss;
+  const bly = -dx0 * ss + dy0 * sc;
+  const dstBrad  = dst.r + dst.tooth + TS;
+  const dstBrad2 = dstBrad * dstBrad;
+  const srcExt = src.ext, srcGn = src.gn;
+  const dstExt = dst.ext, dstGn = dst.gn;
+  const i0 = Math.max(0, Math.floor((blx - dstBrad + srcExt) / TS));
+  const i1 = Math.min(srcGn - 1, Math.floor((blx + dstBrad + srcExt) / TS));
+  const j0 = Math.max(0, Math.floor((bly - dstBrad + srcExt) / TS));
+  const j1 = Math.min(srcGn - 1, Math.floor((bly + dstBrad + srcExt) / TS));
+  if (i1 < i0 || j1 < j0) return;
+  for (let j = j0; j <= j1; j++){
+    const lty = j * TS - srcExt + TS * 0.5;
+    for (let i = i0; i <= i1; i++){
+      const ltx = i * TS - srcExt + TS * 0.5;
+      const silSrc = silhouette(src, Math.hypot(ltx, lty));
+      if (silSrc < SIL_FLOOR) continue;
+      const wx = src.x + ltx * sc - lty * ss;
+      const wy = src.y + ltx * ss + lty * sc;
+      const dbx = wx - dst.x, dby = wy - dst.y;
+      if (dbx * dbx + dby * dby > dstBrad2) continue;
+      const silDst = silhouette(dst, Math.hypot(dbx, dby));
+      if (silDst < SIL_FLOOR) continue;
+      const olx =  dbx * dc + dby * ds;
+      const oly = -dbx * ds + dby * dc;
+      const oi  = Math.floor((olx + dstExt) / TS);
+      const oj  = Math.floor((oly + dstExt) / TS);
+      if (oi < 0 || oj < 0 || oi >= dstGn || oj >= dstGn) continue;
+      const so = (j * srcGn + i) * 4;
+      const do_ = (oj * dstGn + oi) * 4;
+      blendTexels(src, so, dst, do_, k * Math.min(silSrc, silDst));
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FADE
+   ═══════════════════════════════════════════════════════════════ */
+function applyFade(dt){
+  if (cfg.fade <= 0.0001) return;
+  const decay = Math.exp(-cfg.fade * dt);
+  if (decay > 0.9999) return;
+  for (const g of gears){
+    if (g.matSum < 0.001) continue;
+    let dirty = false;
+    const m = g.mat;
+    for (let i = 3; i < m.length; i += 4){
+      const a = m[i];
+      if (a > 0.0005){ m[i] = a * decay; dirty = true; }
+    }
+    if (dirty) g.dirty = true;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GRID → CANVAS
+   ═══════════════════════════════════════════════════════════════ */
+function syncCanvas(g){
+  if (!g.dirty) return;
+  g.dirty = false;
+  const d = g.img.data, m = g.mat, len = g.gn * g.gn;
+  let sum = 0;
+  for (let i = 0; i < len; i++){
+    const o = i * 4, a = m[o + 3];
+    d[o] = m[o]; d[o+1] = m[o+1]; d[o+2] = m[o+2];
+    d[o+3] = a >= 1 ? 255 : (a * 255) | 0;
+    sum += a;
+  }
+  g.gctx.putImageData(g.img, 0, 0);
+  g.matSum = sum; g.hasMat = sum > 0.01;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   STATE SHARE
+   ═══════════════════════════════════════════════════════════════ */
+function encodeBase64(str){
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeBase64(b64){
+  b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  return atob(b64);
+}
+
+function encodeState(){
+  return {
+    v: 1,
+    c: [+camera.x.toFixed(1), +camera.y.toFixed(1), +camera.scale.toFixed(3)],
+    g: gears.map(g => [
+      +g.x.toFixed(1), +g.y.toFixed(1), +g.r.toFixed(1),
+      +g.angle.toFixed(3), +g.omega.toFixed(3), g.type,
+    ]),
+    b: livingBrushes.map(b => [
+      +b.x.toFixed(1), +b.y.toFixed(1),
+      b.color.r|0, b.color.g|0, b.color.b|0,
+    ]),
+    s: {
+      nS: cfg.nSmall, nM: cfg.nMed, nL: cfg.nLarge,
+      sz: +cfg.size.toFixed(2), sp: +cfg.speed.toFixed(2), br: cfg.brush,
+      fd: +cfg.fade.toFixed(3), rm: cfg.renderMode, mm: cfg.mixMode,
+    },
+  };
+}
+
+function syncUIFromCfg(){
+  const $i = id => document.getElementById(id);
+  $i('nSmall').value = cfg.nSmall;  $i('vSmall').textContent = cfg.nSmall;
+  $i('nMed').value   = cfg.nMed;    $i('vMed').textContent   = cfg.nMed;
+  $i('nLarge').value = cfg.nLarge;  $i('vLarge').textContent = cfg.nLarge;
+  $i('size').value   = Math.round(cfg.size * 100);  $i('vSize').textContent  = cfg.size.toFixed(2);
+  $i('speed').value  = Math.round(cfg.speed * 100); $i('vSpeed').textContent = cfg.speed.toFixed(2);
+  $i('brush').value  = cfg.brush;   $i('vBrush').textContent  = cfg.brush;
+  const fv = Math.round(cfg.fade / FADE_MAX * 100);
+  $i('fade').value   = fv;          $i('vFade').textContent   = fv;
+  $i('renderMode').value = cfg.renderMode;
+  $i('mixMode').value    = cfg.mixMode;
+}
+
+function applyState(state){
+  if (!state || state.v !== 1) throw new Error('Unknown state version');
+  if (!Array.isArray(state.g)) throw new Error('Missing gears');
+
+  gears = []; pairs = []; comps = []; nextId = 1;
+  selectedGear = null; hoverGear = null; lastStamp = null;
+  selectedLivingBrush = null; draggingLB = null;
+  livingBrushes = [];
+  pointers.clear();
+  pointerDown = false; panning = false; dragging = false;
+  dragGear = null; drawing = false; tapGear = null;
+
+  for (const gd of state.g){
+    if (!Array.isArray(gd) || gd.length < 6) continue;
+    const [x, y, r, angle, omega, type] = gd;
+    if (typeof x !== 'number' || typeof r !== 'number' || r <= 0) continue;
+    const g = makeGear(x, y, r, type || 'med');
+    g.angle = angle || 0;
+    g.omega = omega || 0;
+  }
+
+  if (Array.isArray(state.b)){
+    for (const bd of state.b){
+      if (!Array.isArray(bd) || bd.length < 5) continue;
+      const [x, y, r, gg, b] = bd;
+      livingBrushes.push({
+        x, y,
+        color: { r: r|0, g: gg|0, b: b|0 },
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  let camLoaded = false;
+  if (Array.isArray(state.c) && state.c.length >= 3){
+    camera.x = state.c[0] || 0;
+    camera.y = state.c[1] || 0;
+    camera.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, state.c[2] || 1));
+    camLoaded = true;
+  }
+
+  if (state.s){
+    const s = state.s;
+    if (typeof s.nS === 'number') cfg.nSmall = s.nS;
+    if (typeof s.nM === 'number') cfg.nMed   = s.nM;
+    if (typeof s.nL === 'number') cfg.nLarge = s.nL;
+    if (typeof s.sz === 'number') cfg.size   = s.sz;
+    if (typeof s.sp === 'number') cfg.speed  = s.sp;
+    if (typeof s.br === 'number') cfg.brush  = s.br;
+    if (typeof s.fd === 'number') cfg.fade   = s.fd;
+    if (typeof s.rm === 'string') cfg.renderMode = s.rm;
+    if (typeof s.mm === 'string') cfg.mixMode    = s.mm;
+  }
+
+  buildLinks(); buildPairs(); buildComponents();
+  syncUIFromCfg();
+  if (!camLoaded) fitAll();
+}
+
+function buildShareUrl(){
+  const state = encodeState();
+  const b64 = encodeBase64(JSON.stringify(state));
+  return location.origin + location.pathname + location.search + '#s=' + b64;
+}
+
+function copyToClipboard(text){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else { fallbackCopy(text); }
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch(e){}
+  document.body.removeChild(ta);
+}
+
+function loadFromUrl(str){
+  str = (str || '').trim();
+  if (!str) return;
+  let b64 = null;
+  const m = str.match(/#s=([A-Za-z0-9_\-]+)/);
+  if (m) b64 = m[1];
+  else if (str.startsWith('s=')) b64 = str.slice(2);
+  else if (/^[A-Za-z0-9_\-]+$/.test(str)) b64 = str;
+  if (!b64){ alert('Invalid URL. Expected ...#s=<data> or raw state string.'); return; }
+  try {
+    const state = JSON.parse(decodeBase64(b64));
+    applyState(state);
+    try { history.replaceState(null, '', '#s=' + b64); } catch(e){}
+  } catch(e){
+    alert('Failed to load state: ' + e.message);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   POINTER STATE
+   ═══════════════════════════════════════════════════════════════ */
+let hoverGear = null;
+let selectedGear = null;
+let lastHoverChange = 0;
+
+let pointerDown = false;
+let downTime = 0;
+let downStartX = 0, downStartY = 0;
+let curPos   = { x: 0, y: 0 };
+let curScreen = { x: 0, y: 0 };
+let lastStamp = null;
+
+let dragging = false;
+let dragGear = null;
+let dragOffX = 0, dragOffY = 0;
+let drawing = false;
+let tapGear = null;
+
+let panning = false;
+let panStartScreenX = 0, panStartScreenY = 0;
+let panStartCamX = 0, panStartCamY = 0;
+
+let gestureMode = null;
+let gestureStartY = 0;
+let gestureStartOmega = 0;
+let gestureStartDist = 0;
+let gestureStartScale = 1;
+let gestureStartMidScreen = { x: 0, y: 0 };
+let gestureStartWorldMid = { x: 0, y: 0 };
+
+const pointers = new Map();
+
+function gearAt(x, y){
+  let best = null;
+  for (const g of gears){
+    if (Math.hypot(g.x - x, g.y - y) < g.r + g.tooth){
+      if (!best || g.r < best.r) best = g;
+    }
+  }
+  return best;
+}
+
+function updateCursor(wp, forcePanning){
+  if (forcePanning || panning) { canvas.style.cursor = 'grabbing'; return; }
+  if (draggingLB || dragging)  { canvas.style.cursor = 'grabbing'; return; }
+  if (currentTool === 'livebrush'){
+    canvas.style.cursor = (wp && livingBrushAt(wp.x, wp.y)) ? 'grab' : 'copy';
+    return;
+  }
+  const g = wp ? gearAt(wp.x, wp.y) : null;
+  if (g) canvas.style.cursor = currentTool === 'move' ? 'move' : 'crosshair';
+  else   canvas.style.cursor = 'grab';
+}
+
+function strokeTo(g, x, y){
+  const radius = cfg.brush;
+  if (!lastStamp){ lastStamp = { x, y }; }
+  const dx = x - lastStamp.x, dy = y - lastStamp.y;
+  const dist = Math.hypot(dx, dy);
+  const stepLen = Math.max(1, radius * 0.30);
+  const steps = Math.max(1, Math.ceil(dist / stepLen));
+  for (let s = 1; s <= steps; s++){
+    const t = s / steps;
+    stamp(g, lastStamp.x + dx * t, lastStamp.y + dy * t, radius, BRUSH_STRENGTH);
+  }
+  lastStamp = { x, y };
+}
+
+function update(dt, now){
+  if (pairsDirty){ buildPairs(); pairsDirty = false; }
+  applyFade(dt);
+  for (const g of gears){
+    g.angle += g.omega * dt;
+    if (g.fillFlash > 0) g.fillFlash = Math.max(0, g.fillFlash - dt * 3.2);
+  }
+  updateLivingBrushes(dt);
+  redistribute(dt);
+
+  if (!pointerDown && !panning && !selectedLivingBrush && hoverGear !== selectedGear
+      && now - lastHoverChange > 150){
+    selectedGear = hoverGear;
+  }
+  if (pointerDown && !panning && !dragging && currentTool === 'brush'
+      && selectedGear && pointers.size < 2){
+    const canDrawAt = Math.max(downTime, lastHoverChange + DRAW_DELAY);
+    if (now >= canDrawAt){
+      drawing = true;
+      strokeTo(selectedGear, curPos.x, curPos.y);
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER
+   ═══════════════════════════════════════════════════════════════ */
+function drawGrid(){
+  const b = visibleWorldBounds();
+  const spanX = b.x1 - b.x0;
+  let s = 32, guard = 0;
+  while (spanX / s > 100 && guard++ < 10) s *= 2;
+  const x0 = Math.floor(b.x0 / s) * s;
+  const y0 = Math.floor(b.y0 / s) * s;
+  ctx.strokeStyle = '#24302c';
+  ctx.lineWidth = 1 / camera.scale;
+  ctx.beginPath();
+  for (let x = x0; x <= b.x1; x += s){ ctx.moveTo(x, b.y0); ctx.lineTo(x, b.y1); }
+  for (let y = y0; y <= b.y1; y += s){ ctx.moveTo(b.x0, y); ctx.lineTo(b.x1, y); }
+  ctx.stroke();
+}
+
+function render(now){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#101718';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.setTransform(
+    DPR * camera.scale, 0, 0, DPR * camera.scale,
+    -camera.x * DPR * camera.scale,
+    -camera.y * DPR * camera.scale
+  );
+
+  drawGrid();
+
+  const sorted = gears.slice().sort((a, b) => b.r - a.r);
+  const lw = 1 / camera.scale;
+
+  ctx.fillStyle = '#141d1b';
+  for (const g of sorted){ pathGear(ctx, g); ctx.fill(); }
+
+  const materialOp = RENDER_MAP[cfg.renderMode] || 'lighter';
+  ctx.globalCompositeOperation = materialOp;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  for (const g of sorted){
+    syncCanvas(g);
+    if (!g.hasMat) continue;
+    ctx.save();
+    pathGear(ctx, g); ctx.clip();
+    ctx.translate(g.x, g.y); ctx.rotate(g.angle);
+    ctx.drawImage(g.canvas, -g.ext, -g.ext, g.gn * TS, g.gn * TS);
+    ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  for (const g of sorted){
+    if (g.fillFlash > 0){
+      const t = 1 - g.fillFlash;
+      const rOut = g.r + g.tooth + t * 34 / camera.scale;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, rOut, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(82,224,178,${g.fillFlash * 0.75})`;
+      ctx.lineWidth = 2 / camera.scale;
+      ctx.stroke();
+    }
+  }
+
+  for (const g of sorted){
+    pathGear(ctx, g);
+    ctx.strokeStyle = 'rgba(110,140,132,0.55)';
+    ctx.lineWidth = 1.2 / camera.scale;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, Math.max(3, (g.r - g.tooth) * 0.18), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(110,140,132,0.7)';
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++){
+      const a = g.angle * 0.35 + i * Math.PI / 2;
+      const inner = Math.max(3, (g.r - g.tooth) * 0.18);
+      ctx.moveTo(g.x + Math.cos(a) * inner, g.y + Math.sin(a) * inner);
+      ctx.lineTo(g.x + Math.cos(a) * (g.r - g.tooth) * 0.92, g.y + Math.sin(a) * (g.r - g.tooth) * 0.92);
+    }
+    ctx.strokeStyle = 'rgba(90,120,110,0.18)';
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  for (const g of sorted){
+    const hue = compHue(g.comp);
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},55%,62%,0.20)`;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.setLineDash([4 / camera.scale, 7 / camera.scale]);
+  ctx.lineWidth = lw;
+  for (const g of sorted){
+    const hue = compHue(g.comp);
+    for (const l of g.links){
+      if (l.g.id < g.id) continue;
+      ctx.beginPath();
+      ctx.moveTo(g.x, g.y);
+      ctx.lineTo(l.g.x, l.g.y);
+      ctx.strokeStyle = `hsla(${hue},60%,66%,0.28)`;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  if (selectedGear && gears.indexOf(selectedGear) >= 0){
+    const hue = compHue(selectedGear.comp);
+    pathGear(ctx, selectedGear);
+    ctx.strokeStyle = `hsla(${hue},80%,72%,0.9)`;
+    ctx.lineWidth = 2 / camera.scale;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(selectedGear.x, selectedGear.y, selectedGear.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},80%,74%,0.5)`;
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+  }
+  if (hoverGear && hoverGear !== selectedGear && !selectedLivingBrush){
+    pathGear(ctx, hoverGear);
+    ctx.strokeStyle = 'rgba(230,255,245,0.75)';
+    ctx.lineWidth = 1.8 / camera.scale;
+    ctx.stroke();
+  }
+
+  for (const b of livingBrushes){
+    const sel = b === selectedLivingBrush;
+    const c = b.color;
+    const grd = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, cfg.brush);
+    grd.addColorStop(0,    `rgba(${c.r},${c.g},${c.b},0.30)`);
+    grd.addColorStop(0.65, `rgba(${c.r},${c.g},${c.b},0.12)`);
+    grd.addColorStop(1,    `rgba(${c.r},${c.g},${c.b},0)`);
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, cfg.brush, 0, Math.PI * 2);
+    ctx.fill();
+
+    const t = (b.phase % (Math.PI * 2)) / (Math.PI * 2);
+    const ringR = cfg.brush * (0.15 + 0.85 * t);
+    const ringA = (1 - t) * 0.6;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(${c.r},${c.g},${c.b},${ringA})`;
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+
+    const coreR = 6 / camera.scale;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, coreR, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.95)`;
+    ctx.fill();
+    ctx.lineWidth = 2 / camera.scale;
+    ctx.strokeStyle = sel ? '#fff' : '#101718';
+    ctx.stroke();
+
+    if (sel){
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, cfg.brush, 0, Math.PI * 2);
+      ctx.setLineDash([6 / camera.scale, 4 / camera.scale]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.5 / camera.scale;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  if (currentTool === 'brush' && !pointerDown && !panning && hoverGear && pointers.size === 0
+      && !selectedLivingBrush){
+    ctx.beginPath();
+    ctx.arc(curPos.x, curPos.y, cfg.brush, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,225,190,0.35)';
+    ctx.lineWidth = 1.2 / camera.scale;
+    ctx.stroke();
+  }
+  if (currentTool === 'brush' && pointerDown && !panning && !dragging && selectedGear && pointers.size < 2){
+    const canDrawAt = Math.max(downTime, lastHoverChange + DRAW_DELAY);
+    const ch = Math.min(1, (now - downTime) / Math.max(1, canDrawAt - downTime));
+    ctx.beginPath();
+    ctx.arc(curPos.x, curPos.y, cfg.brush + 4 / camera.scale, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,225,190,0.16)';
+    ctx.lineWidth = 2.5 / camera.scale;
+    ctx.stroke();
+    if (ch < 1){
+      ctx.beginPath();
+      ctx.arc(curPos.x, curPos.y, cfg.brush + 4 / camera.scale,
+              -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2);
+      ctx.strokeStyle = 'rgba(120,225,190,0.95)';
+      ctx.lineWidth = 2.5 / camera.scale;
+      ctx.stroke();
+    }
+  }
+  if (currentTool === 'fill' && !pointerDown && !panning && hoverGear){
+    const c = currentColor;
+    const off = 14 / camera.scale, rad = 7 / camera.scale;
+    ctx.beginPath();
+    ctx.arc(curPos.x + off, curPos.y - off, rad, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.9)`;
+    ctx.fill();
+    ctx.strokeStyle = '#101718';
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LOOP
+   ═══════════════════════════════════════════════════════════════ */
+let last = performance.now();
+let hudTimer = 0;
+function frame(now){
+  let dt = (now - last) / 1000; last = now;
+  dt = Math.min(dt, 0.05);
+  update(dt, now);
+  render(now);
+  hudTimer += dt;
+  if (hudTimer > 0.12){ hudTimer = 0; updateHUD(); }
+  requestAnimationFrame(frame);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INPUT
+   ═══════════════════════════════════════════════════════════════ */
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const now = performance.now();
+  const wp = localPointWorld(e);
+  pointers.set(e.pointerId, { sx: wp.sx, sy: wp.sy });
+  curScreen = { x: wp.sx, y: wp.sy };
+  curPos    = { x: wp.x,  y: wp.y  };
+
+  if (e.button === 1){
+    e.preventDefault();
+    panning = true;
+    panStartScreenX = wp.sx; panStartScreenY = wp.sy;
+    panStartCamX = camera.x; panStartCamY = camera.y;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  if (pointers.size === 2){
+    const ids = [...pointers.keys()];
+    const p0 = pointers.get(ids[0]), p1 = pointers.get(ids[1]);
+    const w0 = screenToWorld(p0.sx, p0.sy);
+    const w1 = screenToWorld(p1.sx, p1.sy);
+    const g0 = gearAt(w0.x, w0.y);
+    const g1 = gearAt(w1.x, w1.y);
+    if (g0 && g0 === g1){
+      gestureMode = 'gear';
+      gestureStartY = (p0.sy + p1.sy) / 2;
+      gestureStartOmega = g0.omega;
+    } else {
+      gestureMode = 'pinch';
+      gestureStartDist = Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy) || 1;
+      gestureStartScale = camera.scale;
+      gestureStartMidScreen = { x: (p0.sx + p1.sx) / 2, y: (p0.sy + p1.sy) / 2 };
+      const gm = screenToWorld(gestureStartMidScreen.x, gestureStartMidScreen.y);
+      gestureStartWorldMid = { x: gm.x, y: gm.y };
+    }
+    pointerDown = false; dragging = false; panning = false; drawing = false;
+    dragGear = null; draggingLB = null;
+    return;
+  }
+  if (pointers.size > 2) return;
+
+  if (currentTool === 'livebrush'){
+    const lb = livingBrushAt(wp.x, wp.y);
+    if (lb){
+      selectLivingBrush(lb);
+      draggingLB = lb;
+      dragLBOffX = wp.x - lb.x;
+      dragLBOffY = wp.y - lb.y;
+    } else {
+      const nb = makeLivingBrush(wp.x, wp.y, currentColor);
+      livingBrushes.push(nb);
+      selectLivingBrush(nb);
+      draggingLB = nb;
+      dragLBOffX = 0; dragLBOffY = 0;
+    }
+    pointerDown = true;
+    downTime = now;
+    updateCursor(wp, false);
+    return;
+  }
+
+  const g = gearAt(wp.x, wp.y);
+  if (!g){
+    panning = true;
+    panStartScreenX = wp.sx; panStartScreenY = wp.sy;
+    panStartCamX = camera.x; panStartCamY = camera.y;
+    pointerDown = false;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  pointerDown = true;
+  downTime = now;
+  downStartX = wp.x; downStartY = wp.y;
+  lastStamp = null;
+  dragging = false; drawing = false; dragGear = null;
+  tapGear = g;
+  if (g !== selectedGear){ selectedGear = g; lastHoverChange = now; }
+  hoverGear = g;
+  updateCursor(wp, false);
+});
+
+canvas.addEventListener('pointermove', e => {
+  const now = performance.now();
+  const wp = localPointWorld(e);
+  curScreen = { x: wp.sx, y: wp.sy };
+  curPos    = { x: wp.x,  y: wp.y  };
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { sx: wp.sx, sy: wp.sy });
+
+  if (pointers.size >= 2){
+    const ids = [...pointers.keys()];
+    const p0 = pointers.get(ids[0]), p1 = pointers.get(ids[1]);
+    if (gestureMode === 'gear'){
+      const avgY = (p0.sy + p1.sy) / 2;
+      if (selectedGear){
+        const dy = gestureStartY - avgY;
+        if (Math.abs(dy) > 3) setSpeed(selectedGear, gestureStartOmega + dy * 0.012);
+      }
+    } else if (gestureMode === 'pinch'){
+      const curDist = Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy) || 1;
+      const mid = { x: (p0.sx + p1.sx) / 2, y: (p0.sy + p1.sy) / 2 };
+      const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE,
+        gestureStartScale * (curDist / gestureStartDist)));
+      camera.scale = newScale;
+      camera.x = gestureStartWorldMid.x - mid.x / newScale;
+      camera.y = gestureStartWorldMid.y - mid.y / newScale;
+    }
+    return;
+  }
+
+  if (panning){
+    const dx = wp.sx - panStartScreenX;
+    const dy = wp.sy - panStartScreenY;
+    camera.x = panStartCamX - dx / camera.scale;
+    camera.y = panStartCamY - dy / camera.scale;
+    return;
+  }
+
+  if (draggingLB){
+    draggingLB.x = wp.x - dragLBOffX;
+    draggingLB.y = wp.y - dragLBOffY;
+    return;
+  }
+
+  if (!pointerDown){
+    const g = gearAt(wp.x, wp.y);
+    if (g !== hoverGear){ hoverGear = g; lastHoverChange = now; }
+    updateCursor(wp, false);
+    return;
+  }
+
+  const dx = wp.x - downStartX, dy = wp.y - downStartY;
+  const moved = Math.hypot(dx, dy) * camera.scale > 6;
+  if (!dragging && !drawing && moved && selectedGear){
+    let startDrag = false;
+    if (currentTool === 'move')       startDrag = true;
+    else if (currentTool === 'fill')  startDrag = true;
+    else if (currentTool === 'brush') startDrag = (now - downTime < DRAW_DELAY);
+    if (startDrag){
+      dragging = true;
+      dragGear = selectedGear;
+      dragOffX = downStartX - dragGear.x;
+      dragOffY = downStartY - dragGear.y;
+      canvas.style.cursor = 'grabbing';
+    }
+  }
+  if (dragging && dragGear){
+    dragGear.x = wp.x - dragOffX;
+    dragGear.y = wp.y - dragOffY;
+    clampGear(dragGear);
+    pairsDirty = true;
+  }
+});
+
+function releasePointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) gestureMode = null;
+  if (draggingLB) draggingLB = null;
+
+  if (pointers.size === 0){
+    if (dragging){
+      const dragged = dragGear;
+      dragging = false; dragGear = null;
+      buildPairs(); buildLinks(); buildComponents(); pairsDirty = false;
+      if (dragged) phaseAlignAround(dragged);
+    } else if (pointerDown && !panning && currentTool === 'fill' && tapGear){
+      fillGear(tapGear);
+    }
+    pointerDown = false; panning = false;
+    lastStamp = null; drawing = false; tapGear = null;
+    updateCursor(curPos, false);
+  }
+}
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+
+canvas.addEventListener('pointerleave', () => {
+  if (!pointerDown && !panning){
+    hoverGear = null;
+    lastHoverChange = performance.now();
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const wp = localPointWorld(e);
+  const g = gearAt(wp.x, wp.y);
+  if (g){
+    const dir = Math.sign(e.deltaY);
+    const factor = Math.pow(1.16, -dir);
+    let w = g.omega * factor;
+    if (Math.abs(w) < 0.06) w = 0.06 * (w < 0 ? -1 : 1);
+    setSpeed(g, w);
+  } else {
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, camera.scale * factor));
+    camera.x = wp.x - wp.sx / newScale;
+    camera.y = wp.y - wp.sy / newScale;
+    camera.scale = newScale;
+  }
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (!selectedLivingBrush) return;
+  if (e.key === 'Delete' || e.key === 'Backspace'){
+    e.preventDefault();
+    livingBrushes = livingBrushes.filter(b => b !== selectedLivingBrush);
+    selectedLivingBrush = null;
+    updateCursor(curPos, false);
+  } else if (e.key === 'Escape'){
+    selectedLivingBrush = null;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   UI
+   ═══════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+function bindSlider(id, valId, fn, fmt){
+  const el = $(id), out = $(valId);
+  const apply = () => {
+    const v = +el.value;
+    out.textContent = fmt ? fmt(v) : v;
+    fn(v);
+  };
+  el.addEventListener('input', apply);
+  apply();
+  return el;
+}
+
+const sSmall = bindSlider('nSmall', 'vSmall', v => cfg.nSmall = v);
+const sMed   = bindSlider('nMed',   'vMed',   v => cfg.nMed   = v);
+const sLarge = bindSlider('nLarge', 'vLarge',  v => cfg.nLarge = v);
+const sSize  = bindSlider('size',   'vSize',  v => cfg.size = v / 100, v => (v / 100).toFixed(2));
+const sSpeed = bindSlider('speed',  'vSpeed', v => cfg.speed = v / 100, v => (v / 100).toFixed(2));
+bindSlider('brush', 'vBrush', v => cfg.brush = v);
+bindSlider('fade', 'vFade', v => cfg.fade = (v / 100) * FADE_MAX);
+
+const renderSel = $('renderMode');
+renderSel.value = cfg.renderMode;
+renderSel.addEventListener('change', () => { cfg.renderMode = renderSel.value; });
+
+const mixSel = $('mixMode');
+mixSel.value = cfg.mixMode;
+mixSel.addEventListener('change', () => { cfg.mixMode = mixSel.value; });
+
+let regenTimer = 0;
+[sSmall, sMed, sLarge].forEach(el => {
+  el.addEventListener('input', () => {
+    clearTimeout(regenTimer);
+    regenTimer = setTimeout(() => { generate(); fitAll(); }, 220);
+  });
+});
+sSize.addEventListener('change', () => { generate(); fitAll(); });
+sSpeed.addEventListener('change', () => {
+  for (const list of comps){
+    const root = list[0];
+    root.omega = Math.sign(root.omega || 1) * cfg.speed;
+    propagate(root);
+  }
+});
+
+$('regen').addEventListener('click', () => { generate(); fitAll(); });
+$('fitView').addEventListener('click', fitAll);
+$('resetView').addEventListener('click', () => { camera.x = 0; camera.y = 0; camera.scale = 1; });
+$('clearBrushes').addEventListener('click', () => {
+  livingBrushes = [];
+  selectedLivingBrush = null;
+  draggingLB = null;
+});
+
+$('copyUrl').addEventListener('click', () => {
+  const url = buildShareUrl();
+  copyToClipboard(url);
+  const btn = $('copyUrl');
+  const old = btn.textContent;
+  btn.textContent = '✓ Copied';
+  setTimeout(() => { btn.textContent = old; }, 1200);
+  try {
+    const hash = '#s=' + encodeBase64(JSON.stringify(encodeState()));
+    history.replaceState(null, '', hash);
+  } catch(e){}
+});
+
+$('pasteUrl').addEventListener('click', () => {
+  const input = window.prompt('Paste share URL (full URL, #s=... or raw state):');
+  if (!input) return;
+  loadFromUrl(input);
+});
+
+const toolsEl = $('tools');
+[...toolsEl.querySelectorAll('.tool')].forEach(btn => {
+  btn.addEventListener('click', () => {
+    const newTool = btn.dataset.tool;
+    if (newTool !== 'livebrush' && currentTool === 'livebrush'){
+      selectedLivingBrush = null;
+      draggingLB = null;
+    }
+    currentTool = newTool;
+    [...toolsEl.querySelectorAll('.tool')].forEach(b =>
+      b.classList.toggle('on', b === btn));
+    updateCursor(curPos, false);
+  });
+});
+
+const paletteEl = $('palette');
+PALETTE.forEach((c, i) => {
+  const d = document.createElement('div');
+  d.className = 'sw' + (i === 0 ? ' sel' : '');
+  d.style.background = `rgb(${c.r},${c.g},${c.b})`;
+  d.style.boxShadow = `0 0 10px rgba(${c.r},${c.g},${c.b},0.45)`;
+  d.addEventListener('click', () => {
+    currentColor = { r: c.r, g: c.g, b: c.b };
+    if (selectedLivingBrush) selectedLivingBrush.color = { r: c.r, g: c.g, b: c.b };
+    [...paletteEl.children].forEach(x => x.classList.remove('sel'));
+    d.classList.add('sel');
+  });
+  paletteEl.appendChild(d);
+});
+
+const hudEl = $('hud');
+function updateHUD(){
+  const zoomTxt = `zoom <b>${camera.scale.toFixed(2)}×</b>`;
+  const modeTxt = `${cfg.renderMode}/${cfg.mixMode}`;
+  if (selectedLivingBrush){
+    const c = selectedLivingBrush.color;
+    const hex = `rgb(${c.r|0},${c.g|0},${c.b|0})`;
+    hudEl.innerHTML =
+      `living brush <b style="color:${hex}">●</b> · ` +
+      `<b>${livingBrushes.length}</b> · ${modeTxt}<br>${zoomTxt}`;
+    return;
+  }
+  if (!selectedGear || gears.indexOf(selectedGear) < 0){
+    hudEl.innerHTML = `<b>no gear</b> · ${modeTxt}<br>${zoomTxt} · ${livingBrushes.length} living`;
+    return;
+  }
+  const g = selectedGear;
+  const hue = compHue(g.comp);
+  const area = Math.PI * g.r * g.r / (TS * TS);
+  const pct = Math.min(100, (g.matSum / Math.max(1, area)) * 100);
+  hudEl.innerHTML =
+    `<b>#${g.id}</b> ${g.type} · ω <b style="color:hsl(${hue},60%,72%)">` +
+    `${g.omega >= 0 ? '+' : ''}${g.omega.toFixed(2)}</b> · mat <b>${pct.toFixed(0)}%</b><br>` +
+    `${modeTxt} · ${zoomTxt} · ${livingBrushes.length} living`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════ */
+resize();
+
+const fromHash = location.hash.startsWith('#s=') ? location.hash.slice(3) : null;
+if (fromHash){
+  try {
+    const state = JSON.parse(decodeBase64(fromHash));
+    applyState(state);
+  } catch(e){
+    console.warn('Bad share hash, generating fresh:', e);
+    generate(); fitAll();
+  }
+} else {
+  generate(); fitAll();
+}
+
+canvas.style.cursor = 'crosshair';
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

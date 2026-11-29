@@ -1,0 +1,2259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Map Gears — mix modes · fade · living brushes · share</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: #111719; color: #d9e3df;
+    font: 14px system-ui, -apple-system, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 18px;
+    background: #1b2425; border-bottom: 1px solid #34403d;
+  }
+  header strong { font-size: 14px; letter-spacing: .05em; }
+  header span   { color: #7a8a83; font-size: 12px; }
+  main { padding: 14px; }
+  canvas {
+    display: block; width: 100%;
+    height: min(74vh, 680px); min-height: 420px;
+    border: 1px solid #34403d; border-radius: 8px;
+    background: #101718; cursor: grab; touch-action: none;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap;
+    gap: 10px 16px; align-items: center;
+    margin-top: 12px;
+    color: #aebbb6; font-size: 12px;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; }
+  .ctrl > span { color: #84958e; font-size: 11px; }
+  .ctrl input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 70px; height: 3px; border-radius: 2px;
+    background: #2c3a35; outline: none;
+  }
+  .ctrl input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #52e0b2; cursor: pointer;
+    box-shadow: 0 0 6px #52e0b288;
+  }
+  .ctrl input[type=range]::-moz-range-thumb {
+    width: 12px; height: 12px; border: 0; border-radius: 50%;
+    background: #52e0b2; cursor: pointer;
+  }
+  .ctrl b { color: #d9e3df; font-weight: 500; min-width: 24px; text-align: right; }
+  button {
+    padding: 6px 11px; color: #d9e3df;
+    background: #25312e; border: 1px solid #45534e;
+    border-radius: 5px; cursor: pointer;
+    font: inherit; font-size: 12px; transition: .15s;
+  }
+  button:hover { background: #2d3a36; }
+  button.on {
+    background: #1f4a3e; color: #b8ffe2; border-color: #52e0b2;
+    box-shadow: 0 0 0 1px #52e0b2 inset;
+  }
+  button.accent { border-color: #52e0b2; color: #b8ffe2; }
+
+  select {
+    padding: 4px 6px; color: #d9e3df; background: #25312e;
+    border: 1px solid #45534e; border-radius: 4px;
+    font: inherit; font-size: 12px; cursor: pointer;
+  }
+  select:hover { background: #2d3a36; }
+  select:focus { outline: 1px solid #52e0b2; }
+
+  #tools {
+    display: flex; gap: 4px; padding: 3px;
+    background: #1b2425; border: 1px solid #34403d;
+    border-radius: 7px;
+  }
+  #tools .tool {
+    padding: 5px 10px; margin: 0;
+    background: transparent; border: 1px solid transparent;
+    color: #aebbb6; border-radius: 5px;
+    font-size: 12px; display: flex; align-items: center; gap: 5px;
+  }
+  #tools .tool:hover { background: #25312e; color: #d9e3df; }
+  #tools .tool.on {
+    background: #1f4a3e; color: #b8ffe2;
+    border-color: #52e0b2; box-shadow: none;
+  }
+  #tools .tool .ico {
+    display: inline-block; width: 12px; height: 12px;
+    text-align: center; font-size: 12px; line-height: 12px;
+  }
+
+  /* long-press feedback on the tool buttons */
+  #tools .tool { position: relative; touch-action: manipulation; }
+  #tools .tool.pressing::after {
+    content: ''; position: absolute; left: 4px; right: 4px; bottom: 1px;
+    height: 2px; border-radius: 1px; background: #52e0b2;
+    transform: scaleX(0); transform-origin: left center;
+    animation: lpbar .55s linear forwards;
+  }
+  @keyframes lpbar {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+  }
+  #tools .tool.fired {
+    background: #1f4a3e; color: #b8ffe2; border-color: #52e0b2;
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: 30px;
+    transform: translate(-50%, 10px);
+    background: #16352c; color: #b8ffe2;
+    border: 1px solid #52e0b2; border-radius: 6px;
+    padding: 7px 14px; font-size: 12px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    transition: opacity .18s, transform .18s;
+    z-index: 10;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* gear shape radio — symbol only, no text */
+  #shapes {
+    display: flex; gap: 2px; padding: 3px;
+    background: #1b2425; border: 1px solid #34403d;
+    border-radius: 7px;
+  }
+  #shapes .shape {
+    padding: 5px 8px; margin: 0; min-width: 26px;
+    background: transparent; border: 1px solid transparent;
+    color: #aebbb6; border-radius: 5px;
+    font-size: 13px; line-height: 1; cursor: pointer;
+  }
+  #shapes .shape:hover { background: #25312e; color: #d9e3df; }
+  #shapes .shape.on {
+    background: #1f4a3e; color: #b8ffe2;
+    border-color: #52e0b2;
+  }
+
+  #palette { display: flex; gap: 6px; align-items: center; }
+  .sw {
+    width: 20px; height: 20px; border-radius: 50%;
+    cursor: pointer; border: 2px solid transparent; transition: .15s;
+  }
+  .sw.sel { border-color: #fff; transform: scale(1.15); }
+
+  .hud {
+    margin-left: auto; padding: 5px 10px; border-radius: 5px;
+    background: rgba(20,30,28,.6); border: 1px solid #2c3a35;
+    color: #84958e; font-size: 11px; line-height: 1.5;
+    text-align: right; min-width: 220px;
+  }
+  .hud b { color: #d9e3df; font-weight: 500; }
+  .hud .ok { color: #52e0b2; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Map Gears</strong>
+  <span>middle‑drag pans · wheel over empty = zoom · wheel over gear = speed · drop a gear next to another to mesh it · long‑press Move / Fill / Living = random action · ∿ △ □ ○ = gear shape · Copy URL = share state</span>
+</header>
+<main>
+  <canvas id="c"></canvas>
+  <div class="controls">
+    <div id="tools">
+      <button class="tool"    data-tool="move"  title="Drag gears around · hold = shuffle all gears randomly"> <span class="ico">✥</span>Move </button>
+      <button class="tool on" data-tool="brush" title="Paint material onto a gear"> <span class="ico">✏</span>Brush</button>
+      <button class="tool"    data-tool="fill"  title="Fill a gear with the current color · hold = randomly fill 50% of gears"> <span class="ico">◐</span>Fill </button>
+      <button class="tool"    data-tool="livebrush" title="Living Brush — paints continuously · hold = sprinkle brushes on 50% of gears">
+        <span class="ico">◎</span>Living
+      </button>
+    </div>
+    <div id="shapes" title="Gear shape">
+      <button class="shape on" data-shape="sine" title="Sine teeth - smooth wavy teeth">∿</button>
+      <button class="shape"    data-shape="tri"  title="Triangle teeth - sharp pointed teeth">△</button>
+      <button class="shape"    data-shape="sq"   title="Square teeth - flat-topped teeth">□</button>
+      <button class="shape"    data-shape="flat" title="Flat circles - smooth friction contact">○</button>
+    </div>
+    <div id="palette"></div>
+    <label class="ctrl" title="How overlapping material layers composite">
+      <span>Render</span>
+      <select id="renderMode">
+        <option value="additive">Additive</option>
+        <option value="screen">Screen</option>
+        <option value="normal">Normal</option>
+        <option value="color">Color (hue)</option>
+        <option value="hue">Hue blend</option>
+        <option value="lighten">Lighten</option>
+      </select>
+    </label>
+    <label class="ctrl" title="How material mixes inside overlaps">
+      <span>Mix</span>
+      <select id="mixMode">
+        <option value="average">Average</option>
+        <option value="hue-keep">Hue keep</option>
+        <option value="dominant">Dominant</option>
+      </select>
+    </label>
+    <label class="ctrl" title="Fade all material over time (0 = off)">
+      <span>Fade</span>
+      <input id="fade" type="range" min="0" max="100" value="0"><b id="vFade">0</b>
+    </label>
+    <label class="ctrl"><span>Brush</span> <input id="brush"  type="range" min="4"  max="40"  value="16"><b id="vBrush">16</b></label>
+    <label class="ctrl"><span>Size</span>  <input id="size"   type="range" min="60" max="170" value="100"><b id="vSize">1.00</b></label>
+    <label class="ctrl"><span>Speed</span> <input id="speed"  type="range" min="10" max="300" value="100"><b id="vSpeed">1.00</b></label>
+    <label class="ctrl"><span>Small</span><input id="nSmall" type="range" min="0" max="14" value="5"><b id="vSmall">5</b></label>
+    <label class="ctrl"><span>Med</span>  <input id="nMed"   type="range" min="0" max="12" value="4"><b id="vMed">4</b></label>
+    <label class="ctrl"><span>Large</span><input id="nLarge" type="range" min="0" max="10" value="3"><b id="vLarge">3</b></label>
+    <button id="fitView" title="Fit all gears">⊡ Fit</button>
+    <button id="resetView" title="Reset camera">⟲ Reset</button>
+    <button id="clearBrushes" title="Remove all living brushes">✕ Brushes</button>
+    <button id="regen">⟳ Regenerate</button>
+    <button id="copyUrl" class="accent" title="Copy a shareable URL (without material arrays)">⧉ Copy URL</button>
+    <button id="pasteUrl" title="Load state from a pasted URL">⇋ Paste URL</button>
+    <div class="hud" id="hud">—</div>
+  </div>
+</main>
+
+<script>
+(() => {
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════════
+   CANVAS + CAMERA
+   ═══════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+const camera = { x: 0, y: 0, scale: 1 };
+const MIN_SCALE = 0.25, MAX_SCALE = 6;
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  const rect = canvas.getBoundingClientRect();
+  W = rect.width || 800;
+  H = rect.height || 600;
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+
+function screenToWorld(sx, sy){ return { x: sx / camera.scale + camera.x, y: sy / camera.scale + camera.y }; }
+function visibleWorldBounds(){
+  return { x0: camera.x, y0: camera.y, x1: camera.x + W / camera.scale, y1: camera.y + H / camera.scale };
+}
+function localPointWorld(e){
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const w = screenToWorld(sx, sy);
+  return { x: w.x, y: w.y, sx, sy };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONFIG
+   ═══════════════════════════════════════════════════════════════ */
+const BASE_R      = { small: 24, med: 40, large: 64 };
+const MODULE      = 6.4;   // shared module: pitch diameter per tooth (at size 1).
+                         // every gear is cut from this one module, so teeth always match.
+const ADD_K       = 0.80;  // addendum: tooth height above the pitch circle = module * ADD_K
+const DED_K       = 1.00;  // dedendum: gap depth below the pitch circle   = module * DED_K
+const MESH_TOL    = 9;     // center-distance window around rA + rB that counts as "meshing"
+const SIL_PAD     = 2.5;   // material may bleed this far past the tooth outline
+const DRAW_DELAY  = 280;
+const MAX_OMEGA   = 14;
+const TS          = 2;
+const XFER_RATE   = 6.0;
+const SIL_FLOOR   = 0.02;
+const LIVE_RATE   = 3.0;
+const FADE_MAX    = 1.0;
+
+const RENDER_MAP = {
+  additive: 'lighter', screen: 'screen', normal: 'source-over',
+  color: 'color', hue: 'hue', lighten: 'lighten',
+};
+
+const cfg = {
+  nSmall: 5, nMed: 4, nLarge: 3,
+  size: 1.0, speed: 1.0, brush: 16,
+  fade: 0, renderMode: 'additive', mixMode: 'average', gearShape: 'sine',
+};
+const SHAPES = ['sine', 'tri', 'sq', 'flat'];   // valid gearShape values (shape radio)
+
+const PALETTE = [
+  { r:255, g: 92, b: 48 },
+  { r: 52, g:214, b:235 },
+  { r:120, g:255, b:110 },
+  { r:180, g: 92, b:255 },
+  { r:255, g:200, b: 60 },
+  { r:255, g: 80, b:160 },
+];
+let currentColor = { ...PALETTE[0] };
+let currentTool = 'brush';
+
+let gears = [], pairs = [], comps = [], nextId = 1;
+let pairsDirty = false;
+
+let livingBrushes = [];
+let selectedLivingBrush = null;
+let draggingLB = null;
+let dragLBOffX = 0, dragLBOffY = 0;
+
+/* ═══════════════════════════════════════════════════════════════
+   GEAR MODEL
+   ═══════════════════════════════════════════════════════════════ */
+function makeGear(x, y, rNominal, type){
+  const m     = MODULE * cfg.size;              // module shared by every gear
+  const teeth = Math.max(7, Math.round((2 * rNominal) / m));
+  const r     = teeth * m / 2;                 // exact pitch radius on the module grid
+  const g = {
+    id: nextId++, x, y, r, type: type || 'med',
+    angle: Math.random() * Math.PI * 2,
+    omega: 0,
+    teeth,
+    add: m * ADD_K,                             // tooth tips reach r + add
+    ded: m * DED_K,                             // gap floor reaches r - ded
+    links: [], comp: -1,
+    dirty: true, hasMat: false, matSum: 0, fillFlash: 0,
+  };
+  g.root = r - g.ded;                           // root circle: floor of the tooth gaps
+  g.tip  = r + g.add;                           // tip circle: top of the teeth
+  g.mid  = (g.root + g.tip) / 2;                // sine profile: mean radius
+  g.amp  = (g.tip - g.root) / 2;                // sine profile: wave amplitude
+  g.ext  = g.tip + 4;
+  g.gn  = Math.ceil((2 * g.ext) / TS) + 1;
+  g.mat = new Float32Array(g.gn * g.gn * 4);
+  g.canvas = document.createElement('canvas');
+  g.canvas.width  = g.gn;
+  g.canvas.height = g.gn;
+  g.gctx = g.canvas.getContext('2d');
+  g.img  = g.gctx.createImageData(g.gn, g.gn);
+  gears.push(g);
+  return g;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LAYOUT
+   ═══════════════════════════════════════════════════════════════ */
+function findSpot(r, pad){
+  const b = visibleWorldBounds();
+  if (pad){ b.x0 -= pad; b.y0 -= pad; b.x1 += pad; b.y1 += pad; }
+  for (let attempt = 0; attempt < 240; attempt++){
+    const p = gears[(Math.random() * gears.length) | 0];
+    const mode = Math.random();
+    let x, y;
+    if (mode < 0.18){
+      const diff = Math.abs(r - p.r) / Math.max(r, p.r);
+      if (diff < 0.32) continue;
+      x = p.x; y = p.y;
+    } else if (mode < 0.78){
+      const a = Math.random() * Math.PI * 2;
+      x = p.x + Math.cos(a) * (p.r + r);
+      y = p.y + Math.sin(a) * (p.r + r);
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const d = (p.r + r) * (0.46 + Math.random() * 0.34);
+      x = p.x + Math.cos(a) * d;
+      y = p.y + Math.sin(a) * d;
+    }
+    const m = r + 10;
+    if (x - m < b.x0 + 10 || x + m > b.x1 - 10) continue;
+    if (y - m < b.y0 + 10 || y + m > b.y1 - 10) continue;
+    let ok = true;
+    let meshA = null, meshB = null;
+    for (const g of gears){
+      const d = Math.hypot(g.x - x, g.y - y);
+      if (d < 2.5){
+        if (Math.abs(g.r - r) / Math.max(g.r, r) <= 0.32){ ok = false; break; }
+        continue;
+      }
+      if (d < Math.max(g.r, r) * 0.62){ ok = false; break; }
+      if (Math.abs(d - (g.r + r)) < MESH_TOL + 2){
+        if (meshA) meshB = g; else meshA = g;
+      }
+    }
+    /* meshing two gears that already mesh or share an axis would close a loop
+       with contradictory ratios — pick another spot */
+    if (ok && meshA && meshB){
+      const dab  = Math.hypot(meshA.x - meshB.x, meshA.y - meshB.y);
+      const conc = dab < 2.5 &&
+        Math.abs(meshA.r - meshB.r) / Math.max(meshA.r, meshB.r) > 0.30;
+      const mesh = Math.abs(dab - (meshA.r + meshB.r)) < MESH_TOL;
+      if (conc || mesh) ok = false;
+    }
+    if (ok) return { x, y };
+  }
+  return null;
+}
+
+function generate(){
+  gears = []; pairs = []; comps = []; nextId = 1;
+  selectedGear = null; hoverGear = null; lastStamp = null;
+  pairsDirty = false;
+
+  const counts = [cfg.nSmall, cfg.nMed, cfg.nLarge];
+  const types  = ['small', 'med', 'large'];
+  const sizes  = [ BASE_R.small * cfg.size, BASE_R.med * cfg.size, BASE_R.large * cfg.size ];
+
+  const queue = [];
+  for (let t = 0; t < 3; t++)
+    for (let i = 0; i < counts[t]; i++) queue.push(t);
+  if (!queue.length) return;
+  for (let i = queue.length - 1; i > 0; i--){
+    const j = (Math.random() * (i + 1)) | 0;
+    const tmp = queue[i]; queue[i] = queue[j]; queue[j] = tmp;
+  }
+
+  const b = visibleWorldBounds();
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  const t0 = queue.shift();
+  makeGear(cx, cy, sizes[t0], types[t0]);
+  for (const t of queue){
+    const r = sizes[t];
+    let placed = false;
+    for (let attempt = 0; attempt < 40 && !placed; attempt++){
+      const pos = findSpot(r);
+      if (!pos) break;
+      const g = makeGear(pos.x, pos.y, r, types[t]);
+      buildLinks();
+      /* a spot that closes a contradictory gear loop (its mesh gets rejected)
+         is no good — undo and look for another one */
+      const bad = gears.some(o => o !== g &&
+        Math.abs(Math.hypot(o.x - g.x, o.y - g.y) - (o.r + g.r)) < MESH_TOL &&
+        !g.links.some(l => l.g === o));
+      if (bad){
+        gears.splice(gears.indexOf(g), 1);
+        nextId--;
+      } else {
+        placed = true;
+      }
+    }
+  }
+  settleGears();
+  alignPhases();
+  buildPairs(); buildComponents(); initSpeeds();
+}
+
+function clampGear(g){
+  const B = 5000;
+  const m = g.tip + 4;
+  if (g.x < -B + m) g.x = -B + m;
+  if (g.x >  B - m) g.x =  B - m;
+  if (g.y < -B + m) g.y = -B + m;
+  if (g.y >  B - m) g.y =  B - m;
+}
+
+function fitAll(){
+  if (!gears.length){ camera.x = 0; camera.y = 0; camera.scale = 1; return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const g of gears){
+    minX = Math.min(minX, g.x - g.ext); minY = Math.min(minY, g.y - g.ext);
+    maxX = Math.max(maxX, g.x + g.ext); maxY = Math.max(maxY, g.y + g.ext);
+  }
+  const pad = 40;
+  const w = (maxX - minX) + pad * 2;
+  const h = (maxY - minY) + pad * 2;
+  camera.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(W / w, H / h)));
+  camera.x = (minX + maxX) / 2 - (W / camera.scale) / 2;
+  camera.y = (minY + maxY) / 2 - (H / camera.scale) / 2;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONNECTIONS
+   ═══════════════════════════════════════════════════════════════ */
+function buildLinks(){
+  for (const g of gears) g.links = [];
+  const n = gears.length;
+  if (!n) return;
+
+  /* Accept links best-first and refuse any link that would close a cycle.
+     A closed gear loop cannot keep its teeth in phase (and odd loops even
+     contradict the rotation ratios), so the train is kept an open forest. */
+  const root = new Array(n);
+  for (let i = 0; i < n; i++) root[i] = i;
+  function find(i){
+    while (root[i] !== i) i = root[i];
+    return i;
+  }
+
+  const cand = [];
+  for (let i = 0; i < n; i++){
+    for (let j = i + 1; j < n; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < 2.5){
+        if (Math.abs(a.r - b.r) / Math.max(a.r, b.r) > 0.30)
+          cand.push({ i, j, kind: 'conc', err: -1 });
+      } else {
+        const err = Math.abs(d - (a.r + b.r));
+        if (err < MESH_TOL) cand.push({ i, j, kind: 'mesh', err });
+      }
+    }
+  }
+  cand.sort((x, y) => x.err - y.err);   // coaxial shafts first, then tightest meshes
+
+  for (const c of cand){
+    const ri = find(c.i), rj = find(c.j);
+    if (ri === rj) continue;                 // would close a loop: refuse
+    root[ri] = rj;
+    gears[c.i].links.push({ g: gears[c.j], kind: c.kind });
+    gears[c.j].links.push({ g: gears[c.i], kind: c.kind });
+  }
+}
+function buildPairs(){
+  pairs = [];
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < a.tip + b.tip) pairs.push({ a, b });
+    }
+  }
+}
+function buildComponents(){
+  comps = [];
+  for (const g of gears) g.comp = -1;
+  for (const g of gears){
+    if (g.comp >= 0) continue;
+    const idx = comps.length;
+    const list = []; const stack = [g];
+    g.comp = idx;
+    while (stack.length){
+      const cur = stack.pop(); list.push(cur);
+      for (const l of cur.links){
+        if (l.g.comp < 0){ l.g.comp = idx; stack.push(l.g); }
+      }
+    }
+    comps.push(list);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MESH SETTLING + TOOTH PHASE ALIGNMENT
+   ═══════════════════════════════════════════════════════════════ */
+/* Relax the layout so that
+   - every meshed pair sits at exactly rA + rB (pitch circles touch),
+   - coaxial pairs share one axis,
+   - unlinked gears keep their teeth clear of each other.
+   The link graph is a forest, so the distances can be embedded exactly:
+   hang every subtree off its parent at the exact mesh distance (moving the
+   whole subtree rigidly never disturbs the links inside it). */
+function settleGears(prefRoot, passes){
+  const nPass = passes || 12;
+  const order = gears.slice();
+  if (prefRoot){
+    const i = order.indexOf(prefRoot);
+    if (i > 0){ order.splice(i, 1); order.unshift(prefRoot); }
+  }
+
+  const embed = () => {
+    const placed = new Set();
+    for (const root of order){
+      if (placed.has(root)) continue;
+      placed.add(root);
+      const q = [root];
+      while (q.length){
+        const p = q.shift();
+        for (const l of p.links){
+          const c = l.g;
+          if (placed.has(c)) continue;
+          placed.add(c);
+          const target = l.kind === 'mesh' ? p.r + c.r : 0;
+          const dx = c.x - p.x, dy = c.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (Math.abs(target - d) >= 0.01 && (d > 1e-6 || target > 0)){
+            const ux = d > 1e-6 ? dx / d : 1, uy = d > 1e-6 ? dy / d : 0;
+            const shift = target - d;
+            /* translate the child's whole subtree rigidly */
+            const sub = [c];
+            for (let k = 0; k < sub.length; k++){
+              for (const l2 of sub[k].links){
+                if (!placed.has(l2.g) && sub.indexOf(l2.g) < 0) sub.push(l2.g);
+              }
+            }
+            for (const s of sub){ s.x += ux * shift; s.y += uy * shift; clampGear(s); }
+          }
+          q.push(c);
+        }
+      }
+    }
+  };
+
+  const separate = () => {
+    let moved = false;
+    for (let i = 0; i < gears.length; i++){
+      for (let j = i + 1; j < gears.length; j++){
+        const a = gears[i], b = gears[j];
+        if (a.links.some(l => l.g === b)) continue;   // linked: embedded exactly above
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1e-4;
+        const mesh = a.r + b.r;
+        if (d < mesh - MESH_TOL) continue;            // deep overlap (stacked look): leave
+        const clear = mesh + a.add + b.add + 2 * SIL_PAD + 0.5;
+        if (d >= clear) continue;                      // teeth already clear
+        const c = (d - clear) * 0.5;                  // negative: push apart to clear
+        a.x += dx / d * c; a.y += dy / d * c;
+        b.x -= dx / d * c; b.y -= dy / d * c;
+        clampGear(a); clampGear(b);
+        moved = true;
+      }
+    }
+    return moved;
+  };
+
+  for (let pass = 0; pass < nPass; pass++){
+    buildLinks();
+    embed();
+    if (!separate()) break;
+  }
+  buildLinks();
+  embed();
+}
+
+/* Align tooth phases of every meshed pair. With u = position inside a tooth
+   pitch measured at the contact direction, meshing means
+       uA + uB ≡ 0.5  (mod 1)
+   — a tooth of one gear falls exactly into a gap of the other. The exact
+   ratio ωB = -ωA · NA / NB keeps it true while the gears turn. */
+function alignMeshPair(a, b){
+  const th = Math.atan2(b.y - a.y, b.x - a.x);
+  const pA = Math.PI * 2 / a.teeth, pB = Math.PI * 2 / b.teeth;
+  let uA = ((th - a.angle) / pA) % 1; if (uA < 0) uA += 1;
+  let uB = 0.5 - uA; uB -= Math.floor(uB);
+  const target = th + Math.PI - uB * pB;
+  const k = Math.round((b.angle - target) / pB);
+  b.angle = target + k * pB;
+}
+function alignPhases(prefRoot){
+  for (const g of gears) g._pa = false;
+  const order = gears.slice();
+  if (prefRoot){
+    const i = order.indexOf(prefRoot);
+    if (i > 0){ order.splice(i, 1); order.unshift(prefRoot); }
+  }
+  for (const root of order){
+    if (root._pa) continue;
+    root._pa = true;
+    const q = [root];
+    while (q.length){
+      const g = q.shift();
+      for (const l of g.links){
+        if (l.g._pa) continue;
+        l.g._pa = true;
+        if (l.kind === 'mesh') alignMeshPair(g, l.g);
+        q.push(l.g);
+      }
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ROTATION
+   ═══════════════════════════════════════════════════════════════ */
+function propagate(root){
+  const seen = new Set([root]); const q = [root];
+  while (q.length){
+    const g = q.shift();
+    for (const l of g.links){
+      if (seen.has(l.g)) continue;
+      seen.add(l.g);
+      /* toothed gears: ωB = −ωA·NA/NB. For flat friction circles this is
+         exactly the rolling ratio too, because every gear is cut from the
+         same module (r = teeth·m/2), so NA/NB = rA/rB */
+      l.g.omega = (l.kind === 'conc') ? g.omega : -g.omega * g.teeth / l.g.teeth;
+      if (l.g.omega >  MAX_OMEGA) l.g.omega =  MAX_OMEGA;
+      if (l.g.omega < -MAX_OMEGA) l.g.omega = -MAX_OMEGA;
+      q.push(l.g);
+    }
+  }
+}
+function initSpeeds(){
+  for (const list of comps){
+    const root = list[0];
+    root.omega = cfg.speed * (0.6 + Math.random() * 0.8) * (Math.random() < 0.5 ? -1 : 1);
+    propagate(root);
+  }
+}
+function setSpeed(g, w){
+  g.omega = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, w));
+  propagate(g);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GEAR OUTLINE
+   ═══════════════════════════════════════════════════════════════ */
+/* Material coverage at local coords (lx, ly), following the exact tooth outline.
+   Inside the body = 1; outside it falls off over SIL_PAD so meshing gears can
+   still exchange material across their thin contact clearances. */
+function silhouette(g, lx, ly){
+  const rr = Math.hypot(lx, ly);
+  if (cfg.gearShape === 'flat'){
+    /* friction circle: solid disk up to the pitch radius, then the usual
+       soft border so touching wheels can exchange material */
+    if (rr <= g.r) return 1;
+    if (rr >= g.r + SIL_PAD) return 0;
+    return 1 - (rr - g.r) / SIL_PAD;
+  }
+  if (cfg.gearShape === 'sine'){
+    /* radial profile r(u) = mid - amp*cos(2*pi*u): crest at u = 0.5,
+       gap floor at u = 0 — the same phase convention as the toothed
+       shapes, so the alignment math is unchanged */
+    if (rr <= g.root) return 1;
+    if (rr >= g.tip + SIL_PAD) return 0;
+    const u  = Math.atan2(ly, lx) * g.teeth / (Math.PI * 2);
+    const rP = g.mid - g.amp * Math.cos(u * Math.PI * 2);
+    const d  = rr - rP;
+    return d <= 0 ? 1 : (d >= SIL_PAD ? 0 : 1 - d / SIL_PAD);
+  }
+  if (cfg.gearShape === 'tri'){
+    /* triangle teeth: r(u) = root + (tip - root) * (1 - |2u - 1|) — pointed
+       crest at u = 0.5 reaching the full tip circle, cusps at the gap floor
+       u = 0, same phase convention as the other toothed shapes */
+    if (rr <= g.root) return 1;
+    if (rr >= g.tip + SIL_PAD) return 0;
+    const u  = Math.atan2(ly, lx) * g.teeth / (Math.PI * 2);
+    const f  = u - Math.floor(u);
+    const rP = g.root + (g.tip - g.root) * (1 - Math.abs(2 * f - 1));
+    const d  = rr - rP;
+    return d <= 0 ? 1 : (d >= SIL_PAD ? 0 : 1 - d / SIL_PAD);
+  }
+  if (cfg.gearShape === 'sq'){
+    /* square teeth: constant tooth half-width 0.15 of the pitch with
+       vertical flanks — coverage falls off with the distance to the
+       nearest outline piece (flank edge, tip corner or gap floor) */
+    if (rr <= g.root) return 1;
+    if (rr >= g.tip + SIL_PAD) return 0;
+    const u  = Math.atan2(ly, lx) * g.teeth / (Math.PI * 2);
+    const f  = u - Math.floor(u) - 0.5;                    // offset from tooth center, in pitches
+    const half = 0.15;                                     // square tooth: constant half width
+    const arc = Math.PI * 2 * Math.max(rr, 4) / g.teeth;   // arc length of one pitch here
+    const dA  = Math.max(0, (Math.abs(f) - half) * arc);   // px outside a flank
+    const dR  = Math.max(0, rr - g.tip);                   // px above a tip
+    if (dA <= 0 && dR <= 0) return 1;
+    let dist = Math.hypot(dA, dR);
+    const dFloor = rr - g.root;                            // px above the gap floor
+    if (dFloor > 0 && dFloor < dist) dist = dFloor;
+    return dist >= SIL_PAD ? 0 : 1 - dist / SIL_PAD;
+  }
+  if (rr <= g.root) return 1;
+  if (rr >= g.tip + SIL_PAD) return 0;
+  const u  = Math.atan2(ly, lx) * g.teeth / (Math.PI * 2);
+  const f  = u - Math.floor(u) - 0.5;                    // offset from tooth center, in pitches
+  const t  = Math.max(0, Math.min(1, (rr - g.root) / g.add));
+  const half = 0.25 - 0.10 * t;                          // tooth half width at this depth
+  const arc = Math.PI * 2 * Math.max(rr, 4) / g.teeth;   // arc length of one pitch here
+  const dA  = Math.max(0, (Math.abs(f) - half) * arc);   // px outside a flank
+  const dR  = Math.max(0, rr - g.tip);                   // px above a tip
+  if (dA <= 0 && dR <= 0) return 1;
+  let dist = Math.hypot(dA, dR);
+  const dFloor = rr - g.root;                            // px above the gap floor
+  if (dFloor > 0 && dFloor < dist) dist = dFloor;
+  return dist >= SIL_PAD ? 0 : 1 - dist / SIL_PAD;
+}
+const TOOTH_SEQ = [[0.00,0],[0.25,0],[0.35,1],[0.65,1],[0.75,0]];
+const SQ_SEQ    = [[0.00,0],[0.35,0],[0.35,1],[0.65,1],[0.65,0],[1.00,0]];
+function pathGear(c, g){
+  if (cfg.gearShape === 'flat'){
+    /* smooth friction wheel: one circle at the pitch radius, so meshed
+       wheels touch exactly (center distance = rA + rB) */
+    c.beginPath();
+    c.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+    c.closePath();
+    return;
+  }
+  if (cfg.gearShape === 'sine'){
+    /* wavy outline sampled around the whole gear; tooth crest at
+       u = 0.5 like the toothed shapes */
+    const N = g.teeth * 12;
+    c.beginPath();
+    for (let i = 0; i <= N; i++){
+      const t   = i / N;
+      const phi = g.angle + t * Math.PI * 2;
+      const rr  = g.mid - g.amp * Math.cos(t * g.teeth * Math.PI * 2);
+      const px  = g.x + Math.cos(phi) * rr;
+      const py  = g.y + Math.sin(phi) * rr;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    return;
+  }
+  if (cfg.gearShape === 'tri'){
+    /* sharp triangle teeth: exact polygon, tip at u = 0.5, root cusp at
+       u = 0 — two segments per tooth */
+    const step = Math.PI * 2 / g.teeth;
+    c.beginPath();
+    for (let i = 0; i <= g.teeth * 2; i++){
+      const phi = g.angle + (i * 0.5) * step;   // u = i/2 pitches
+      const rr  = (i & 1) ? g.tip : g.root;
+      const px  = g.x + Math.cos(phi) * rr;
+      const py  = g.y + Math.sin(phi) * rr;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    return;
+  }
+  const seq   = cfg.gearShape === 'sq' ? SQ_SEQ : TOOTH_SEQ;
+  const step  = Math.PI * 2 / g.teeth;
+  const rRoot = g.root;
+  const rTip  = g.tip;
+  c.beginPath();
+  let first = true;
+  for (let i = 0; i < g.teeth; i++){
+    const a = g.angle + i * step;
+    for (let k = 0; k < seq.length; k++){
+      const ang = a + seq[k][0] * step;
+      const rr  = seq[k][1] ? rTip : rRoot;
+      const px  = g.x + Math.cos(ang) * rr;
+      const py  = g.y + Math.sin(ang) * rr;
+      if (first){ c.moveTo(px, py); first = false; }
+      else c.lineTo(px, py);
+    }
+  }
+  c.closePath();
+}
+const compHue = c => (c * 67 + 160) % 360;
+
+/* ═══════════════════════════════════════════════════════════════
+   BRUSH STAMP
+   ═══════════════════════════════════════════════════════════════ */
+const BRUSH_STRENGTH = 0.09;
+function stamp(g, wx, wy, radius, strength, color){
+  color = color || currentColor;
+  const c = Math.cos(-g.angle), s = Math.sin(-g.angle);
+  const dx = wx - g.x, dy = wy - g.y;
+  const lx = dx * c - dy * s;
+  const ly = dx * s + dy * c;
+  const ext = g.ext, n = g.gn;
+  const i0 = Math.max(0, Math.floor((lx - radius + ext) / TS));
+  const i1 = Math.min(n - 1, Math.floor((lx + radius + ext) / TS));
+  const j0 = Math.max(0, Math.floor((ly - radius + ext) / TS));
+  const j1 = Math.min(n - 1, Math.floor((ly + radius + ext) / TS));
+  if (i1 < i0 || j1 < j0) return false;
+  const r2 = radius * radius;
+  let touched = false;
+  for (let j = j0; j <= j1; j++){
+    const ty = j * TS - ext + TS * 0.5;
+    const dy2 = ty - ly;
+    for (let i = i0; i <= i1; i++){
+      const tx = i * TS - ext + TS * 0.5;
+      const dx2 = tx - lx;
+      const d2 = dx2 * dx2 + dy2 * dy2;
+      if (d2 > r2) continue;
+      const f = silhouette(g, tx, ty);
+      if (f <= 0) continue;
+      const fall = 1 - Math.sqrt(d2) / radius;
+      const w = strength * fall * fall * f;
+      if (w <= 1e-4) continue;
+      const o = (j * n + i) * 4;
+      const a  = g.mat[o + 3];
+      const na = a + w;
+      const inv = 1 / na;
+      g.mat[o]     = (g.mat[o]     * a + color.r * w) * inv;
+      g.mat[o + 1] = (g.mat[o + 1] * a + color.g * w) * inv;
+      g.mat[o + 2] = (g.mat[o + 2] * a + color.b * w) * inv;
+      g.mat[o + 3] = na > 1 ? 1 : na;
+      touched = true;
+    }
+  }
+  if (touched) g.dirty = true;
+  return touched;
+}
+
+function fillGear(g, color){
+  const n = g.gn, ext = g.ext, col = color || currentColor;
+  for (let j = 0; j < n; j++){
+    const ty = j * TS - ext + TS * 0.5;
+    for (let i = 0; i < n; i++){
+      const tx = i * TS - ext + TS * 0.5;
+      const f = silhouette(g, tx, ty);
+      if (f <= 0.001) continue;
+      const o = (j * n + i) * 4;
+      g.mat[o] = col.r; g.mat[o+1] = col.g; g.mat[o+2] = col.b; g.mat[o+3] = 1;
+    }
+  }
+  g.dirty = true; g.fillFlash = 1;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LIVING BRUSHES
+   ═══════════════════════════════════════════════════════════════ */
+function makeLivingBrush(x, y, color){
+  return {
+    x, y,
+    color: { r: color.r|0, g: color.g|0, b: color.b|0 },
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+function livingBrushAt(x, y){
+  for (let i = livingBrushes.length - 1; i >= 0; i--){
+    const b = livingBrushes[i];
+    if (Math.hypot(b.x - x, b.y - y) <= cfg.brush) return b;
+  }
+  return null;
+}
+function syncPaletteSelection(){
+  [...paletteEl.children].forEach((el, i) => {
+    const pc = PALETTE[i];
+    const sel = currentColor.r === pc.r && currentColor.g === pc.g && currentColor.b === pc.b;
+    el.classList.toggle('sel', sel);
+  });
+}
+function selectLivingBrush(b){
+  selectedLivingBrush = b;
+  selectedGear = null;
+  if (b){
+    currentColor = { r: b.color.r, g: b.color.g, b: b.color.b };
+    syncPaletteSelection();
+  }
+}
+function updateLivingBrushes(dt){
+  if (!livingBrushes.length) return;
+  const rate = LIVE_RATE * dt;
+  for (const b of livingBrushes){
+    b.phase += dt * 4.0;
+    let best = null;
+    for (const g of gears){
+      if (Math.hypot(g.x - b.x, g.y - b.y) < g.tip){
+        if (!best || g.r < best.r) best = g;
+      }
+    }
+    if (best) stamp(best, b.x, b.y, cfg.brush, rate, b.color);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RANDOM ACTIONS  (long-press on the tool buttons)
+   ═══════════════════════════════════════════════════════════════ */
+function shuffled(arr){
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){
+    const j = (Math.random() * (i + 1)) | 0;
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function randomPaletteColor(){
+  const c = PALETTE[(Math.random() * PALETTE.length) | 0];
+  return { r: c.r, g: c.g, b: c.b };
+}
+/* fill a random half of the gears with random colors —
+   the other gears keep whatever material they already carry */
+function randomFillHalf(){
+  const list = shuffled(gears);
+  const n = Math.max(1, Math.round(list.length / 2));
+  for (let i = 0; i < n; i++) fillGear(list[i], randomPaletteColor());
+  return n;
+}
+/* sprinkle one new living brush on a random half of the gears —
+   existing brushes are never touched */
+function randomLivingHalf(){
+  const list = shuffled(gears);
+  const n = Math.max(1, Math.round(list.length / 2));
+  for (let i = 0; i < n; i++){
+    const g = list[i];
+    const a  = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * Math.max(3, g.root - cfg.brush * 0.35);
+    livingBrushes.push(makeLivingBrush(
+      g.x + Math.cos(a) * rr, g.y + Math.sin(a) * rr, randomPaletteColor()));
+  }
+  return n;
+}
+/* the least connected member of an unlinked pair sitting at (near) mesh
+   distance — it would look meshed without a link — or null when clean */
+function nearMeshOffender(){
+  let offender = null;
+  for (let i = 0; i < gears.length; i++){
+    for (let j = i + 1; j < gears.length; j++){
+      const a = gears[i], b = gears[j];
+      if (a.links.some(l => l.g === b)) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < 2.5) continue;                        // coaxial stack: fine
+      if (Math.abs(d - (a.r + b.r)) >= MESH_TOL - 1) continue;
+      const c = a.links.length <= b.links.length ? a : b;
+      if (!offender || c.links.length < offender.links.length) offender = c;
+    }
+  }
+  return offender;
+}
+/* park a gear on the outskirts of the current cluster, clear of every
+   other gear (well beyond mesh distance); true on success */
+function parkOnOutskirts(g){
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const o of gears){
+    if (o === g) continue;
+    minX = Math.min(minX, o.x - o.ext); minY = Math.min(minY, o.y - o.ext);
+    maxX = Math.max(maxX, o.x + o.ext); maxY = Math.max(maxY, o.y + o.ext);
+  }
+  if (minX > maxX){ g.x = 0; g.y = 0; return true; }   // nobody else out there
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const R0 = Math.max(maxX - minX, maxY - minY) / 2 + g.ext + 60;
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[.71,.71],[-.71,.71],[.71,-.71],[-.71,-.71]];
+  const clear = o => o === g || Math.hypot(o.x - g.x, o.y - g.y) >
+    o.r + g.r + o.add + g.add + 2 * SIL_PAD + 1;
+  for (const mult of [1, 1.5, 2.2]){
+    for (const [ux, uy] of DIRS){
+      const B = 5000 - g.ext - 8;
+      const x = Math.max(-B, Math.min(B, cx + ux * R0 * mult));
+      const y = Math.max(-B, Math.min(B, cy + uy * R0 * mult));
+      g.x = x; g.y = y;
+      if (gears.every(clear)) return true;
+    }
+  }
+  g.x = -4600; g.y = -4600;                           // world corner: always clear
+  return true;
+}
+/* shuffle every gear into a brand-new random layout. Materials live in
+   gear-local space so they travel with their gears; living brushes are
+   carried along with the gear they sit on; speeds are preserved. */
+function randomMoveAll(){
+  if (!gears.length) return 0;
+
+  /* remember which gear each living brush sits on */
+  const hosts = livingBrushes.map(b => {
+    let best = null;
+    for (const g of gears)
+      if (Math.hypot(g.x - b.x, g.y - b.y) < g.tip && (!best || g.r < best.r)) best = g;
+    return { b, host: best };
+  });
+  const oldPos = new Map(gears.map(g => [g, { x: g.x, y: g.y }]));
+
+  /* park everyone far outside the view so the new layout is grown fresh */
+  gears.forEach((g, i) => {
+    g.x = -4600 + (i % 16) * 110;
+    g.y = -4600 + ((i / 16) | 0) * 110;
+  });
+
+  const bb = visibleWorldBounds();
+  const order = shuffled(gears);
+  order[0].x = (bb.x0 + bb.x1) / 2;
+  order[0].y = (bb.y0 + bb.y1) / 2;
+
+  for (let k = 1; k < order.length; k++){
+    const g = order[k];
+    let placed = false, misses = 0;
+    for (let attempt = 0; attempt < 80 && !placed; attempt++){
+      /* the shuffle ends with fitAll(), so gears may also land a bit
+         outside the current view — a wide search avoids cramped layouts */
+      const pos = findSpot(g.r, 260);
+      if (!pos){ if (++misses >= 3) break; continue; }
+      g.x = pos.x; g.y = pos.y;
+      buildLinks();
+      /* a spot whose mesh got rejected (contradictory gear loop) is no good */
+      const bad = gears.some(o => o !== g &&
+        Math.abs(Math.hypot(o.x - g.x, o.y - g.y) - (o.r + g.r)) < MESH_TOL &&
+        !g.links.some(l => l.g === o));
+      if (bad) continue;
+      placed = true;
+    }
+    if (!placed){
+      /* crowded even after the wide search: drop it somewhere random in the
+         padded area, settleGears cleans up the overlaps */
+      const fx0 = bb.x0 - 260, fx1 = bb.x1 + 260, fy0 = bb.y0 - 260, fy1 = bb.y1 + 260;
+      const m = g.ext + 8;
+      g.x = fx0 + m + Math.random() * Math.max(1, (fx1 - fx0) - 2 * m);
+      g.y = fy0 + m + Math.random() * Math.max(1, (fy1 - fy0) - 2 * m);
+    }
+  }
+
+  settleGears(null, 12);
+
+  /* Final sweep: re-embedding whole subtrees (and random fallback drops)
+     can leave an unlinked pair sitting at mesh distance — it would look
+     meshed without a link, and settle relaxation cannot split pairs whose
+     members are each pinned by their own mesh links. Relocate the least
+     connected offender to a fresh validated spot, or park it on the
+     outskirts, and re-settle. Repeat until the layout is clean. */
+  for (let sweep = 0; sweep < 8; sweep++){
+    const offender = nearMeshOffender();
+    if (!offender) break;
+    let ok = false;
+    for (let t = 0; t < 24 && !ok; t++){
+      const pos = findSpot(offender.r, 260);
+      if (!pos) break;
+      offender.x = pos.x; offender.y = pos.y;
+      buildLinks();
+      ok = !gears.some(o => o !== offender &&
+        Math.abs(Math.hypot(o.x - offender.x, o.y - offender.y) - (o.r + offender.r)) < MESH_TOL &&
+        !offender.links.some(l => l.g === o));
+    }
+    if (!ok) parkOnOutskirts(offender);
+    settleGears(null, 12);
+  }
+  /* guaranteed finish: park any survivors outright */
+  for (let guard = 0; guard < 8; guard++){
+    const offender = nearMeshOffender();
+    if (!offender) break;
+    parkOnOutskirts(offender);
+    settleGears(null, 2);
+  }
+
+  alignPhases();
+  buildPairs(); buildComponents(); pairsDirty = false;
+
+  /* keep every train turning the way it was turning before */
+  for (const list of comps){
+    let root = null;
+    for (const g of list) if (Math.abs(g.omega) > 1e-6){ root = g; break; }
+    if (root) propagate(root);
+  }
+
+  /* carry the living brushes with their gears */
+  for (const h of hosts){
+    if (h.host){
+      const o = oldPos.get(h.host);
+      h.b.x += h.host.x - o.x;
+      h.b.y += h.host.y - o.y;
+    }
+  }
+
+  fitAll();
+  return gears.length;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COLOR MIXING
+   ═══════════════════════════════════════════════════════════════ */
+function rgbToHsv(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 1e-6){
+    if (max === r)      h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else                h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  return [h, max === 0 ? 0 : d / max, max];
+}
+function hsvToRgb(h, s, v){
+  h = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60)       { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else              { r = c; b = x; }
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function mixHueKeep(cA, aA, cB, aB){
+  const [hA, sA, vA] = rgbToHsv(cA[0], cA[1], cA[2]);
+  const [hB, sB, vB] = rgbToHsv(cB[0], cB[1], cB[2]);
+  const tot = aA + aB;
+  const radA = hA * Math.PI / 180, radB = hB * Math.PI / 180;
+  const x = Math.cos(radA) * aA + Math.cos(radB) * aB;
+  const y = Math.sin(radA) * aA + Math.sin(radB) * aB;
+  let hAvg = Math.atan2(y, x) * 180 / Math.PI;
+  if (hAvg < 0) hAvg += 360;
+  if (Math.hypot(x, y) < 0.1 * tot) hAvg = (aA >= aB) ? hA : hB;
+  const sAvg = (sA * aA + sB * aB) / tot;
+  const vAvg = (vA * aA + vB * aB) / tot;
+  return hsvToRgb(hAvg, sAvg, vAvg);
+}
+
+function blendTexels(g1, o1, g2, o2, k){
+  const aa = g1.mat[o1 + 3], ab = g2.mat[o2 + 3], tot = aa + ab;
+  if (tot < 0.004) return;
+  const cA = [g1.mat[o1], g1.mat[o1+1], g1.mat[o1+2]];
+  const cB = [g2.mat[o2], g2.mat[o2+1], g2.mat[o2+2]];
+  let cr, cg, cb;
+  if (cfg.mixMode === 'hue-keep' && aa > 1e-4 && ab > 1e-4){
+    [cr, cg, cb] = mixHueKeep(cA, aa, cB, ab);
+  } else if (cfg.mixMode === 'dominant'){
+    if (aa >= ab) { cr = cA[0]; cg = cA[1]; cb = cA[2]; }
+    else          { cr = cB[0]; cg = cB[1]; cb = cB[2]; }
+  } else {
+    if (aa > 1e-4 && ab > 1e-4){
+      const inv = 1 / tot;
+      cr = (cA[0] * aa + cB[0] * ab) * inv;
+      cg = (cA[1] * aa + cB[1] * ab) * inv;
+      cb = (cA[2] * aa + cB[2] * ab) * inv;
+    } else if (aa > 1e-4){ cr = cA[0]; cg = cA[1]; cb = cA[2]; }
+    else                 { cr = cB[0]; cg = cB[1]; cb = cB[2]; }
+  }
+  const m = tot * 0.5;
+  g1.mat[o1] = cr; g1.mat[o1+1] = cg; g1.mat[o1+2] = cb;
+  g1.mat[o1+3] = aa + (m - aa) * k;
+  g2.mat[o2] = cr; g2.mat[o2+1] = cg; g2.mat[o2+2] = cb;
+  g2.mat[o2+3] = ab + (m - ab) * k;
+  g1.dirty = true; g2.dirty = true;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   REDISTRIBUTION
+   ═══════════════════════════════════════════════════════════════ */
+function redistribute(dt){
+  const k = Math.min(0.5, dt * XFER_RATE);
+  if (k <= 0) return;
+  for (const p of pairs){
+    const a = p.a, b = p.b;
+    if (!a.hasMat && !b.hasMat) continue;
+    transfer(a, b, k); transfer(b, a, k);
+  }
+}
+function transfer(src, dst, k){
+  const sc = Math.cos(src.angle), ss = Math.sin(src.angle);
+  const dc = Math.cos(dst.angle), ds = Math.sin(dst.angle);
+  const dx0 = dst.x - src.x, dy0 = dst.y - src.y;
+  const blx =  dx0 * sc + dy0 * ss;
+  const bly = -dx0 * ss + dy0 * sc;
+  const dstBrad  = dst.tip + TS;
+  const dstBrad2 = dstBrad * dstBrad;
+  const srcExt = src.ext, srcGn = src.gn;
+  const dstExt = dst.ext, dstGn = dst.gn;
+  const i0 = Math.max(0, Math.floor((blx - dstBrad + srcExt) / TS));
+  const i1 = Math.min(srcGn - 1, Math.floor((blx + dstBrad + srcExt) / TS));
+  const j0 = Math.max(0, Math.floor((bly - dstBrad + srcExt) / TS));
+  const j1 = Math.min(srcGn - 1, Math.floor((bly + dstBrad + srcExt) / TS));
+  if (i1 < i0 || j1 < j0) return;
+  for (let j = j0; j <= j1; j++){
+    const lty = j * TS - srcExt + TS * 0.5;
+    for (let i = i0; i <= i1; i++){
+      const ltx = i * TS - srcExt + TS * 0.5;
+      const silSrc = silhouette(src, ltx, lty);
+      if (silSrc < SIL_FLOOR) continue;
+      const wx = src.x + ltx * sc - lty * ss;
+      const wy = src.y + ltx * ss + lty * sc;
+      const dbx = wx - dst.x, dby = wy - dst.y;
+      if (dbx * dbx + dby * dby > dstBrad2) continue;
+      const olx =  dbx * dc + dby * ds;
+      const oly = -dbx * ds + dby * dc;
+      const silDst = silhouette(dst, olx, oly);
+      if (silDst < SIL_FLOOR) continue;
+      const oi  = Math.floor((olx + dstExt) / TS);
+      const oj  = Math.floor((oly + dstExt) / TS);
+      if (oi < 0 || oj < 0 || oi >= dstGn || oj >= dstGn) continue;
+      const so = (j * srcGn + i) * 4;
+      const do_ = (oj * dstGn + oi) * 4;
+      blendTexels(src, so, dst, do_, k * Math.min(silSrc, silDst));
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FADE
+   ═══════════════════════════════════════════════════════════════ */
+function applyFade(dt){
+  if (cfg.fade <= 0.0001) return;
+  const decay = Math.exp(-cfg.fade * dt);
+  if (decay > 0.9999) return;
+  for (const g of gears){
+    if (g.matSum < 0.001) continue;
+    let dirty = false;
+    const m = g.mat;
+    for (let i = 3; i < m.length; i += 4){
+      const a = m[i];
+      if (a > 0.0005){ m[i] = a * decay; dirty = true; }
+    }
+    if (dirty) g.dirty = true;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GRID → CANVAS
+   ═══════════════════════════════════════════════════════════════ */
+function syncCanvas(g){
+  if (!g.dirty) return;
+  g.dirty = false;
+  const d = g.img.data, m = g.mat, len = g.gn * g.gn;
+  let sum = 0;
+  for (let i = 0; i < len; i++){
+    const o = i * 4, a = m[o + 3];
+    d[o] = m[o]; d[o+1] = m[o+1]; d[o+2] = m[o+2];
+    d[o+3] = a >= 1 ? 255 : (a * 255) | 0;
+    sum += a;
+  }
+  g.gctx.putImageData(g.img, 0, 0);
+  g.matSum = sum; g.hasMat = sum > 0.01;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   STATE SHARE  (encode / decode / apply — WITHOUT g.mat arrays)
+   ═══════════════════════════════════════════════════════════════ */
+function encodeBase64(str){
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeBase64(b64){
+  b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  return atob(b64);
+}
+
+function encodeState(){
+  return {
+    v: 1,
+    c: [+camera.x.toFixed(1), +camera.y.toFixed(1), +camera.scale.toFixed(3)],
+    g: gears.map(g => [
+      +g.x.toFixed(1), +g.y.toFixed(1), +g.r.toFixed(1),
+      +g.angle.toFixed(3), +g.omega.toFixed(3), g.type,
+    ]),
+    b: livingBrushes.map(b => [
+      +b.x.toFixed(1), +b.y.toFixed(1),
+      b.color.r|0, b.color.g|0, b.color.b|0,
+    ]),
+    s: {
+      nS: cfg.nSmall, nM: cfg.nMed, nL: cfg.nLarge,
+      sz: +cfg.size.toFixed(2), sp: +cfg.speed.toFixed(2), br: cfg.brush,
+      fd: +cfg.fade.toFixed(3), rm: cfg.renderMode, mm: cfg.mixMode, sh: cfg.gearShape,
+    },
+  };
+}
+
+function syncUIFromCfg(){
+  const $i = id => document.getElementById(id);
+  $i('nSmall').value = cfg.nSmall;  $i('vSmall').textContent = cfg.nSmall;
+  $i('nMed').value   = cfg.nMed;    $i('vMed').textContent   = cfg.nMed;
+  $i('nLarge').value = cfg.nLarge;  $i('vLarge').textContent = cfg.nLarge;
+  $i('size').value   = Math.round(cfg.size * 100);  $i('vSize').textContent  = cfg.size.toFixed(2);
+  $i('speed').value  = Math.round(cfg.speed * 100); $i('vSpeed').textContent = cfg.speed.toFixed(2);
+  $i('brush').value  = cfg.brush;   $i('vBrush').textContent  = cfg.brush;
+  const fv = Math.round(cfg.fade / FADE_MAX * 100);
+  $i('fade').value   = fv;          $i('vFade').textContent   = fv;
+  $i('renderMode').value = cfg.renderMode;
+  $i('mixMode').value    = cfg.mixMode;
+  [...document.querySelectorAll('#shapes .shape')].forEach(b =>
+    b.classList.toggle('on', b.dataset.shape === cfg.gearShape));
+}
+
+function applyState(state){
+  if (!state || state.v !== 1) throw new Error('Unknown state version');
+  if (!Array.isArray(state.g)) throw new Error('Missing gears');
+
+  /* full reset */
+  gears = []; pairs = []; comps = []; nextId = 1;
+  selectedGear = null; hoverGear = null; lastStamp = null;
+  selectedLivingBrush = null; draggingLB = null;
+  livingBrushes = [];
+  pointers.clear();
+  pointerDown = false; panning = false; dragging = false;
+  dragGear = null; drawing = false; tapGear = null;
+
+  /* restore cfg first: the module (hence exact radii) depends on cfg.size */
+  if (state.s){
+    const s = state.s;
+    if (typeof s.nS === 'number') cfg.nSmall = s.nS;
+    if (typeof s.nM === 'number') cfg.nMed   = s.nM;
+    if (typeof s.nL === 'number') cfg.nLarge = s.nL;
+    if (typeof s.sz === 'number') cfg.size   = s.sz;
+    if (typeof s.sp === 'number') cfg.speed  = s.sp;
+    if (typeof s.br === 'number') cfg.brush  = s.br;
+    if (typeof s.fd === 'number') cfg.fade   = s.fd;
+    if (typeof s.rm === 'string') cfg.renderMode = s.rm;
+    if (typeof s.mm === 'string') cfg.mixMode    = s.mm;
+    if (typeof s.sh === 'string' && SHAPES.includes(s.sh)) cfg.gearShape = s.sh;
+  }
+
+  for (const gd of state.g){
+    if (!Array.isArray(gd) || gd.length < 6) continue;
+    const [x, y, r, angle, omega, type] = gd;
+    if (typeof x !== 'number' || typeof r !== 'number' || r <= 0) continue;
+    const g = makeGear(x, y, r, type || 'med');
+    g.angle = angle || 0;
+    g.omega = omega || 0;
+  }
+
+  if (Array.isArray(state.b)){
+    for (const bd of state.b){
+      if (!Array.isArray(bd) || bd.length < 5) continue;
+      const [x, y, r, gg, b] = bd;
+      livingBrushes.push({
+        x, y,
+        color: { r: r|0, g: gg|0, b: b|0 },
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  let camLoaded = false;
+  if (Array.isArray(state.c) && state.c.length >= 3){
+    camera.x = state.c[0] || 0;
+    camera.y = state.c[1] || 0;
+    camera.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, state.c[2] || 1));
+    camLoaded = true;
+  }
+
+  if (state.s){
+    const s = state.s;
+    if (typeof s.nS === 'number') cfg.nSmall = s.nS;
+    if (typeof s.nM === 'number') cfg.nMed   = s.nM;
+    if (typeof s.nL === 'number') cfg.nLarge = s.nL;
+    if (typeof s.sz === 'number') cfg.size   = s.sz;
+    if (typeof s.sp === 'number') cfg.speed  = s.sp;
+    if (typeof s.br === 'number') cfg.brush  = s.br;
+    if (typeof s.fd === 'number') cfg.fade   = s.fd;
+    if (typeof s.rm === 'string') cfg.renderMode = s.rm;
+    if (typeof s.mm === 'string') cfg.mixMode    = s.mm;
+  }
+
+  settleGears();
+  alignPhases();
+  buildPairs(); buildComponents();
+  /* normalize rotation ratios through every train (old shares may drift) */
+  for (const list of comps) propagate(list[0]);
+  syncUIFromCfg();
+  if (!camLoaded) fitAll();
+}
+
+function buildShareUrl(){
+  const state = encodeState();
+  const b64 = encodeBase64(JSON.stringify(state));
+  return location.origin + location.pathname + location.search + '#s=' + b64;
+}
+
+function copyToClipboard(text){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch(e){}
+  document.body.removeChild(ta);
+}
+
+function loadFromUrl(str){
+  str = (str || '').trim();
+  if (!str){ return; }
+  let b64 = null;
+  const m = str.match(/#s=([A-Za-z0-9_\-]+)/);
+  if (m) b64 = m[1];
+  else if (str.startsWith('s=')) b64 = str.slice(2);
+  else if (/^[A-Za-z0-9_\-]+$/.test(str)) b64 = str;
+
+  if (!b64){
+    alert('Invalid URL. Expected ...#s=<data> or raw state string.');
+    return;
+  }
+  try {
+    const state = JSON.parse(decodeBase64(b64));
+    applyState(state);
+    try { history.replaceState(null, '', '#s=' + b64); } catch(e){}
+  } catch(e){
+    alert('Failed to load state: ' + e.message);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   POINTER STATE
+   ═══════════════════════════════════════════════════════════════ */
+let hoverGear = null;
+let selectedGear = null;
+let lastHoverChange = 0;
+
+let pointerDown = false;
+let downTime = 0;
+let downStartX = 0, downStartY = 0;
+let curPos   = { x: 0, y: 0 };
+let curScreen = { x: 0, y: 0 };
+let lastStamp = null;
+
+let dragging = false;
+let dragGear = null;
+let dragOffX = 0, dragOffY = 0;
+let drawing = false;
+let tapGear = null;
+
+let panning = false;
+let panStartScreenX = 0, panStartScreenY = 0;
+let panStartCamX = 0, panStartCamY = 0;
+
+let gestureMode = null;
+let gestureStartY = 0;
+let gestureStartOmega = 0;
+let gestureStartDist = 0;
+let gestureStartScale = 1;
+let gestureStartMidScreen = { x: 0, y: 0 };
+let gestureStartWorldMid = { x: 0, y: 0 };
+
+const pointers = new Map();
+
+function gearAt(x, y){
+  let best = null;
+  for (const g of gears){
+    if (Math.hypot(g.x - x, g.y - y) < g.tip){
+      if (!best || g.r < best.r) best = g;
+    }
+  }
+  return best;
+}
+
+function updateCursor(wp, forcePanning){
+  if (forcePanning || panning) { canvas.style.cursor = 'grabbing'; return; }
+  if (draggingLB || dragging)  { canvas.style.cursor = 'grabbing'; return; }
+  if (currentTool === 'livebrush'){
+    canvas.style.cursor = (wp && livingBrushAt(wp.x, wp.y)) ? 'grab' : 'copy';
+    return;
+  }
+  const g = wp ? gearAt(wp.x, wp.y) : null;
+  if (g) canvas.style.cursor = currentTool === 'move' ? 'move' : 'crosshair';
+  else   canvas.style.cursor = 'grab';
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   STROKE
+   ═══════════════════════════════════════════════════════════════ */
+function strokeTo(g, x, y){
+  const radius = cfg.brush;
+  if (!lastStamp){ lastStamp = { x, y }; }
+  const dx = x - lastStamp.x, dy = y - lastStamp.y;
+  const dist = Math.hypot(dx, dy);
+  const stepLen = Math.max(1, radius * 0.30);
+  const steps = Math.max(1, Math.ceil(dist / stepLen));
+  for (let s = 1; s <= steps; s++){
+    const t = s / steps;
+    stamp(g, lastStamp.x + dx * t, lastStamp.y + dy * t, radius, BRUSH_STRENGTH);
+  }
+  lastStamp = { x, y };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   UPDATE
+   ═══════════════════════════════════════════════════════════════ */
+function update(dt, now){
+  if (pairsDirty){ buildPairs(); pairsDirty = false; }
+  applyFade(dt);
+  for (const g of gears){
+    g.angle += g.omega * dt;
+    if (g.fillFlash > 0) g.fillFlash = Math.max(0, g.fillFlash - dt * 3.2);
+  }
+  updateLivingBrushes(dt);
+  redistribute(dt);
+
+  if (!pointerDown && !panning && !selectedLivingBrush && hoverGear !== selectedGear
+      && now - lastHoverChange > 150){
+    selectedGear = hoverGear;
+  }
+  if (pointerDown && !panning && !dragging && currentTool === 'brush'
+      && selectedGear && pointers.size < 2){
+    const canDrawAt = Math.max(downTime, lastHoverChange + DRAW_DELAY);
+    if (now >= canDrawAt){
+      drawing = true;
+      strokeTo(selectedGear, curPos.x, curPos.y);
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER
+   ═══════════════════════════════════════════════════════════════ */
+function drawGrid(){
+  const b = visibleWorldBounds();
+  const spanX = b.x1 - b.x0;
+  let s = 32, guard = 0;
+  while (spanX / s > 100 && guard++ < 10) s *= 2;
+  const x0 = Math.floor(b.x0 / s) * s;
+  const y0 = Math.floor(b.y0 / s) * s;
+  ctx.strokeStyle = '#24302c';
+  ctx.lineWidth = 1 / camera.scale;
+  ctx.beginPath();
+  for (let x = x0; x <= b.x1; x += s){ ctx.moveTo(x, b.y0); ctx.lineTo(x, b.y1); }
+  for (let y = y0; y <= b.y1; y += s){ ctx.moveTo(b.x0, y); ctx.lineTo(b.x1, y); }
+  ctx.stroke();
+}
+
+function render(now){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#101718';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.setTransform(
+    DPR * camera.scale, 0, 0, DPR * camera.scale,
+    -camera.x * DPR * camera.scale,
+    -camera.y * DPR * camera.scale
+  );
+
+  drawGrid();
+
+  /* round joins: sharp teeth (triangle cusps, square flanks) would spike
+     or clip under the default miter join */
+  ctx.lineJoin = 'round';
+  ctx.lineCap  = 'round';
+
+  const sorted = gears.slice().sort((a, b) => b.r - a.r);
+  const lw = 1 / camera.scale;
+
+  ctx.fillStyle = '#141d1b';
+  for (const g of sorted){ pathGear(ctx, g); ctx.fill(); }
+
+  const materialOp = RENDER_MAP[cfg.renderMode] || 'lighter';
+  ctx.globalCompositeOperation = materialOp;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  for (const g of sorted){
+    syncCanvas(g);
+    if (!g.hasMat) continue;
+    ctx.save();
+    pathGear(ctx, g); ctx.clip();
+    ctx.translate(g.x, g.y); ctx.rotate(g.angle);
+    ctx.drawImage(g.canvas, -g.ext, -g.ext, g.gn * TS, g.gn * TS);
+    ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  for (const g of sorted){
+    if (g.fillFlash > 0){
+      const t = 1 - g.fillFlash;
+      const rOut = g.tip + t * 34 / camera.scale;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, rOut, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(82,224,178,${g.fillFlash * 0.75})`;
+      ctx.lineWidth = 2 / camera.scale;
+      ctx.stroke();
+    }
+  }
+
+  for (const g of sorted){
+    pathGear(ctx, g);
+    ctx.strokeStyle = 'rgba(110,140,132,0.55)';
+    ctx.lineWidth = 1.2 / camera.scale;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, Math.max(3, g.r * 0.12), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(110,140,132,0.7)';
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++){
+      const a = g.angle * 0.35 + i * Math.PI / 2;
+      ctx.moveTo(g.x + Math.cos(a) * g.r * 0.16, g.y + Math.sin(a) * g.r * 0.16);
+      const rs = Math.min(g.r * 0.84, g.root - 1);
+      ctx.lineTo(g.x + Math.cos(a) * rs, g.y + Math.sin(a) * rs);
+    }
+    ctx.strokeStyle = 'rgba(90,120,110,0.18)';
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  for (const g of sorted){
+    const hue = compHue(g.comp);
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},55%,62%,0.20)`;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.setLineDash([4 / camera.scale, 7 / camera.scale]);
+  ctx.lineWidth = lw;
+  for (const g of sorted){
+    const hue = compHue(g.comp);
+    for (const l of g.links){
+      if (l.g.id < g.id) continue;
+      ctx.beginPath();
+      ctx.moveTo(g.x, g.y);
+      ctx.lineTo(l.g.x, l.g.y);
+      ctx.strokeStyle = `hsla(${hue},60%,66%,0.28)`;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  if (selectedGear && gears.indexOf(selectedGear) >= 0){
+    const hue = compHue(selectedGear.comp);
+    pathGear(ctx, selectedGear);
+    ctx.strokeStyle = `hsla(${hue},80%,72%,0.9)`;
+    ctx.lineWidth = 2 / camera.scale;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(selectedGear.x, selectedGear.y, selectedGear.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue},80%,74%,0.5)`;
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+  }
+  if (hoverGear && hoverGear !== selectedGear && !selectedLivingBrush){
+    pathGear(ctx, hoverGear);
+    ctx.strokeStyle = 'rgba(230,255,245,0.75)';
+    ctx.lineWidth = 1.8 / camera.scale;
+    ctx.stroke();
+  }
+
+  for (const b of livingBrushes){
+    const sel = b === selectedLivingBrush;
+    const c = b.color;
+    const grd = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, cfg.brush);
+    grd.addColorStop(0,    `rgba(${c.r},${c.g},${c.b},0.30)`);
+    grd.addColorStop(0.65, `rgba(${c.r},${c.g},${c.b},0.12)`);
+    grd.addColorStop(1,    `rgba(${c.r},${c.g},${c.b},0)`);
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, cfg.brush, 0, Math.PI * 2);
+    ctx.fill();
+
+    const t = (b.phase % (Math.PI * 2)) / (Math.PI * 2);
+    const ringR = cfg.brush * (0.15 + 0.85 * t);
+    const ringA = (1 - t) * 0.6;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(${c.r},${c.g},${c.b},${ringA})`;
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+
+    const coreR = 6 / camera.scale;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, coreR, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.95)`;
+    ctx.fill();
+    ctx.lineWidth = 2 / camera.scale;
+    ctx.strokeStyle = sel ? '#fff' : '#101718';
+    ctx.stroke();
+
+    if (sel){
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, cfg.brush, 0, Math.PI * 2);
+      ctx.setLineDash([6 / camera.scale, 4 / camera.scale]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.5 / camera.scale;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  if (currentTool === 'brush' && !pointerDown && !panning && hoverGear && pointers.size === 0
+      && !selectedLivingBrush){
+    ctx.beginPath();
+    ctx.arc(curPos.x, curPos.y, cfg.brush, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,225,190,0.35)';
+    ctx.lineWidth = 1.2 / camera.scale;
+    ctx.stroke();
+  }
+  if (currentTool === 'brush' && pointerDown && !panning && !dragging && selectedGear && pointers.size < 2){
+    const canDrawAt = Math.max(downTime, lastHoverChange + DRAW_DELAY);
+    const ch = Math.min(1, (now - downTime) / Math.max(1, canDrawAt - downTime));
+    ctx.beginPath();
+    ctx.arc(curPos.x, curPos.y, cfg.brush + 4 / camera.scale, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,225,190,0.16)';
+    ctx.lineWidth = 2.5 / camera.scale;
+    ctx.stroke();
+    if (ch < 1){
+      ctx.beginPath();
+      ctx.arc(curPos.x, curPos.y, cfg.brush + 4 / camera.scale,
+              -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2);
+      ctx.strokeStyle = 'rgba(120,225,190,0.95)';
+      ctx.lineWidth = 2.5 / camera.scale;
+      ctx.stroke();
+    }
+  }
+  if (currentTool === 'fill' && !pointerDown && !panning && hoverGear){
+    const c = currentColor;
+    const off = 14 / camera.scale, rad = 7 / camera.scale;
+    ctx.beginPath();
+    ctx.arc(curPos.x + off, curPos.y - off, rad, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.9)`;
+    ctx.fill();
+    ctx.strokeStyle = '#101718';
+    ctx.lineWidth = 1.5 / camera.scale;
+    ctx.stroke();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LOOP
+   ═══════════════════════════════════════════════════════════════ */
+let last = performance.now();
+let hudTimer = 0;
+function frame(now){
+  let dt = (now - last) / 1000; last = now;
+  dt = Math.min(dt, 0.05);
+  update(dt, now);
+  render(now);
+  hudTimer += dt;
+  if (hudTimer > 0.12){ hudTimer = 0; updateHUD(); }
+  requestAnimationFrame(frame);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INPUT
+   ═══════════════════════════════════════════════════════════════ */
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const now = performance.now();
+  const wp = localPointWorld(e);
+  pointers.set(e.pointerId, { sx: wp.sx, sy: wp.sy });
+  curScreen = { x: wp.sx, y: wp.sy };
+  curPos    = { x: wp.x,  y: wp.y  };
+
+  if (e.button === 1){
+    e.preventDefault();
+    panning = true;
+    panStartScreenX = wp.sx; panStartScreenY = wp.sy;
+    panStartCamX = camera.x; panStartCamY = camera.y;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  if (pointers.size === 2){
+    const ids = [...pointers.keys()];
+    const p0 = pointers.get(ids[0]), p1 = pointers.get(ids[1]);
+    const w0 = screenToWorld(p0.sx, p0.sy);
+    const w1 = screenToWorld(p1.sx, p1.sy);
+    const g0 = gearAt(w0.x, w0.y);
+    const g1 = gearAt(w1.x, w1.y);
+    if (g0 && g0 === g1){
+      gestureMode = 'gear';
+      gestureStartY = (p0.sy + p1.sy) / 2;
+      gestureStartOmega = g0.omega;
+    } else {
+      gestureMode = 'pinch';
+      gestureStartDist = Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy) || 1;
+      gestureStartScale = camera.scale;
+      gestureStartMidScreen = { x: (p0.sx + p1.sx) / 2, y: (p0.sy + p1.sy) / 2 };
+      const gm = screenToWorld(gestureStartMidScreen.x, gestureStartMidScreen.y);
+      gestureStartWorldMid = { x: gm.x, y: gm.y };
+    }
+    pointerDown = false; dragging = false; panning = false; drawing = false;
+    dragGear = null; draggingLB = null;
+    return;
+  }
+  if (pointers.size > 2) return;
+
+  if (currentTool === 'livebrush'){
+    const lb = livingBrushAt(wp.x, wp.y);
+    if (lb){
+      selectLivingBrush(lb);
+      draggingLB = lb;
+      dragLBOffX = wp.x - lb.x;
+      dragLBOffY = wp.y - lb.y;
+    } else {
+      const nb = makeLivingBrush(wp.x, wp.y, currentColor);
+      livingBrushes.push(nb);
+      selectLivingBrush(nb);
+      draggingLB = nb;
+      dragLBOffX = 0; dragLBOffY = 0;
+    }
+    pointerDown = true;
+    downTime = now;
+    updateCursor(wp, false);
+    return;
+  }
+
+  const g = gearAt(wp.x, wp.y);
+  if (!g){
+    panning = true;
+    panStartScreenX = wp.sx; panStartScreenY = wp.sy;
+    panStartCamX = camera.x; panStartCamY = camera.y;
+    pointerDown = false;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  pointerDown = true;
+  downTime = now;
+  downStartX = wp.x; downStartY = wp.y;
+  lastStamp = null;
+  dragging = false; drawing = false; dragGear = null;
+  tapGear = g;
+  if (g !== selectedGear){ selectedGear = g; lastHoverChange = now; }
+  hoverGear = g;
+  updateCursor(wp, false);
+});
+
+canvas.addEventListener('pointermove', e => {
+  const now = performance.now();
+  const wp = localPointWorld(e);
+  curScreen = { x: wp.sx, y: wp.sy };
+  curPos    = { x: wp.x,  y: wp.y  };
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { sx: wp.sx, sy: wp.sy });
+
+  if (pointers.size >= 2){
+    const ids = [...pointers.keys()];
+    const p0 = pointers.get(ids[0]), p1 = pointers.get(ids[1]);
+    if (gestureMode === 'gear'){
+      const avgY = (p0.sy + p1.sy) / 2;
+      if (selectedGear){
+        const dy = gestureStartY - avgY;
+        if (Math.abs(dy) > 3) setSpeed(selectedGear, gestureStartOmega + dy * 0.012);
+      }
+    } else if (gestureMode === 'pinch'){
+      const curDist = Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy) || 1;
+      const mid = { x: (p0.sx + p1.sx) / 2, y: (p0.sy + p1.sy) / 2 };
+      const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE,
+        gestureStartScale * (curDist / gestureStartDist)));
+      camera.scale = newScale;
+      camera.x = gestureStartWorldMid.x - mid.x / newScale;
+      camera.y = gestureStartWorldMid.y - mid.y / newScale;
+    }
+    return;
+  }
+
+  if (panning){
+    const dx = wp.sx - panStartScreenX;
+    const dy = wp.sy - panStartScreenY;
+    camera.x = panStartCamX - dx / camera.scale;
+    camera.y = panStartCamY - dy / camera.scale;
+    return;
+  }
+
+  if (draggingLB){
+    draggingLB.x = wp.x - dragLBOffX;
+    draggingLB.y = wp.y - dragLBOffY;
+    return;
+  }
+
+  if (!pointerDown){
+    const g = gearAt(wp.x, wp.y);
+    if (g !== hoverGear){ hoverGear = g; lastHoverChange = now; }
+    updateCursor(wp, false);
+    return;
+  }
+
+  const dx = wp.x - downStartX, dy = wp.y - downStartY;
+  const moved = Math.hypot(dx, dy) * camera.scale > 6;
+  if (!dragging && !drawing && moved && selectedGear){
+    let startDrag = false;
+    if (currentTool === 'move')       startDrag = true;
+    else if (currentTool === 'fill')  startDrag = true;
+    else if (currentTool === 'brush') startDrag = (now - downTime < DRAW_DELAY);
+    if (startDrag){
+      dragging = true;
+      dragGear = selectedGear;
+      dragOffX = downStartX - dragGear.x;
+      dragOffY = downStartY - dragGear.y;
+      canvas.style.cursor = 'grabbing';
+    }
+  }
+  if (dragging && dragGear){
+    dragGear.x = wp.x - dragOffX;
+    dragGear.y = wp.y - dragOffY;
+    clampGear(dragGear);
+    pairsDirty = true;
+  }
+});
+
+function releasePointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) gestureMode = null;
+  if (draggingLB) draggingLB = null;
+
+  if (pointers.size === 0){
+    if (dragging){
+      const moved = dragGear;
+      dragging = false; dragGear = null;
+      settleGears(moved);
+      alignPhases(moved);
+      if (moved){
+        /* re-sync rotation through the (possibly newly merged) train:
+           keep it turning if any part of it was turning */
+        let root = Math.abs(moved.omega) > 1e-6 ? moved : null;
+        if (!root){
+          for (const l of moved.links){
+            if (Math.abs(l.g.omega) > 1e-6){ root = l.g; break; }
+          }
+        }
+        if (root) propagate(root);
+      }
+      buildPairs(); buildComponents(); pairsDirty = false;
+    } else if (pointerDown && !panning && currentTool === 'fill' && tapGear){
+      fillGear(tapGear);
+    }
+    pointerDown = false; panning = false;
+    lastStamp = null; drawing = false; tapGear = null;
+    updateCursor(curPos, false);
+  }
+}
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+
+canvas.addEventListener('pointerleave', () => {
+  if (!pointerDown && !panning){
+    hoverGear = null;
+    lastHoverChange = performance.now();
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const wp = localPointWorld(e);
+  const g = gearAt(wp.x, wp.y);
+  if (g){
+    const dir = Math.sign(e.deltaY);
+    const factor = Math.pow(1.16, -dir);
+    let w = g.omega * factor;
+    if (Math.abs(w) < 0.06) w = 0.06 * (w < 0 ? -1 : 1);
+    setSpeed(g, w);
+  } else {
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, camera.scale * factor));
+    camera.x = wp.x - wp.sx / newScale;
+    camera.y = wp.y - wp.sy / newScale;
+    camera.scale = newScale;
+  }
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (!selectedLivingBrush) return;
+  if (e.key === 'Delete' || e.key === 'Backspace'){
+    e.preventDefault();
+    livingBrushes = livingBrushes.filter(b => b !== selectedLivingBrush);
+    selectedLivingBrush = null;
+    updateCursor(curPos, false);
+  } else if (e.key === 'Escape'){
+    selectedLivingBrush = null;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   UI
+   ═══════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+
+function bindSlider(id, valId, fn, fmt){
+  const el = $(id), out = $(valId);
+  const apply = () => {
+    const v = +el.value;
+    out.textContent = fmt ? fmt(v) : v;
+    fn(v);
+  };
+  el.addEventListener('input', apply);
+  apply();
+  return el;
+}
+
+const sSmall = bindSlider('nSmall', 'vSmall', v => cfg.nSmall = v);
+const sMed   = bindSlider('nMed',   'vMed',   v => cfg.nMed   = v);
+const sLarge = bindSlider('nLarge', 'vLarge',  v => cfg.nLarge = v);
+const sSize  = bindSlider('size',   'vSize',  v => cfg.size = v / 100, v => (v / 100).toFixed(2));
+const sSpeed = bindSlider('speed',  'vSpeed', v => cfg.speed = v / 100, v => (v / 100).toFixed(2));
+bindSlider('brush', 'vBrush', v => cfg.brush = v);
+bindSlider('fade', 'vFade', v => cfg.fade = (v / 100) * FADE_MAX);
+
+const renderSel = $('renderMode');
+renderSel.value = cfg.renderMode;
+renderSel.addEventListener('change', () => { cfg.renderMode = renderSel.value; });
+
+const mixSel = $('mixMode');
+mixSel.value = cfg.mixMode;
+mixSel.addEventListener('change', () => { cfg.mixMode = mixSel.value; });
+
+let regenTimer = 0;
+[sSmall, sMed, sLarge].forEach(el => {
+  el.addEventListener('input', () => {
+    clearTimeout(regenTimer);
+    regenTimer = setTimeout(generate, 220);
+  });
+});
+sSize.addEventListener('change', generate);
+sSpeed.addEventListener('change', () => {
+  for (const list of comps){
+    const root = list[0];
+    root.omega = Math.sign(root.omega || 1) * cfg.speed;
+    propagate(root);
+  }
+});
+
+$('regen').addEventListener('click', () => { generate(); fitAll(); });
+$('fitView').addEventListener('click', fitAll);
+$('resetView').addEventListener('click', () => { camera.x = 0; camera.y = 0; camera.scale = 1; });
+$('clearBrushes').addEventListener('click', () => {
+  livingBrushes = [];
+  selectedLivingBrush = null;
+  draggingLB = null;
+});
+
+/* ── share buttons ── */
+$('copyUrl').addEventListener('click', () => {
+  const url = buildShareUrl();
+  copyToClipboard(url);
+  const btn = $('copyUrl');
+  const old = btn.textContent;
+  btn.textContent = '✓ Copied';
+  setTimeout(() => { btn.textContent = old; }, 1200);
+
+  /* also reflect in address bar so refresh shows the same map */
+  try {
+    const hash = '#s=' + encodeBase64(JSON.stringify(encodeState()));
+    history.replaceState(null, '', hash);
+  } catch(e){}
+
+  /* URL length warning */
+  if (url.length > 8000){
+    console.warn('Share URL is ' + url.length + ' chars — may exceed some browser limits.');
+  }
+});
+
+$('pasteUrl').addEventListener('click', () => {
+  const input = window.prompt('Paste share URL (full URL, #s=... or raw state):');
+  if (!input) return;
+  loadFromUrl(input);
+});
+
+/* ── tool long-press = random action ── */
+const LP_MS = 550;
+let lpTimer = 0, lpFired = false, suppressClick = false, lpResetTimer = 0;
+let toastTimer = 0;
+function toast(msg){
+  let el = document.getElementById('toast');
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+}
+function toolLongPressAction(tool){
+  if (tool === 'move'){
+    const n = randomMoveAll();
+    toast(n ? `Shuffled ${n} gears into a new random layout`
+           : 'No gears to move');
+  } else if (tool === 'fill'){
+    if (!gears.length){ toast('No gears to fill'); return; }
+    const n = randomFillHalf();
+    toast(`Random fill — painted ${n} of ${gears.length} gears · old paint kept`);
+  } else if (tool === 'livebrush'){
+    if (!gears.length){ toast('No gears for living brushes'); return; }
+    const n = randomLivingHalf();
+    toast(`Added ${n} living brushes on random gears · ${livingBrushes.length} total`);
+  }
+}
+
+const toolsEl = $('tools');
+[...toolsEl.querySelectorAll('.tool')].forEach(btn => {
+  const tool = btn.dataset.tool;
+  btn.addEventListener('click', () => {
+    /* the click that follows a fired long-press must not switch tools */
+    if (suppressClick){ suppressClick = false; lpFired = false; return; }
+    const newTool = btn.dataset.tool;
+    if (newTool !== 'livebrush' && currentTool === 'livebrush'){
+      selectedLivingBrush = null;
+      draggingLB = null;
+    }
+    currentTool = newTool;
+    [...toolsEl.querySelectorAll('.tool')].forEach(b =>
+      b.classList.toggle('on', b === btn));
+    updateCursor(curPos, false);
+  });
+
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  if (tool === 'brush') return;            /* Brush has no hold action */
+
+  const lpCancel = ev => {
+    clearTimeout(lpTimer); lpTimer = 0;
+    btn.classList.remove('pressing');
+    /* released right after the hold fired: swallow the synthetic click,
+       but only for a moment — a later click (e.g. keyboard) stays normal */
+    if (ev && ev.type === 'pointerup' && lpFired){
+      suppressClick = true;
+      clearTimeout(lpResetTimer);
+      lpResetTimer = setTimeout(() => { suppressClick = false; }, 300);
+    }
+  };
+  btn.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    lpFired = false; suppressClick = false;
+    clearTimeout(lpResetTimer);
+    clearTimeout(lpTimer);
+    btn.classList.add('pressing');
+    lpTimer = setTimeout(() => {
+      lpTimer = 0; lpFired = true;
+      btn.classList.remove('pressing');
+      btn.classList.add('fired');
+      setTimeout(() => btn.classList.remove('fired'), 450);
+      toolLongPressAction(tool);
+    }, LP_MS);
+  });
+  btn.addEventListener('pointerup', lpCancel);
+  btn.addEventListener('pointerleave', lpCancel);
+  btn.addEventListener('pointercancel', lpCancel);
+});
+
+/* ── gear shape radio (symbol-only buttons) ── */
+const shapesEl = $('shapes');
+[...shapesEl.querySelectorAll('.shape')].forEach(btn => {
+  btn.addEventListener('click', () => {
+    const shape = btn.dataset.shape;
+    if (cfg.gearShape === shape) return;
+    cfg.gearShape = shape;
+    [...shapesEl.querySelectorAll('.shape')].forEach(b =>
+      b.classList.toggle('on', b === btn));
+  });
+});
+
+const paletteEl = $('palette');
+PALETTE.forEach((c, i) => {
+  const d = document.createElement('div');
+  d.className = 'sw' + (i === 0 ? ' sel' : '');
+  d.style.background = `rgb(${c.r},${c.g},${c.b})`;
+  d.style.boxShadow = `0 0 10px rgba(${c.r},${c.g},${c.b},0.45)`;
+  d.addEventListener('click', () => {
+    currentColor = { r: c.r, g: c.g, b: c.b };
+    if (selectedLivingBrush) selectedLivingBrush.color = { r: c.r, g: c.g, b: c.b };
+    [...paletteEl.children].forEach(x => x.classList.remove('sel'));
+    d.classList.add('sel');
+  });
+  paletteEl.appendChild(d);
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   HUD
+   ═══════════════════════════════════════════════════════════════ */
+const hudEl = $('hud');
+function updateHUD(){
+  const zoomTxt = `zoom <b>${camera.scale.toFixed(2)}×</b>`;
+  const modeTxt = `${cfg.renderMode}/${cfg.mixMode}`;
+
+  if (selectedLivingBrush){
+    const c = selectedLivingBrush.color;
+    const hex = `rgb(${c.r|0},${c.g|0},${c.b|0})`;
+    hudEl.innerHTML =
+      `living brush <b style="color:${hex}">●</b> · ` +
+      `<b>${livingBrushes.length}</b> · ${modeTxt}<br>${zoomTxt}`;
+    return;
+  }
+  if (!selectedGear || gears.indexOf(selectedGear) < 0){
+    hudEl.innerHTML = `<b>no gear</b> · ${modeTxt}<br>${zoomTxt} · ${livingBrushes.length} living`;
+    return;
+  }
+  const g = selectedGear;
+  const hue = compHue(g.comp);
+  const area = Math.PI * g.r * g.r / (TS * TS);
+  const pct = Math.min(100, (g.matSum / Math.max(1, area)) * 100);
+  hudEl.innerHTML =
+    `<b>#${g.id}</b> ${g.type} · ω <b style="color:hsl(${hue},60%,72%)">` +
+    `${g.omega >= 0 ? '+' : ''}${g.omega.toFixed(2)}</b> · mat <b>${pct.toFixed(0)}%</b><br>` +
+    `${modeTxt} · ${zoomTxt} · ${livingBrushes.length} living`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════ */
+resize();
+
+const fromHash = location.hash.startsWith('#s=') ? location.hash.slice(3) : null;
+if (fromHash){
+  try {
+    const state = JSON.parse(decodeBase64(fromHash));
+    applyState(state);
+  } catch(e){
+    console.warn('Bad share hash, generating fresh:', e);
+    generate(); fitAll();
+  }
+} else {
+  generate(); fitAll();
+}
+
+canvas.style.cursor = 'crosshair';
+requestAnimationFrame(frame);
+
+/* live state handle (handy for debugging and power users) */
+Object.defineProperty(window, 'MAP_GEARS', { get: () => ({
+  gears, pairs, comps, camera, livingBrushes, tool: currentTool, cfg,
+  silhouette, encodeState,
+}) });
+
+})();
+</script>
+</body>
+</html>
