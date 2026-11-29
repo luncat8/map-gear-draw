@@ -217,10 +217,8 @@ function inkLensMap(fine, coarse) {
 	return count;
 }
 
-// the full side latches as the source and drains through the lens each step until it holds
-// nothing — a one-shot swap would strand ink that only later rotates into the lens.
-// the fed receiver latches too (both sides then hold ink: no re-fire) and releases the
-// pair only when it empties, so painting the drained side never ping-pongs back.
+// the full side latches as source and drains each step until empty — one-shot swaps strand ink that
+// only later rotates into the lens; the fed receiver latches too (no echo refill) and releases when emptied.
 function inkEmpty(fine, coarse, pair) {
 	const fineSurface = ink.surfaces.get(fine);
 	const coarseSurface = ink.surfaces.get(coarse);
