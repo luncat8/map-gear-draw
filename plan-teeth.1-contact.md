@@ -6,6 +6,13 @@ late subject: early gear/material development uses flat circles, not decorative 
 ## geometry and settings
 
 - gears.profile = 'flat' | 'teeth' | 'triangles' | 'sine'; default 'flat', scene-wide initially.
+- gears.toothModule = 6 (2..12 world px) controls tooth size; circular pitch = pi * module.
+- gears.toothAngle = 20 (15..30 degrees) is the common pressure angle for involute teeth and flank
+	parameter for clearance-adjusted triangle/sine profiles. these are scene-wide, never per-gear sliders.
+	flat retains pending tooth settings without applying them. apply only on Regenerate, alongside profile.
+- every contacting pair uses identical module, angle and profile. bound minimum tooth count for the chosen
+	angle (involute: ceil(2 / sin(angle)^2) to avoid undercut), then quantize radii; never independently scale
+	tooth depth or flank angle on a connected gear. quantize before placement so pitch distances remain exact.
 - r remains the pitch/contact radius used by gear ratios. flat has coincident pitch, root and outer circles.
 - toothed profiles share a pitch/module across mechanically connected gears. integer tooth counts define
 	pitch radii (r = module * toothCount / 2); quantize requested sizes when generating toothed layouts.
@@ -40,11 +47,11 @@ late subject: early gear/material development uses flat circles, not decorative 
 - profile changes are structural: apply with explicit Regenerate, which rebuilds contacts, material surfaces
 	and view. do not silently quantize a painted layout or erase it on selecting a profile.
 - gui.1 exposes requested profile and makes regeneration requirement clear; current profile stays active
-	until regeneration. share.1 must capture both pending settings and the active scene profile.
+	until regeneration. share.1 must capture both pending settings and the active scene profile, module and angle.
 - render.js uses the cached contour for glass/opaque bodies, rims, selection and connection overlays.
 	camera.js fits outer bounds; ink.js derives mask/lens geometry from actual material discs.
 - particles.1 gravity mode forces effective flat hollow circles without changing the requested profile;
-	returning to ink/free mode restores the active scene profile. switching modes does not regenerate gears.
+	returning to ink/free mode restores the active scene profile, module and angle. switching modes does not regenerate gears.
 - sound.1 can add contact ticks at toothCount * |omega| / (2*pi), equal on both sides of a meshed contact.
 	flat keeps its continuous friction modulation, with no synthetic tooth ticks.
 
@@ -58,6 +65,7 @@ late subject: early gear/material development uses flat circles, not decorative 
 
 ## validation
 
+- sweep module 2/6/12 and angles 15/20/30: shared pitch and flank parameters, valid minimum counts.
 - geometry checks for each non-flat profile: compatible pitch/counts; sweep a full mesh cycle across small,
 	equal and large ratios, checking clearance/no visible tooth intersection and stable tooth-gap alignment.
 - verify angular speed ratio, pitch-line velocity and contact phase before/after driver speed edits, pauses
