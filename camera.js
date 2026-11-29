@@ -1,0 +1,48 @@
+// owns: canvas viewport sizing and world/screen mapping
+// edit for: fit margins, resolution and camera transforms
+const camera = {
+	x: 0, y: 0, scale: 1, width: 1, height: 1, pixelRatio: 1,
+	canvas: null, init: cameraInit, fit: cameraFit,
+	screenX: x => (x - camera.x) * camera.scale + camera.width / 2,
+	screenY: y => (y - camera.y) * camera.scale + camera.height / 2,
+	worldX: x => (x - camera.width / 2) / camera.scale + camera.x,
+	worldY: y => (y - camera.height / 2) / camera.scale + camera.y
+};
+
+function cameraInit(canvas) {
+	camera.canvas = canvas;
+	new ResizeObserver(cameraResize).observe(canvas);
+	cameraResize();
+}
+
+function cameraResize() {
+	const rect = camera.canvas.getBoundingClientRect();
+	camera.width = Math.max(1, rect.width);
+	camera.height = Math.max(1, rect.height);
+	camera.pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+	camera.canvas.width = Math.round(camera.width * camera.pixelRatio);
+	camera.canvas.height = Math.round(camera.height * camera.pixelRatio);
+	cameraFit();
+}
+
+function cameraFit() {
+	camera.x = 0;
+	camera.y = 0;
+	camera.scale = 1;
+	if (!gears.items.length) return;
+	let left = Infinity;
+	let top = Infinity;
+	let right = -Infinity;
+	let bottom = -Infinity;
+	for (const item of gears.items) {
+		left = Math.min(left, item.x - item.r);
+		top = Math.min(top, item.y - item.r);
+		right = Math.max(right, item.x + item.r);
+		bottom = Math.max(bottom, item.y + item.r);
+	}
+	camera.x = (left + right) / 2;
+	camera.y = (top + bottom) / 2;
+	camera.scale = Math.min(camera.width / ((right - left) * 1.16), camera.height / ((bottom - top) * 1.16));
+}
+
+if (typeof module !== 'undefined') module.exports = {camera};
