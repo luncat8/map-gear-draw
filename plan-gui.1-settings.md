@@ -55,8 +55,7 @@ no framework, file:// friendly.
 ## validation
 
 manual pass:
-- live controls change behavior immediately, no reload; seed/grouping, layout counts/sizes and teeth.1 geometry apply only
-	with Regenerate, with pending values clearly distinguished from the active scene.
+- live controls change behavior immediately, no reload: structural controls regenerate, speed controls update omegas in place without resetting pose or ink, and appearance/material/simulation controls apply in frame.
 - regenerate reproduces the seed; New seed produces a fresh fitted layout with the new counts and empty ink.
 - counts 0/0/0 + regenerate: empty map, no errors; restoring counts recovers a layout.
 - panel collapsed: canvas gets the full window, no layout shift.

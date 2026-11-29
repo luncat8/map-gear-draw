@@ -1,8 +1,8 @@
-// owns: canvas viewport sizing and world/screen mapping
-// edit for: fit margins, resolution and camera transforms
+// owns: canvas viewport sizing, world/screen mapping and pan/zoom transforms
+// edit for: fit margins, resolution and camera gestures
 const camera = {
-	x: 0, y: 0, scale: 1, width: 1, height: 1, pixelRatio: 1,
-	canvas: null, init: cameraInit, fit: cameraFit,
+	x: 0, y: 0, scale: 1, fitScale: 1, width: 1, height: 1, pixelRatio: 1,
+	canvas: null, init: cameraInit, fit: cameraFit, pan: cameraPan, zoomAt: cameraZoomAt,
 	screenX: x => (x - camera.x) * camera.scale + camera.width / 2,
 	screenY: y => (y - camera.y) * camera.scale + camera.height / 2,
 	worldX: x => (x - camera.width / 2) / camera.scale + camera.x,
@@ -29,6 +29,7 @@ function cameraFit() {
 	camera.x = 0;
 	camera.y = 0;
 	camera.scale = 1;
+	camera.fitScale = 1;
 	if (!gears.items.length) return;
 	let left = Infinity;
 	let top = Infinity;
@@ -43,6 +44,21 @@ function cameraFit() {
 	camera.x = (left + right) / 2;
 	camera.y = (top + bottom) / 2;
 	camera.scale = Math.min(camera.width / ((right - left) * 1.16), camera.height / ((bottom - top) * 1.16));
+	camera.fitScale = camera.scale;
+}
+
+function cameraPan(dx, dy) {
+	camera.x -= dx / camera.scale;
+	camera.y -= dy / camera.scale;
+}
+
+function cameraZoomAt(sx, sy, factor) {
+	if (!Number.isFinite(factor) || factor <= 0) return;
+	const wx = camera.worldX(sx);
+	const wy = camera.worldY(sy);
+	camera.scale = Math.max(camera.fitScale * 0.5, Math.min(camera.fitScale * 12, camera.scale * factor));
+	camera.x = wx - (sx - camera.width / 2) / camera.scale;
+	camera.y = wy - (sy - camera.height / 2) / camera.scale;
 }
 
 if (typeof module !== 'undefined') module.exports = {camera};

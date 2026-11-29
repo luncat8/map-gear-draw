@@ -21,13 +21,18 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 	$(container).append(row);
 	input.addEventListener('input', () => {
 		const value = Number(input.value);
-		if (owner === gears) gears.configure(key, value);
+		if (owner.configure) owner.configure(key, value);
 		else owner[key] = value;
-		output.value = input.value;
+		output.value = owner[key];
 		if (mode === 'regen') guiRegenerate();
-		else if (mode === 'speed') gearApplySpeeds();
-		else guiMotionStatus();
+		else if (mode === 'speed') gears.applySpeeds();
+		else if (mode === 'motion') guiMotionStatus();
 	});
+}
+
+function guiSyncModes() {
+	$('setting-exposure').disabled = render.toneMap === 'clamp';
+	$('setting-transferRate').disabled = ink.redistMode !== 'level';
 }
 
 function guiInit() {
@@ -40,6 +45,9 @@ function guiInit() {
 		['geometry-controls', gears, 'radiusSpread', 'Size variation', 0, 1, 0.05, 'regen'],
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
+		['appearance-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, 'live'],
+		['material-controls', ink, 'transferRate', 'Transfer rate', 0.05, 0.95, 0.05, 'live'],
+		['material-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 30, 0.5, 'live'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
 	for (const binding of bindings) guiRange(...binding);
@@ -58,7 +66,16 @@ function guiInit() {
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
+	$('tone-map').addEventListener('change', event => {
+		render.configure('toneMap', event.target.value);
+		guiSyncModes();
+	});
+	$('redist-mode').addEventListener('change', event => {
+		ink.configure('redistMode', event.target.value);
+		guiSyncModes();
+	});
 	$('pause-motion').addEventListener('click', guiTogglePause);
+	guiSyncModes();
 }
 
 function guiRegenerate() {
@@ -66,9 +83,10 @@ function guiRegenerate() {
 	if (field.value !== '') gears.configure('seed', Number(field.value));
 	field.value = gears.seed;
 	gears.regenerate();
+	ink.reset();
+	input.reset();
 	render.refresh();
 	camera.fit();
-	$('pending-status').textContent = 'Seed is repeatable';
 	$('empty-scene').hidden = gears.items.length !== 0;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }

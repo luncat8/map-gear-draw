@@ -187,3 +187,14 @@ test('settings owner clamps ranges and rejects nonfinite or unknown writes', () 
 	gears.configure('items', 5);
 	assert.ok(Array.isArray(gears.items));
 });
+
+test('non-root driver speed edits preserve rotation sign across subsequent applySpeeds updates', () => {
+	reset({countConnected: 6, countConcentric: 2, countOverlapped: 0});
+	const child = gears.groups[0].members.find(item => item !== gears.groups[0].driver && item.omega < 0) || gears.groups[0].members[1];
+	gears.setSpeed(child, -0.6);
+	assert.ok(child.omega < 0);
+	gears.configure('speedAvg', 0.9);
+	gears.applySpeeds();
+	assert.ok(child.omega < 0, 'driver must not flip direction when speedAvg updates');
+	checkMechanics();
+});

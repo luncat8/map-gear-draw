@@ -1,12 +1,29 @@
-// owns: glass-circle rendering and mechanical connection overlays
-// edit for: disc appearance, rotation aids and group colors
+// owns: glass-circle rendering, additive tone-mapped ink pass, connection and selection overlays
+// edit for: disc appearance, tone mapping, rotation aids, group links and hover/selection highlights
 const render = {
-	glass: true, notch: true, links: 'rims', context: null,
-	colors: [], init: renderInit, refresh: renderRefresh, draw: renderDraw
+	glass: true, notch: true, links: 'rims', toneMap: 'hue', exposure: 1.6,
+	context: null, inkCanvas: null, inkContext: null, inkImage: null, colors: [],
+	init: renderInit, configure: renderConfigure, refresh: renderRefresh,
+	toneMapBuffer: renderToneMap, draw: renderDraw
 };
 
 function renderInit(canvas) {
 	render.context = canvas.getContext('2d');
+	render.inkCanvas = document.createElement('canvas');
+	render.inkCanvas.width = ink.tex;
+	render.inkCanvas.height = ink.tex;
+	render.inkContext = render.inkCanvas.getContext('2d');
+	render.inkImage = render.inkContext.createImageData(ink.tex, ink.tex);
+}
+
+function renderConfigure(key, value) {
+	if (key === 'toneMap') {
+		if (value === 'hue' || value === 'reinhard' || value === 'clamp') render.toneMap = value;
+		return;
+	}
+	if (key === 'exposure' && Number.isFinite(value)) {
+		render.exposure = Math.max(0.5, Math.min(3, value));
+	}
 }
 
 function renderRefresh() {
@@ -17,15 +34,77 @@ function renderRefresh() {
 	}
 }
 
+// Store alpha = max(R, G, B) and unpremultiply RGB so ImageData keeps unpainted glass pixels transparent.
+function renderToneMap(data, out, mode, exposure) {
+	const count = data.length / 3;
+	for (let p = 0; p < count; p++) {
+		const si = p * 3;
+		const di = p * 4;
+		const r = data[si];
+		const g = data[si + 1];
+		const b = data[si + 2];
+		const m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+		if (m <= 0) {
+			out[di] = out[di + 1] = out[di + 2] = out[di + 3] = 0;
+			continue;
+		}
+		let or;
+		let og;
+		let ob;
+		if (mode === 'clamp') {
+			or = r > 1 ? 1 : r;
+			og = g > 1 ? 1 : g;
+			ob = b > 1 ? 1 : b;
+		} else if (mode === 'reinhard') {
+			const re = r * exposure;
+			const ge = g * exposure;
+			const be = b * exposure;
+			or = re / (1 + re);
+			og = ge / (1 + ge);
+			ob = be / (1 + be);
+		} else {
+			const t = exposure / (1 + m * exposure);
+			or = r * t;
+			og = g * t;
+			ob = b * t;
+		}
+		const a = or > og ? (or > ob ? or : ob) : (og > ob ? og : ob);
+		const invA = 255 / a;
+		out[di] = or * invA + 0.5;
+		out[di + 1] = og * invA + 0.5;
+		out[di + 2] = ob * invA + 0.5;
+		out[di + 3] = a * 255 + 0.5;
+	}
+}
+
 function renderCircle(ctx, item) {
 	ctx.beginPath();
 	ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
 }
 
-function renderDisc(ctx, item) {
+function renderBase(ctx, item) {
 	renderCircle(ctx, item);
 	ctx.fillStyle = render.glass ? 'rgba(255,255,255,0.05)' : 'rgba(10,12,16,0.92)';
 	ctx.fill();
+}
+
+function renderInk(ctx, item) {
+	if (!ink.hasInk(item)) return;
+	const slot = ink.slot(item);
+	renderToneMap(slot.data, render.inkImage.data, render.toneMap, render.exposure);
+	render.inkContext.putImageData(render.inkImage, 0, 0);
+	ctx.save();
+	renderCircle(ctx, item);
+	ctx.clip();
+	ctx.translate(item.x, item.y);
+	ctx.rotate(item.angle);
+	ctx.globalCompositeOperation = 'lighter';
+	ctx.drawImage(render.inkCanvas, -item.r, -item.r, item.r * 2, item.r * 2);
+	ctx.restore();
+}
+
+function renderTrim(ctx, item) {
+	renderCircle(ctx, item);
 	ctx.strokeStyle = 'rgba(255,255,255,0.30)';
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
@@ -84,6 +163,22 @@ function renderConnections(ctx) {
 	ctx.globalAlpha = 1;
 }
 
+function renderHighlights(ctx) {
+	if (input.selected && input.selected !== input.hovered) {
+		renderCircle(ctx, input.selected);
+		ctx.strokeStyle = 'rgba(213,189,139,0.62)';
+		ctx.lineWidth = 2 / camera.scale;
+		ctx.stroke();
+	}
+	if (!input.hovered) return;
+	renderCircle(ctx, input.hovered);
+	ctx.fillStyle = 'rgba(255,255,255,0.04)';
+	ctx.fill();
+	ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+	ctx.lineWidth = 2 / camera.scale;
+	ctx.stroke();
+}
+
 function renderDraw() {
 	const ctx = render.context;
 	const ratio = camera.pixelRatio;
@@ -92,6 +187,11 @@ function renderDraw() {
 	ctx.translate(camera.width / 2, camera.height / 2);
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
-	for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+	for (let i = 0; i < gears.items.length; i++) renderBase(ctx, gears.items[i]);
+	for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
+	for (let i = 0; i < gears.items.length; i++) renderTrim(ctx, gears.items[i]);
 	renderConnections(ctx);
+	renderHighlights(ctx);
 }
+
+if (typeof module !== 'undefined') module.exports = {render};

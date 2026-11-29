@@ -42,7 +42,14 @@ async function checkPage(browser, url, mobile) {
 	await page.locator('#glass-surface').uncheck();
 	await page.locator('#rotation-marks').uncheck();
 	await page.selectOption('#connection-style', 'rims+axes');
-	await page.waitForFunction(() => !render.glass && !render.notch && render.links === 'rims+axes');
+	await page.selectOption('#tone-map', 'reinhard');
+	await page.selectOption('#redist-mode', 'level');
+	await range(page, 'transferRate', 0.7);
+	await range(page, 'fadeHalfLife', 4);
+	await page.waitForFunction(() => !render.glass && !render.notch && render.links === 'rims+axes' && render.toneMap === 'reinhard' && ink.redistMode === 'level');
+	await range(page, 'fadeHalfLife', 0);
+	await page.selectOption('#redist-mode', 'empty');
+	await page.selectOption('#tone-map', 'hue');
 	for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) await range(page, key, 0);
 	await page.getByRole('button', {name: 'Regenerate'}).click();
 	assert.equal(await page.locator('#empty-scene').isVisible(), true);

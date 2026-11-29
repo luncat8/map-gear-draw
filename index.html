@@ -7,22 +7,24 @@
 	<link rel="stylesheet" href="style.css">
 	<script defer src="gears.js"></script>
 	<script defer src="camera.js"></script>
+	<script defer src="ink.js"></script>
 	<script defer src="render.js"></script>
+	<script defer src="input.js"></script>
 	<script defer src="simulation.js"></script>
 	<script defer src="gui.js"></script>
 	<script defer src="main.js"></script>
 </head>
 <body>
 	<header class="masthead">
-		<div class="brand"><span class="brand-mark" aria-hidden="true">◎</span><h1>Map gears<span>COMPOSITION STUDY</span></h1></div>
+		<div class="brand"><span class="brand-mark" aria-hidden="true">◎</span><h1>Map gears<span>SURFACE MATERIAL</span></h1></div>
 		<div class="header-actions"><span class="mode-label">FLAT / FRICTION</span><button id="fit-view" title="Fit all gears in view">Fit view ↗</button></div>
 	</header>
 	<main class="workspace">
 		<section class="stage" aria-label="Gear composition">
-			<canvas id="gear-canvas" aria-label="Animated glass gears; use the composition controls to generate a layout"></canvas>
-			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — GLASS CIRCLES</span></div>
+			<canvas id="gear-canvas" aria-label="Interactive glass gears; press on a gear to paint ink, wheel on a gear to adjust speed, drag or wheel background to pan and zoom"></canvas>
+			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>SURFACE INK · ADDITIVE</span></div>
 			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
-			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · SHARED MOTION</span></div>
+			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · LENS REDISTRIBUTION</span></div>
 		</section>
 		<aside class="panel" aria-label="Settings">
 			<div class="panel-heading"><h2>Composition</h2><span class="section-number">01</span></div>
@@ -40,9 +42,15 @@
 				<label class="check-row">Glass surface<input id="glass-surface" type="checkbox" checked></label>
 				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
 				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
+				<label class="select-row" for="tone-map">Tone map<select id="tone-map"><option value="hue" selected>Hue</option><option value="reinhard">Reinhard</option><option value="clamp">Clamp</option></select></label>
+				<div id="appearance-controls"></div>
+			</details>
+			<details open><summary>Material <span>LIVE</span></summary>
+				<label class="select-row" for="redist-mode">Redistribution<select id="redist-mode"><option value="empty" selected>Empty gear</option><option value="level">Leveling</option></select></label>
+				<div id="material-controls"></div>
 			</details>
 			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
-			<p class="panel-note">Matching rims share a mechanical group.<br>Overlapping layers rotate independently.</p>
+			<p class="panel-note">Press a gear to paint ink; empty overlapped gears receive across the lens.<br>Wheel a gear for speed · drag or wheel background to pan &amp; zoom.</p>
 		</aside>
 	</main>
 </body>

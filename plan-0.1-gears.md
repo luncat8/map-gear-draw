@@ -47,7 +47,7 @@ plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pi
 - group identity follows explicit tree edges; geometric checks classify overlaps but never couple arbitrary
 	layers. insert concentric children directly after their parent; stable ids are independent of array order.
 - per placement, at most 80 attempts; skip impossible additions, expose requested/actual relation counts.
-- Regenerate reapplies the current seed; New seed explicitly changes it. neither action runs on slider input.
+- Regenerate reapplies the current seed; New seed explicitly changes it. structural sliders regenerate immediately, while speed sliders update group drivers in place without regenerating.
 	boot: generate with current settings, fit to view. gears.regenerate() is the same path for gui.1.
 
 ## non-destructive random actions

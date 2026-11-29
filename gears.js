@@ -175,7 +175,7 @@ function gearRegenerate() {
 	gearApplySpeeds();
 }
 
-function gearSetSpeed(driver, omega) {
+function gearPropagate(driver, omega) {
 	if (!driver || !Number.isFinite(omega)) return;
 	const group = gears.groups[driver.group];
 	if (!group || !group.members.includes(driver)) return;
@@ -199,12 +199,21 @@ function gearSetSpeed(driver, omega) {
 	for (const item of group.members) item.omega *= 8 / max;
 }
 
+function gearSetSpeed(driver, omega) {
+	gearPropagate(driver, omega);
+	if (!driver || !Number.isFinite(omega) || driver.omega === 0) return;
+	driver.speedSign = driver.omega < 0 ? -1 : 1;
+	driver.speedFactor = gears.speedSpread
+		? Math.max(-1, Math.min(1, (Math.abs(driver.omega) / gears.speedAvg - 1) / gears.speedSpread))
+		: 0;
+}
+
 // recompute every driver from the current avg/spread using each driver's stored
 // random factor; keeps geometry, angles and relations put — a speed edit is not a regen.
 function gearApplySpeeds() {
 	for (const group of gears.groups) {
 		const driver = group.driver;
-		gearSetSpeed(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
+		gearPropagate(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
 	}
 }
 
@@ -213,8 +222,8 @@ function gearRandomizeSpeeds() {
 		const driver = group.driver;
 		driver.speedFactor = Math.random() * 2 - 1;
 		driver.speedSign = Math.random() < 0.5 ? -1 : 1;
-		gearSetSpeed(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
 	}
+	gearApplySpeeds();
 }
 
 function gearTranslationValid(group, dx, dy) {
