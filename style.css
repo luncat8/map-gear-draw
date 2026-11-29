@@ -57,10 +57,20 @@ summary span { float: right; padding-top: 3px; font: 8px ui-monospace, monospace
 #pending-status { color: #778d87; font-size: 9px; }
 button.primary { color: #17201d; background: #c5b48d; border-color: #c5b48d; font-size: 11px; font-weight: 600; }
 button.primary:hover { background: #decca2; }
-.check-row, .select-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 11px; }
+.check-row, .select-row, .color-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 11px; }
 .check-row input { accent-color: #c5b48d; width: 15px; height: 15px; margin: 0; cursor: pointer; }
+.color-row input[type="color"] { width: 42px; height: 26px; padding: 2px; border: 1px solid #324044; border-radius: 5px; background: #172226; cursor: pointer; }
 select { max-width: 135px; padding: 5px 7px; font-size: 11px; }
 .wide { width: 100%; margin-top: 16px; font-size: 11px; background: transparent; }
+.tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 20px; }
+.tool-btn { min-height: 28px; padding: 6px 12px; font-size: 11px; }
+.tool-btn[aria-pressed="true"] { color: #17201d; background: #c5b48d; border-color: #c5b48d; font-weight: 600; }
+.tool-icon { min-width: 28px; min-height: 28px; padding: 4px 6px; font-size: 13px; line-height: 1; }
+.tool-icon:disabled { opacity: 0.35; cursor: default; }
+.edit-target { margin: 0 0 4px; color: #b5bdab; font: 10px ui-monospace, monospace; letter-spacing: 0.4px; text-transform: uppercase; }
+.palette-row { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+.palette-row::before { content: 'Palette'; color: #7f9292; font-size: 11px; margin-right: 2px; }
+.palette-swatch { width: 18px; height: 18px; border: 1px solid #324044; border-radius: 4px; }
 .panel-note { color: #738987; font-size: 10px; line-height: 1.9; margin: 6px 0 0; }
 @media (max-width: 760px) {
 	.masthead { height: 76px; padding: 0 18px; }

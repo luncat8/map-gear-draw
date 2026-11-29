@@ -62,8 +62,9 @@ getObj().data().action()
 	gears.js — owns model, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit/camera gestures.
 	ink.js — owns per-gear RGB buffers, kernel stamping, lens redistribution and fade. edit for material.
+	tools.js — owns tool selection, Living sources, stamps, fill and random actions. edit for tools/palette.
 	render.js — owns glass-circle, tone-mapped ink and overlay rendering. edit for visuals/tone map.
-	input.js — owns canvas pointer/touch/wheel dispatch, selection and 180 ms draw gate. edit for interaction.
+	input.js — owns canvas pointer/touch/wheel dispatch, selection, tool routing and 180 ms draw gate. edit for interaction.
 	simulation.js — owns frame timing, 30 Hz step accumulator and time scale. edit for scheduling/pause.
 	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
 	style.css — owns responsive workspace styling. edit for visual layout.
@@ -137,9 +138,10 @@ getObj().data().action()
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. flat-circle 0.1, material 0.2 and interaction ui.1 are
-implemented with live composition/appearance/material controls.
-next: implement plan-tools.1-brush.md and full gui.1 tool/random-action controls; teeth stay deferred to teeth.1.
+plan-roadmap.md lists subjects and deferred items. flat-circle 0.1, material 0.2, interaction ui.1,
+tools.1 brush and gui.1 tool/random-action controls are implemented (Move/Brush/Living/Fill, living
+emitters, random actions, edit-target brush controls).
+next: share.1 (URL state sharing) or teeth.1 (gear teeth); teeth stay deferred to teeth.1.
 
 ## housekeeping
 

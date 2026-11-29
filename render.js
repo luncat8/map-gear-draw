@@ -3,9 +3,13 @@
 const render = {
 	glass: true, notch: true, links: 'rims', toneMap: 'hue', exposure: 1.6,
 	context: null, inkCanvas: null, inkContext: null, inkImage: null, colors: [],
+	previewGradient: null,
 	init: renderInit, configure: renderConfigure, refresh: renderRefresh,
 	toneMapBuffer: renderToneMap, draw: renderDraw
 };
+
+let renderPreviewKey = -1;
+let renderPreviewStroke = 'rgba(255,255,255,0.92)';
 
 function renderInit(canvas) {
 	render.context = canvas.getContext('2d');
@@ -14,6 +18,21 @@ function renderInit(canvas) {
 	render.inkCanvas.height = ink.tex;
 	render.inkContext = render.inkCanvas.getContext('2d');
 	render.inkImage = render.inkContext.createImageData(ink.tex, ink.tex);
+	render.previewGradient = render.context.createRadialGradient(0, 0, 0, 0, 0, 1);
+	render.previewGradient.addColorStop(0, 'rgba(255,255,255,0.16)');
+	render.previewGradient.addColorStop(1, 'rgba(255,255,255,0)');
+}
+
+function renderPreviewColor(r, g, b) {
+	const qr = (r * 31) | 0;
+	const qg = (g * 31) | 0;
+	const qb = (b * 31) | 0;
+	const key = qr * 1024 + qg * 32 + qb;
+	if (key !== renderPreviewKey) {
+		renderPreviewKey = key;
+		renderPreviewStroke = `rgba(${(r * 255 + 0.5) | 0},${(g * 255 + 0.5) | 0},${(b * 255 + 0.5) | 0},0.92)`;
+	}
+	return renderPreviewStroke;
 }
 
 function renderConfigure(key, value) {
@@ -23,6 +42,18 @@ function renderConfigure(key, value) {
 	}
 	if (key === 'exposure' && Number.isFinite(value)) {
 		render.exposure = Math.max(0.5, Math.min(3, value));
+		return;
+	}
+	if (key === 'glass') {
+		render.glass = Boolean(value);
+		return;
+	}
+	if (key === 'notch') {
+		render.notch = Boolean(value);
+		return;
+	}
+	if (key === 'links') {
+		if (value === 'off' || value === 'rims' || value === 'rims+axes') render.links = value;
 	}
 }
 
@@ -179,6 +210,44 @@ function renderHighlights(ctx) {
 	ctx.stroke();
 }
 
+function renderSources(ctx) {
+	for (let i = 0; i < tools.sources.length; i++) {
+		const source = tools.sources[i];
+		const radius = Math.max(source.size * 0.5, 6 / camera.scale);
+		ctx.beginPath();
+		ctx.arc(source.x, source.y, radius, 0, Math.PI * 2);
+		ctx.strokeStyle = source === tools.selected ? 'rgba(213,189,139,0.95)' : 'rgba(255,255,255,0.7)';
+		ctx.lineWidth = (source === tools.selected ? 2 : 1) / camera.scale;
+		ctx.stroke();
+		ctx.beginPath();
+		ctx.arc(source.x, source.y, 2 / camera.scale, 0, Math.PI * 2);
+		ctx.fillStyle = source === tools.selected ? 'rgba(213,189,139,0.95)' : 'rgba(255,255,255,0.85)';
+		ctx.fill();
+	}
+}
+
+function renderPreview(ctx) {
+	const tool = tools.active;
+	if (tool === 'move' || !input.over) return;
+	// Brush and Fill need a gear under the cursor; Living can place on background.
+	const show = tool === 'living' || input.hovered;
+	if (!show) return;
+	const target = tools.editTarget();
+	const color = ink.effectiveColor(target);
+	const radius = target.size * 0.5;
+	ctx.save();
+	ctx.translate(input.worldX, input.worldY);
+	ctx.scale(radius, radius);
+	ctx.fillStyle = render.previewGradient;
+	ctx.fillRect(-1, -1, 2, 2);
+	ctx.restore();
+	ctx.beginPath();
+	ctx.arc(input.worldX, input.worldY, radius, 0, Math.PI * 2);
+	ctx.strokeStyle = renderPreviewColor(color[0], color[1], color[2]);
+	ctx.lineWidth = 1 / camera.scale;
+	ctx.stroke();
+}
+
 function renderDraw() {
 	const ctx = render.context;
 	const ratio = camera.pixelRatio;
@@ -192,6 +261,8 @@ function renderDraw() {
 	for (let i = 0; i < gears.items.length; i++) renderTrim(ctx, gears.items[i]);
 	renderConnections(ctx);
 	renderHighlights(ctx);
+	renderSources(ctx);
+	renderPreview(ctx);
 }
 
 if (typeof module !== 'undefined') module.exports = {render};

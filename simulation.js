@@ -24,6 +24,7 @@ function simulationTick(dt) {
 	while (sim.accumulator >= SIM_STEP) {
 		sim.accumulator -= SIM_STEP;
 		input.step(false);
+		tools.step();
 		ink.step(SIM_STEP);
 	}
 }

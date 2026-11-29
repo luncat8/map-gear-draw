@@ -11,6 +11,8 @@ const {camera} = require('../camera');
 global.camera = camera;
 const {ink} = require('../ink');
 global.ink = ink;
+const {tools} = require('../tools');
+global.tools = tools;
 const {input} = require('../input');
 global.input = input;
 const {render} = require('../render');
@@ -295,7 +297,7 @@ test('index.html scripts boot cleanly in order, render painted frames and avoid 
 			topBindings.add(match[1]);
 		}
 	}
-	assert.ok(topBindings.has('ink') && topBindings.has('input'));
+	assert.ok(topBindings.has('ink') && topBindings.has('input') && topBindings.has('tools'));
 
 	const elements = new Map();
 	function makeCtx() {
@@ -304,7 +306,8 @@ test('index.html scripts boot cleanly in order, render painted frames and avoid 
 			setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
 			save() {}, restore() {}, beginPath() {}, arc() {}, moveTo() {}, lineTo() {},
 			fill() {}, stroke() {}, clip() {}, drawImage() {}, putImageData() {},
-			createImageData: (w, h) => ({width: w, height: h, data: new Uint8ClampedArray(w * h * 4)})
+			createImageData: (w, h) => ({width: w, height: h, data: new Uint8ClampedArray(w * h * 4)}),
+			createRadialGradient: () => ({addColorStop() {}})
 		};
 	}
 	function makeElement(tag, id = '') {
@@ -312,7 +315,7 @@ test('index.html scripts boot cleanly in order, render painted frames and avoid 
 		const el = {
 			tagName: tag.toUpperCase(), id, value: id === 'composition-seed' ? '34821' : '',
 			checked: true, hidden: false, disabled: false, textContent: '', className: '',
-			children: [], previousElementSibling: null,
+			children: [], previousElementSibling: null, style: {},
 			classList: {toggle() {}},
 			setAttribute() {},
 			append(...nodes) {
@@ -357,14 +360,14 @@ test('index.html scripts boot cleanly in order, render painted frames and avoid 
 		vm.runInContext(fs.readFileSync(path.join(rootDir, file), 'utf8'), sandbox, {filename: file});
 	}
 	assert.equal(elements.get('setting-transferRate').disabled, true);
-	elements.get('redist-mode').value = 'level';
-	elements.get('redist-mode').dispatch('change');
+	elements.get('setting-redistMode').value = 'level';
+	elements.get('setting-redistMode').dispatch('change');
 	assert.equal(elements.get('setting-transferRate').disabled, false);
-	elements.get('tone-map').value = 'clamp';
-	elements.get('tone-map').dispatch('change');
+	elements.get('setting-toneMap').value = 'clamp';
+	elements.get('setting-toneMap').dispatch('change');
 	assert.equal(elements.get('setting-exposure').disabled, true);
-	elements.get('tone-map').value = 'hue';
-	elements.get('tone-map').dispatch('change');
+	elements.get('setting-toneMap').value = 'hue';
+	elements.get('setting-toneMap').dispatch('change');
 	vm.runInContext('ink.paint(gears.items[0], gears.items[0].x, gears.items[0].y);', sandbox);
 	assert.ok(rafCallback);
 	rafCallback(16);

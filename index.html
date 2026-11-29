@@ -8,6 +8,7 @@
 	<script defer src="gears.js"></script>
 	<script defer src="camera.js"></script>
 	<script defer src="ink.js"></script>
+	<script defer src="tools.js"></script>
 	<script defer src="render.js"></script>
 	<script defer src="input.js"></script>
 	<script defer src="simulation.js"></script>
@@ -21,7 +22,7 @@
 	</header>
 	<main class="workspace">
 		<section class="stage" aria-label="Gear composition">
-			<canvas id="gear-canvas" aria-label="Interactive glass gears; press on a gear to paint ink, wheel on a gear to adjust speed, drag or wheel background to pan and zoom"></canvas>
+			<canvas id="gear-canvas" aria-label="Interactive glass gears; Brush paints, Living stamps emitters, Fill floods a gear, Move drags emitters; wheel on a gear to adjust speed, drag or wheel background to pan and zoom"></canvas>
 			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>SURFACE INK · ADDITIVE</span></div>
 			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
 			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · LENS REDISTRIBUTION</span></div>
@@ -29,6 +30,7 @@
 		<aside class="panel" aria-label="Settings">
 			<div class="panel-heading"><h2>Composition</h2><span class="section-number">01</span></div>
 			<p class="intro">Connected circles, layered in motion.</p>
+			<div id="tool-row" class="tool-row" role="toolbar" aria-label="Tools"></div>
 			<form id="composition-form">
 				<label class="seed-label" for="composition-seed">Layout seed</label>
 				<div class="seed-row"><input id="composition-seed" type="number" min="0" max="4294967295" step="1" value="34821"><button id="new-seed" type="button" title="Choose a new seed and regenerate">New seed ↻</button></div>
@@ -39,18 +41,17 @@
 				<div class="apply-row"><span id="pending-status" role="status">Seed is repeatable</span><button class="primary" type="submit">Regenerate ↗</button></div>
 			</form>
 			<details open><summary>Appearance <span>LIVE</span></summary>
-				<label class="check-row">Glass surface<input id="glass-surface" type="checkbox" checked></label>
-				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
-				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
-				<label class="select-row" for="tone-map">Tone map<select id="tone-map"><option value="hue" selected>Hue</option><option value="reinhard">Reinhard</option><option value="clamp">Clamp</option></select></label>
 				<div id="appearance-controls"></div>
 			</details>
 			<details open><summary>Material <span>LIVE</span></summary>
-				<label class="select-row" for="redist-mode">Redistribution<select id="redist-mode"><option value="empty" selected>Empty gear</option><option value="level">Leveling</option></select></label>
 				<div id="material-controls"></div>
 			</details>
+			<details open><summary>Brush <span>TOOLS</span></summary>
+				<div id="tool-edit-target" class="edit-target" role="status"></div>
+				<div id="brush-controls"></div>
+			</details>
 			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
-			<p class="panel-note">Press a gear to paint ink; empty overlapped gears receive across the lens.<br>Wheel a gear for speed · drag or wheel background to pan &amp; zoom.</p>
+			<p class="panel-note">Move rearranges Living brushes; Brush paints; Living stamps persistent emitters; Fill floods a gear.<br>Wheel a gear for speed · drag background to pan · wheel background to zoom.</p>
 		</aside>
 	</main>
 </body>

@@ -10,7 +10,10 @@ const inkSnapA = new Float32Array(INK_TEX * INK_TEX * 3);
 const inkSnapB = new Float32Array(INK_TEX * INK_TEX * 3);
 const inkRect = new Int32Array(4);
 const inkSample = new Float32Array(3);
+const inkColorScratch = new Float32Array(3);
 const inkRanges = {transferRate: [0.05, 0.95], fadeHalfLife: [0, 30]};
+let inkKernelFalloff = null;
+let inkKernelShape = null;
 
 const ink = {
 	tex: INK_TEX, redistMode: 'empty', transferRate: 0.5, fadeHalfLife: 0,
@@ -20,7 +23,9 @@ const ink = {
 		color: new Float32Array([0.2392, 1, 0.6039])
 	},
 	init: inkInit, configure: inkConfigure, reset: inkReset, rebuildPairs: inkRebuildPairs,
-	buildKernel: inkBuildKernel, slot: inkSlot, hasInk: inkHasInk,
+	buildKernel: inkBuildKernel, ensureKernel: inkEnsureKernel,
+	effectiveColor: inkEffectiveColor,
+	slot: inkSlot, hasInk: inkHasInk,
 	paint: inkPaint, paintLine: inkPaintLine, fillGear: inkFillGear,
 	step: inkStep, mass: inkMass
 };
@@ -59,6 +64,24 @@ function inkBuildKernel(falloff, shape) {
 			inkKernel[v * INK_KERNEL + u] = w;
 		}
 	}
+	inkKernelFalloff = falloff;
+	inkKernelShape = shape;
+}
+
+function inkEnsureKernel(falloff, shape) {
+	if (inkKernelFalloff !== falloff || inkKernelShape !== shape) inkBuildKernel(falloff, shape);
+}
+
+// Animate cycles green→blue from the brush base color without mutating it.
+function inkEffectiveColor(brush, out = inkColorScratch) {
+	out[0] = brush.color[0];
+	out[1] = brush.color[1];
+	out[2] = brush.color[2];
+	if (!brush.animate) return out;
+	const t = 0.5 - 0.5 * Math.cos(ink.phase * Math.PI * 0.5);
+	out[1] += (0.6039 - out[1]) * t;
+	out[2] += (1 - out[2]) * t;
+	return out;
 }
 
 function inkSlot(gear) {
@@ -128,17 +151,10 @@ function inkMass() {
 	return total;
 }
 
-function inkUpdateBrushColor() {
-	if (!ink.brush.animate) return;
-	const t = 0.5 - 0.5 * Math.cos(ink.phase * Math.PI * 0.5);
-	ink.brush.color[0] = 0.2392;
-	ink.brush.color[1] = 1 - t * 0.3961;
-	ink.brush.color[2] = 0.6039 + t * 0.3961;
-}
-
 function inkPaint(gear, worldX, worldY, brush = ink.brush) {
 	if (!gear) return;
 	if (!ink.ready) inkInit();
+	inkEnsureKernel(brush.falloff, brush.shape);
 	const slot = inkSlot(gear);
 	const data = slot.data;
 	const half = INK_TEX * 0.5;
@@ -155,9 +171,10 @@ function inkPaint(gear, worldX, worldY, brush = ink.brush) {
 	const u1 = Math.min(INK_TEX - 1, Math.ceil(cx + rt));
 	const v0 = Math.max(0, Math.floor(cy - rt));
 	const v1 = Math.min(INK_TEX - 1, Math.ceil(cy + rt));
-	const cr = brush.color[0] * brush.flow;
-	const cg = brush.color[1] * brush.flow;
-	const cb = brush.color[2] * brush.flow;
+	const color = inkEffectiveColor(brush);
+	const cr = color[0] * brush.flow;
+	const cg = color[1] * brush.flow;
+	const cb = color[2] * brush.flow;
 	const invR = 1 / rt;
 	let added = 0;
 	for (let v = v0; v <= v1; v++) {
@@ -483,7 +500,6 @@ function inkFade(dt) {
 function inkStep(dt) {
 	if (dt <= 0) return;
 	ink.phase += dt;
-	inkUpdateBrushColor();
 	for (let i = 0; i < ink.pairCount; i++) {
 		const pair = ink.pairs[i];
 		const a = pair.a;

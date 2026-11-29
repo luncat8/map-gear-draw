@@ -12,6 +12,7 @@ const input = {
 	mode: 'idle', pointerId: -1,
 	screenX: 0, screenY: 0, worldX: 0, worldY: 0,
 	lastX: 0, lastY: 0, stamped: false,
+	over: false,
 	pinchDist: 8, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep, hitGear: inputHitGear,
@@ -47,6 +48,7 @@ function inputSyncRect() {
 	const rect = input.canvas.getBoundingClientRect();
 	input.rectLeft = rect.left;
 	input.rectTop = rect.top;
+	input.over = true;
 }
 
 function inputLocate(event) {
@@ -80,7 +82,25 @@ function inputScaleGearSpeed(gear, factor) {
 }
 
 function inputStamp(now, interpolate) {
-	if (input.mode !== 'draw' || !input.selected || now < input.gateUntil) return;
+	if (input.mode !== 'draw' || now < input.gateUntil) return;
+	const tool = tools.active;
+
+	if (tool === 'living') {
+		if (input.stamped) return;
+		const source = tools.placeSource(input.worldX, input.worldY);
+		if (source) input.stamped = true;
+		return;
+	}
+
+	if (tool === 'fill') {
+		if (input.stamped || !input.selected) return;
+		if (Math.hypot(input.worldX - input.selected.x, input.worldY - input.selected.y) > input.selected.r) return;
+		tools.fillGear(input.selected);
+		input.stamped = true;
+		return;
+	}
+
+	if (tool !== 'brush' || !input.selected) return;
 	if (Math.hypot(input.worldX - input.selected.x, input.worldY - input.selected.y) > input.selected.r) return;
 	if (!input.stamped || !interpolate) {
 		ink.paint(input.selected, input.worldX, input.worldY);
@@ -169,20 +189,47 @@ function inputDown(event) {
 		}
 		if (input.mode === 'pinch-gear' || input.mode === 'pinch-view') return;
 	}
+	input.over = true;
 	const hit = inputHitGear(input.worldX, input.worldY);
 	input.pointerId = event.pointerId;
-	if (event.pointerType === 'mouse') {
-		input.hovered = hit;
-		inputSelect(hit, now);
-	} else if (hit) {
-		inputSelect(hit, now);
+	if (event.pointerType === 'mouse') input.hovered = hit;
+
+	// Living markers take priority over gear surfaces for Move and Living.
+	if (tools.active === 'move' || tools.active === 'living') {
+		const source = tools.hitSource(input.worldX, input.worldY);
+		if (source) {
+			tools.select(source);
+			input.mode = tools.active === 'move' ? 'drag-source' : 'idle';
+			return;
+		}
 	}
+
+	if (tools.active === 'move') {
+		tools.select(null);
+		input.mode = 'pan';
+		input.lastX = input.screenX;
+		input.lastY = input.screenY;
+		return;
+	}
+
+	if (event.pointerType === 'mouse' || hit) inputSelect(hit, now);
+
+	if (tools.active === 'living') {
+		// Gated placement works on background too; no gear needed.
+		if (!hit) input.gateUntil = now + INPUT_DELAY;
+		input.mode = 'draw';
+		input.stamped = false;
+		inputStamp(now, false);
+		return;
+	}
+
 	if (!hit) {
 		input.mode = 'pan';
 		input.lastX = input.screenX;
 		input.lastY = input.screenY;
 		return;
 	}
+
 	input.mode = 'draw';
 	input.stamped = false;
 	inputStamp(now, false);
@@ -190,6 +237,7 @@ function inputDown(event) {
 
 function inputMove(event) {
 	inputLocate(event);
+	input.over = true;
 	const now = input.now();
 	if (event.pointerType !== 'mouse') {
 		inputTrackTouch(event.pointerId, input.screenX, input.screenY);
@@ -204,13 +252,17 @@ function inputMove(event) {
 		input.lastY = input.screenY;
 		return;
 	}
+	if (input.mode === 'drag-source' && event.pointerId === input.pointerId) {
+		tools.moveSource(tools.selected, input.worldX, input.worldY);
+		return;
+	}
 	const hit = inputHitGear(input.worldX, input.worldY);
 	if (event.pointerType === 'mouse') input.hovered = hit;
 	if (input.mode === 'idle') {
-		if (event.pointerType === 'mouse') inputSelect(hit, now);
+		if (event.pointerType === 'mouse' && tools.active === 'brush') inputSelect(hit, now);
 		return;
 	}
-	if (input.mode === 'draw' && event.pointerId === input.pointerId) {
+	if (input.mode === 'draw' && event.pointerId === input.pointerId && tools.active === 'brush') {
 		inputSelect(hit, now);
 		inputStamp(now, true);
 	}
@@ -231,6 +283,7 @@ function inputUp(event) {
 }
 
 function inputLeave(event) {
+	input.over = false;
 	if (event.pointerType !== 'mouse' || input.mode !== 'idle') return;
 	input.hovered = null;
 	inputSelect(null, input.now());
@@ -252,12 +305,17 @@ function inputWheel(event) {
 }
 
 function inputStep(paused = false) {
-	if (input.mode !== 'draw' || !input.selected || (paused && input.stamped)) return;
+	if (input.mode !== 'draw') return;
+	const tool = tools.active;
+	if (tool !== 'living' && !input.selected) return;
+	if (paused && input.stamped) return;
 	input.worldX = camera.worldX(input.screenX);
 	input.worldY = camera.worldY(input.screenY);
-	const hit = inputHitGear(input.worldX, input.worldY);
 	const now = input.now();
-	inputSelect(hit, now);
+	if (tool === 'brush') {
+		const hit = inputHitGear(input.worldX, input.worldY);
+		inputSelect(hit, now);
+	}
 	inputStamp(now, false);
 }
 
