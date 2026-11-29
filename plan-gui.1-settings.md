@@ -8,8 +8,10 @@ no framework, file:// friendly.
 - header row: title + regenerate + copy/share (share.1); later subjects append header toggles (sound.1 mute).
 - groups render as details/summary: gears, render, sim, ink, tools.
 - later subjects append groups through the same binding table (particles.1) — no new binding mechanism.
-- binding is a flat table at boot: [object, key, kind, label, min, max, step] — kinds: range, check, select, color.
+- binding is a flat table at boot: [object, key, kind, label, min, max, step] — kinds: range, number, check, select, color.
 	one apply per input event; owners re-validate their own keys on write.
+- seed number input (0..4294967295), New seed button and grouping slider (0..1, default 0.8).
+	Regenerate repeats the seed; New seed chooses a new seed and regenerates. show actual/requested counts.
 - regenerate: gears.regenerate() with current settings; clears all ink and Living sources, refits view.
 	this explicit reset is separate from non-destructive random actions.
 - collapse state lives in a local variable only (not persisted).
@@ -19,6 +21,8 @@ no framework, file:// friendly.
 - gears: contact profile select (flat / teeth / triangles / sine teeth) arrives with teeth.1; flat only before
 	then, no nonfunctional selector. counts overlapped / connected / concentric (0..12 each), radius avg (40..240), radius spread (0..1),
 	speed avg (0.05..1.5 rad/s), speed spread (0..1).
+	With teeth.1, shared tooth module (2..12 world px, default 6) and flank/pressure angle
+	(15..30 degrees, default 20); disabled for flat. all structural controls apply on explicit regeneration.
 - render: glass check, notch check, links select (off / rims / rims+axes), tone map select (hue / reinhard / clamp), exposure (0.5..3).
 - sim: time scale (0..8, default 1) — one slider scaling rotation, redistribution and fade together.
 - ink: redistribution select (empty / leveling), transfer rate, leveling only (0.05..0.95),
@@ -51,9 +55,9 @@ no framework, file:// friendly.
 ## validation
 
 manual pass:
-- live controls change behavior immediately, no reload; layout counts/sizes and teeth.1 profile apply only
+- live controls change behavior immediately, no reload; seed/grouping, layout counts/sizes and teeth.1 geometry apply only
 	with Regenerate, with pending values clearly distinguished from the active scene.
-- regenerate produces a fresh fitted layout with the new counts and empty ink.
+- regenerate reproduces the seed; New seed produces a fresh fitted layout with the new counts and empty ink.
 - counts 0/0/0 + regenerate: empty map, no errors; restoring counts recovers a layout.
 - panel collapsed: canvas gets the full window, no layout shift.
 - tool buttons select each of four tools; five adjacent random buttons invoke their distinct actions by
