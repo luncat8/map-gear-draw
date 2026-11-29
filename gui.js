@@ -63,7 +63,7 @@ function guiInit() {
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.05, 1, 0.05, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
-		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 60, 0.5, 'ink'],
+		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
@@ -156,6 +156,7 @@ function guiRegenerate() {
 	gears.regenerate();
 	ink.reset();
 	tools.reset();
+	input.reset();
 	render.refresh();
 	camera.fit();
 	$('pending-status').textContent = 'Seed is repeatable';
