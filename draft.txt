@@ -15,7 +15,7 @@ gears has surface that store material and if user place material on map then it 
 overlapped gears redistribute material between them in case of one has material and other is empty.
 keep color amount so after redistribution render visually show same color because of additive overlap render
 
-gear's teeth to proper connect according to settings: circles | teeth | triangles
+gear's teeth to proper connect according to settings: flat (friction contact circles) | teeth | triangles | sine teeth
 
 startup - generate random and fit to view
 
@@ -75,9 +75,13 @@ add tool Living brush (constant color source): user place and move Living brush 
 add tool select picker like in typical paint soft to select fill tool to fill whole gear with color
 
 
+add small random ico buttons near each tool to random action.
+
+Random Move: randomize Living-brush positions, gear positions, rotation speeds. ok add 3 separate buttons instead of long press.
+
 long press of move - random move
-long press of living - add random Living brushes to 50%. without clear old
-long press of fill - random fill 50% of gears. without clear old 
+long press of living - add random Living brushes to 50%: every press. without clear old
+long press of fill - random colors from palette fill 50% of gears every press. without clear old 
 
 
 ## open questions and possible variants, implement as settings:
