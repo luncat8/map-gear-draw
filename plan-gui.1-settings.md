@@ -1,7 +1,8 @@
 # gui.1 settings
 
-one collapsible DOM panel on the right; binds plain settings objects owned by feature files.
-no framework, file:// friendly.
+one collapsible DOM panel on the left; binds plain settings objects owned by feature files.
+no framework, file:// friendly. the panel sits left so the color picker popup opens toward the
+canvas instead of off-screen.
 
 ## panel
 
@@ -25,8 +26,8 @@ no framework, file:// friendly.
 	(15..30 degrees, default 20); disabled for flat. all structural controls apply on explicit regeneration.
 - render: glass check, notch check, links select (off / rims / rims+axes), tone map select (hue / reinhard / clamp), exposure (0.5..3).
 - sim: time scale (0..8, default 1) — one slider scaling rotation, redistribution and fade together.
-- ink: redistribution select (empty / leveling), transfer rate, leveling only (0.05..0.95),
-	fade half-life (0..30 s, 0 = off).
+- ink: redistribution select (empty / leveling, default leveling), transfer rate, leveling only (0.01..0.5),
+	fade half-life (0..4 s, 0 = off).
 - tools: tool row (Move / Brush / Living / Fill), size (4..160), flow (0.05..1), falloff (cone / flat), animate check, color picker.
 
 ## tool controls
