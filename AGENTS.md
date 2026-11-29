@@ -137,9 +137,9 @@ getObj().data().action()
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. flat-circle 0.1, first strokes, Living brushes, overlap transfer and fade are implemented. 0.2 tone maps,
-remaining random actions and full interaction remain planned. Next: 0.2 tone maps and tools.1;
-tooth geometry stays deferred to teeth.1.
+plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2 (transfer, fade, tone maps)
+and the tools.1 random-action ico row are implemented. ui.1 interaction (hover/selection, draw
+gating, pan/zoom, wheel freq) remains planned. Next: ui.1; tooth geometry stays deferred to teeth.1.
 
 ## housekeeping
 

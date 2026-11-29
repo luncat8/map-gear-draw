@@ -75,7 +75,8 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - beside Living: Add random Living (50%). beside Fill: Random palette fill (50%). Brush has no random action.
 - tool buttons only select tools; adjacent icon buttons only run their named action, without changing the
 	active tool. native click/tap/keyboard activation calls the action once; holding has no special meaning.
-- public actions: tools.selectTool, tools.randomizeLivingPositions, tools.addRandomLiving, tools.randomFill,
+- public actions: tools.select (move | brush | living | fill), tools.randomizeSources, tools.addRandom,
+	tools.randomFill, gears.randomizePositions, gears.randomizeSpeeds,
 	gears.randomizePositions, gears.randomizeSpeeds. gui.js calls owners, never edits their arrays.
 - 50% uses ceil so one gear still responds; zero gears is a no-op. repeated Living presses add sources rather
 	than moving/replacing old ones; only the separate Living-position action moves existing sources.

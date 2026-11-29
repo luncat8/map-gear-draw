@@ -7,7 +7,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - paint is gear-local: ink is stored in each gear's rotating local frame, strokes travel with the surface.
 - material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
 - render is additive ('lighter') with per-gear tone mapping until gpu.1 brings true HDR.
-- redistribution: empty-gear rule default (full per-lens-pixel swap — additive display unchanged), continuous leveling as a setting.
+- redistribution: empty-gear rule default (latched full-side drain through the lens — additive display unchanged at the swap), continuous leveling as a setting.
 - contact profiles: flat / teeth / triangles / sine teeth. flat first; teeth.1 adds actual pitch/phase-correct meshing.
 - random actions use small adjacent icon buttons, not long presses. Move has three separate actions:
 	Living positions, gear positions, rotation speeds. tool selection is independent of random actions.
@@ -27,10 +27,10 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - 0.1 — plan-0.1-gears.md — gear model, seeded grouped generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — implemented
 - paint.1 — plan-paint.1-first-strokes.md — visible brush and fill on rotating local ink — implemented
 - paint.2 — plan-paint.2-living.md — persistent selectable Living brushes and random placement — implemented
-- 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — partially implemented (local buffers, additive display, overlap transfer, fade; tone maps pending)
+- 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — implemented (local buffers, additive display, latched overlap drain, fade, hue/reinhard/clamp tone maps)
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — planned
-- tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — partially implemented (brush, fill, movable Living sources and random Living placement)
-- gui.1 — plan-gui.1-settings.md — settings panel, four-tool row, adjacent random icon buttons + palette, regenerate — planned
+- tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — partially implemented (brush with animated drift, fill, movable Living sources, full random-action ico row with palette fill; brush preview ring and palette editing pending)
+- gui.1 — plan-gui.1-settings.md — settings panel, four-tool row, adjacent random icon buttons + palette, regenerate — partially implemented (tool row with random icons, ink/appearance/tone/simulation groups; palette row and the gui.1 layout pass pending)
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — planned
 - teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — deferred until core loop
 - particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned

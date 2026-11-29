@@ -24,8 +24,10 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 - overlapped pairs recomputed only when the layout changes (kinds from 0.1).
 - per pair per sim step (fixed 30 Hz, decoupled from render), work inside the overlap lens only
 	(world-space lens rect -> local rects in both buffers):
-	- empty-gear rule (default): the side holding ink is the source, the empty side the receiver; both full or
-		both empty -> nothing. each lens pixel moves in full, in one step: (a, 0) -> (0, a). premultiplied
+		- empty-gear rule (default): the side holding ink latches as the source and drains through the lens
+			every step until empty — a one-shot swap would strand ink that only later rotates into the lens.
+			the fed receiver also latches (both sides then hold ink: no echo refill) and releases the pair when
+			fade or clearing empties it. premultiplied
 		channels move as-is, so the buffer sum is conserved — and because the swap pushes the same value through
 		the same tone map on both sides, the displayed overlap color is exactly unchanged under every tone map.
 		the pair idles while the receiver holds ink (inkTotal test each step); fade or paint emptying a side
