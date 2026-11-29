@@ -61,7 +61,7 @@ getObj().data().action()
 	main.js — owns boot/wiring only. edit for load order, boot, wiring.
 	gears.js — owns model, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport and transforms. edit for sizing/fit.
-	ink.js — owns gear-local material buffers, painting and fill. edit for ink behavior.
+	ink.js — owns gear-local material buffers, painting, fill, overlap transfer and fade. edit for ink behavior.
 	tools.js — owns brush settings and canvas pointer interaction. edit for drawing tools.
 	render.js — owns glass-circle rendering. edit for appearance/connection overlays.
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
@@ -137,8 +137,8 @@ getObj().data().action()
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. flat-circle 0.1, first strokes and Living brushes are implemented. Material transfer, fade,
-remaining random actions and full interaction remain planned. Next: continue 0.2 material and tools.1;
+plan-roadmap.md lists subjects and deferred items. flat-circle 0.1, first strokes, Living brushes, overlap transfer and fade are implemented. 0.2 tone maps,
+remaining random actions and full interaction remain planned. Next: 0.2 tone maps and tools.1;
 tooth geometry stays deferred to teeth.1.
 
 ## housekeeping
