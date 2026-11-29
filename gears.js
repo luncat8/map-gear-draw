@@ -8,7 +8,7 @@ const gearRanges = {
 
 const gears = {
 	seed: 34821, grouping: 0.8,
-	countConnected: 3, countOverlapped: 4, countConcentric: 2,
+	countConnected: 9, countOverlapped: 12, countConcentric: 8,
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
 	configure: gearConfigure, regenerate: gearRegenerate, step: gearStep,

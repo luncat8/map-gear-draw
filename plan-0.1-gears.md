@@ -86,7 +86,7 @@ plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pi
 
 ## settings keys
 
-- gears.countOverlapped = 4, gears.countConnected = 3, gears.countConcentric = 2
+- gears.countOverlapped = 12, gears.countConnected = 9, gears.countConcentric = 8
 - gears.seed = 34821, gears.grouping = 0.8
 - gears.radiusAvg = 110, gears.radiusSpread = 0.55
 - gears.speedAvg = 0.35 (rad/s), gears.speedSpread = 0.8
