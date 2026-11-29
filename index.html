@@ -9,6 +9,7 @@
 	<script defer src="camera.js"></script>
 	<script defer src="ink.js"></script>
 	<script defer src="tools.js"></script>
+	<script defer src="input.js"></script>
 	<script defer src="render.js"></script>
 	<script defer src="simulation.js"></script>
 	<script defer src="gui.js"></script>
@@ -21,7 +22,7 @@
 	</header>
 	<main class="workspace">
 		<section class="stage" aria-label="Gear composition">
-			<canvas id="gear-canvas" aria-label="Animated gears. Click or drag on a gear to paint."></canvas>
+			<canvas id="gear-canvas" aria-label="Animated gears. Press and drag on a gear to paint; drag the background to pan; wheel to zoom or to change a gear's speed."></canvas>
 			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — PAINT & MOTION</span></div>
 			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
 			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · SHARED MOTION</span></div>
@@ -56,7 +57,7 @@
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
 			</div>
 			<details open><summary>Ink <span>MATERIAL</span></summary>
-				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level">Level both ways</option></select></label>
+				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option></select></label>
 				<div id="ink-controls"></div>
 				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
 			</details>

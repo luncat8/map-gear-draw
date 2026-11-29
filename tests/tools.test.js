@@ -1,4 +1,4 @@
-// owns: Living source and pointer interaction regressions
+// owns: Living source and tool-action regressions
 // edit for: independent settings, stamping and source lifecycle
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,12 +8,27 @@ global.sim = {timeScale: 1};
 const stamps = [];
 global.ink = {paint: (item, x, y, brush) => stamps.push({item, x, y, brush}), fill() {}};
 const {tools, toolsCreateSource, toolsDragSource} = require('../tools');
+const {input} = require('../input');
+global.tools = tools;
+global.input = input;
 const handlers = {};
-tools.init({addEventListener(name, handler) { handlers[name] = handler; },
+input.init({addEventListener(name, handler) { handlers[name] = handler; },
 	getBoundingClientRect() { return {left: 0, top: 0}; }, setPointerCapture() {}});
+let clock = 0;
+input.now = () => clock;
 const pointer = (x, y) => ({button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, preventDefault() {}});
 
+// hover first, then press once the 180 ms draw gate has expired
+function pressGated(x, y) {
+	handlers.pointermove(pointer(x, y));
+	clock += 200;
+	handlers.pointerdown(pointer(x, y));
+	handlers.pointerup(pointer(x, y));
+}
+
 function reset() {
+	clock = 0;
+	input.reset();
 	tools.reset();
 	tools.select('brush');
 	tools.size = 36; tools.flow = 0.35; tools.color = '#3dff9a';
@@ -26,8 +41,7 @@ function reset() {
 test('Living source persists and paints after release and tool changes, but not when paused', () => {
 	reset();
 	tools.select('living');
-	handlers.pointerdown(pointer(120, 100));
-	handlers.pointerup(pointer(120, 100));
+	pressGated(120, 100);
 	assert.equal(tools.sources.length, 1);
 	tools.select('brush');
 	tools.step(1 / 30);
@@ -43,8 +57,7 @@ test('source settings are independent; selecting, dragging and removing do not c
 	reset();
 	tools.select('living');
 	tools.set('color', '#ff0000');
-	handlers.pointerdown(pointer(120, 100));
-	handlers.pointerup(pointer(120, 100));
+	pressGated(120, 100);
 	tools.set('size', 70);
 	assert.equal(tools.sources[0].size, 70);
 	assert.equal(tools.livingDefaults.size, 36);
@@ -132,8 +145,7 @@ test('randomize sources repositions every source inside some gear and keeps iden
 test('animated stamps drift the color with the sim clock and can be switched off', () => {
 	reset();
 	tools.select('living');
-	handlers.pointerdown(pointer(120, 100));
-	handlers.pointerup(pointer(120, 100));
+	pressGated(120, 100);
 	stamps.length = 0;
 	tools.step(0.05);
 	assert.equal(stamps.length, 1);

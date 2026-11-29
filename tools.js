@@ -1,26 +1,18 @@
-// owns: drawing tool state, Living sources and canvas interaction
-// edit for: brush settings, source behavior and pointer handling
+// owns: drawing tool state, Living sources and stamping actions
+// edit for: brush settings, source behavior and random actions
 const tools = {
 	active: 'brush', size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
 	palette: ['#3dff9a', '#3d9aff'],
 	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]},
-	sources: [], selected: null, dragging: null, dragDX: 0, dragDY: 0,
-	canvas: null, hover: null, x: 0, y: 0, pointer: null, lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
-	onChange: null, init: toolsInit, select: toolsSelect, set: toolsSet, editor: toolsEditor,
-	preview: toolsPreview, reset: toolsReset, step: toolsStep, addRandom: toolsAddRandom,
-	randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
+	sources: [], selected: null,
+	lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
+	onChange: null, select: toolsSelect, set: toolsSet, editor: toolsEditor,
+	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear,
+	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
+	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
+	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	removeSelected: toolsRemoveSelected, clearSources: toolsClearSources, deselect: toolsDeselect
 };
-
-function toolsInit(canvas) {
-	tools.canvas = canvas;
-	canvas.addEventListener('pointerdown', toolsDown);
-	canvas.addEventListener('pointermove', toolsMove);
-	canvas.addEventListener('pointerup', toolsUp);
-	canvas.addEventListener('pointercancel', toolsUp);
-	canvas.addEventListener('lostpointercapture', toolsUp);
-	canvas.addEventListener('pointerleave', () => { if (tools.pointer === null) tools.hover = null; });
-}
 
 function toolsNotify() {
 	if (tools.onChange) tools.onChange();
@@ -44,38 +36,35 @@ function toolsSet(key, value) {
 }
 
 function toolsReset() {
-	tools.hover = null;
 	tools.lastGear = null;
-	tools.pointer = null;
-	tools.dragging = null;
 	tools.selected = null;
 	tools.sources.length = 0;
 	tools.elapsed = 0;
 	toolsNotify();
 }
 
-function toolsGearAt(x, y) {
-	for (let i = gears.items.length - 1; i >= 0; i--) {
-		const item = gears.items[i];
-		if (Math.hypot(x - item.x, y - item.y) <= item.r) return item;
-	}
-	return null;
-}
-
-function toolsPosition(event) {
-	const rect = tools.canvas.getBoundingClientRect();
-	tools.x = camera.worldX(event.clientX - rect.left);
-	tools.y = camera.worldY(event.clientY - rect.top);
-	tools.hover = toolsGearAt(tools.x, tools.y);
-}
-
-function toolsSourceAt(x, y) {
+function toolsHitSource(x, y) {
 	const radius = 12 / camera.scale;
 	for (let i = tools.sources.length - 1; i >= 0; i--) {
 		const source = tools.sources[i];
 		if (Math.hypot(x - source.x, y - source.y) <= radius) return source;
 	}
 	return null;
+}
+
+function toolsSelectSource(source) {
+	tools.selected = source || null;
+	toolsNotify();
+}
+
+function toolsPlaceSource(x, y) {
+	const source = toolsCreateSource(x, y, null);
+	toolsSelectSource(source);
+	return source;
+}
+
+function toolsFillGear(gear) {
+	ink.fill(gear, tools);
 }
 
 function toolsCreateSource(x, y, target) {
@@ -105,47 +94,28 @@ function toolsStampBrushFor(brush) {
 	return brush.animate === false ? brush : toolsStampFor(brush);
 }
 
-function toolsDown(event) {
-	if (tools.pointer !== null || event.button !== 0) return;
-	event.preventDefault();
-	toolsPosition(event);
-	tools.pointer = event.pointerId;
-	tools.canvas.setPointerCapture(event.pointerId);
-	tools.lastGear = null;
-	if (tools.active === 'move' || tools.active === 'living') {
-		let source = toolsSourceAt(tools.x, tools.y);
-		if (!source && tools.active === 'living' && tools.hover) source = toolsCreateSource(tools.x, tools.y, null);
-		tools.selected = source;
-		tools.dragging = source;
-		if (source) {
-			tools.dragDX = source.x - tools.x;
-			tools.dragDY = source.y - tools.y;
-		}
-		toolsNotify();
-		return;
-	}
-	if (!tools.hover) return;
-	if (tools.active === 'fill') ink.fill(tools.hover, tools);
-	else toolsStamp();
-}
-
-function toolsStamp() {
-	const item = tools.hover;
-	if (!item) { tools.lastGear = null; return; }
-	const distance = tools.lastGear === item ? Math.hypot(tools.x - tools.lastX, tools.y - tools.lastY) : 0;
+// stroke interpolates from the previous stamp so fast drags leave no gaps; a
+// gear change or strokeEnd restarts the path at the current point
+function toolsStroke(item, x, y) {
+	if (!item) return;
+	const distance = tools.lastGear === item ? Math.hypot(x - tools.lastX, y - tools.lastY) : 0;
 	const steps = Math.max(1, Math.ceil(distance / (tools.size * 0.2)));
 	for (let i = 1; i <= steps; i++) {
-		const x = distance ? tools.lastX + (tools.x - tools.lastX) * i / steps : tools.x;
-		const y = distance ? tools.lastY + (tools.y - tools.lastY) * i / steps : tools.y;
-		ink.paint(item, x, y, toolsStampBrushFor(tools));
+		const sx = distance ? tools.lastX + (x - tools.lastX) * i / steps : x;
+		const sy = distance ? tools.lastY + (y - tools.lastY) * i / steps : y;
+		ink.paint(item, sx, sy, toolsStampBrushFor(tools));
 	}
-	tools.lastX = tools.x;
-	tools.lastY = tools.y;
+	tools.lastX = x;
+	tools.lastY = y;
 	tools.lastGear = item;
 }
 
+function toolsStrokeEnd() {
+	tools.lastGear = null;
+}
+
 function toolsSourceStamp(source, x, y) {
-	const item = source.target || toolsGearAt(x, y);
+	const item = source.target || input.hitGear(x, y);
 	if (!item || Math.hypot(x - item.x, y - item.y) > item.r) return;
 	ink.paint(item, x, y, toolsStampBrushFor(source));
 }
@@ -162,23 +132,7 @@ function toolsDragSource(source, x, y) {
 	}
 	source.x = x;
 	source.y = y;
-	if (wasTargeted) source.target = toolsGearAt(x, y);
-}
-
-function toolsMove(event) {
-	if (tools.pointer !== null && event.pointerId !== tools.pointer) return;
-	toolsPosition(event);
-	if (tools.pointer === null) return;
-	if (tools.dragging) toolsDragSource(tools.dragging, tools.x + tools.dragDX, tools.y + tools.dragDY);
-	else if (tools.active === 'brush') toolsStamp();
-}
-
-function toolsUp(event) {
-	if (event.pointerId !== tools.pointer) return;
-	tools.pointer = null;
-	tools.dragging = null;
-	tools.lastGear = null;
-	if (event.pointerType !== 'mouse') tools.hover = null;
+	if (wasTargeted) source.target = input.hitGear(x, y);
 }
 
 function toolsStep(dt) {
@@ -186,7 +140,7 @@ function toolsStep(dt) {
 	tools.elapsed += dt;
 	while (tools.elapsed >= 1 / 30) {
 		tools.elapsed -= 1 / 30;
-		if (tools.pointer !== null && tools.active === 'brush' && tools.hover) toolsStamp();
+		if (tools.active === 'brush' && input.drawOpen()) tools.stroke(input.selected, input.worldX, input.worldY);
 		for (let i = 0; i < tools.sources.length; i++) {
 			const source = tools.sources[i];
 			toolsSourceStamp(source, source.x, source.y);
@@ -249,8 +203,7 @@ function toolsHexRgb(hex, out) {
 }
 
 function toolsDeselect() {
-	tools.selected = null;
-	toolsNotify();
+	toolsSelectSource(null);
 }
 
 function toolsRemoveSelected() {
@@ -258,14 +211,12 @@ function toolsRemoveSelected() {
 	if (index < 0) return;
 	tools.sources.splice(index, 1);
 	tools.selected = null;
-	tools.dragging = null;
 	toolsNotify();
 }
 
 function toolsClearSources() {
 	tools.sources.length = 0;
 	tools.selected = null;
-	tools.dragging = null;
 	toolsNotify();
 }
 
@@ -286,14 +237,14 @@ function toolsPreview(ctx) {
 		ctx.fillStyle = source.color;
 		ctx.fill();
 	}
-	if (!tools.hover || tools.active === 'move') return;
+	if (!input.hovered || tools.active === 'move') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
-	if (tools.active === 'fill') ctx.arc(tools.hover.x, tools.hover.y, tools.hover.r, 0, Math.PI * 2);
-	else ctx.arc(tools.x, tools.y, editor.size / 2, 0, Math.PI * 2);
+	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.r, 0, Math.PI * 2);
+	else ctx.arc(input.worldX, input.worldY, editor.size / 2, 0, Math.PI * 2);
 	ctx.strokeStyle = editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
 }
 
-if (typeof module !== 'undefined') module.exports = {tools, toolsGearAt, toolsCreateSource, toolsDragSource};
+if (typeof module !== 'undefined') module.exports = {tools, toolsCreateSource, toolsDragSource};

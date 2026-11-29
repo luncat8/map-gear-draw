@@ -92,16 +92,17 @@ async function checkPainting(browser, url, mobile) {
 	});
 	await page.mouse.move(point.x, point.y);
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'hover does not paint');
+	await page.waitForTimeout(200);
 	await page.mouse.click(point.x, point.y);
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 1, 'click paints while paused');
 	const first = await page.evaluate(() => {
-		const item = tools.hover;
+		const item = input.hovered;
 		return {id: item.id, sum: ink.surfaces.get(item).data.reduce((a, b) => a + b, 0)};
 	});
 	assert.equal(first.id, point.id, 'topmost gear receives paint');
 	assert.ok(first.sum > 0);
 	const pixel = await page.evaluate(() => {
-		const image = ink.image(tools.hover);
+		const image = ink.image(input.hovered);
 		return image.getContext('2d').getImageData(80, 80, 1, 1).data[3];
 	});
 	assert.ok(pixel > 0, 'paint produces a visible texture');
@@ -109,7 +110,7 @@ async function checkPainting(browser, url, mobile) {
 	await page.mouse.down();
 	await page.mouse.move(point.x + 3, point.y, {steps: 1});
 	await page.mouse.up();
-	assert.ok(await page.evaluate(() => ink.surfaces.get(tools.hover).data.reduce((a, b) => a + b, 0)) > first.sum, 'drag adds ink');
+	assert.ok(await page.evaluate(() => ink.surfaces.get(input.hovered).data.reduce((a, b) => a + b, 0)) > first.sum, 'drag adds ink');
 	await page.locator('#tool-fill').click();
 	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
 	const fillPoint = await page.evaluate(id => {
@@ -117,9 +118,11 @@ async function checkPainting(browser, url, mobile) {
 		const rect = document.getElementById('gear-canvas').getBoundingClientRect();
 		return {x: rect.left + camera.screenX(item.x), y: rect.top + camera.screenY(item.y)};
 	}, point.id);
+	await page.mouse.move(fillPoint.x, fillPoint.y);
+	await page.waitForTimeout(200);
 	await page.mouse.click(fillPoint.x, fillPoint.y);
 	assert.equal(await page.locator('#tool-fill').getAttribute('aria-pressed'), 'true');
-	assert.ok(await page.evaluate(() => ink.surfaces.get(tools.hover).data.reduce((a, b) => a + b, 0)) > first.sum * 10, 'fill colors the gear');
+	assert.ok(await page.evaluate(() => ink.surfaces.get(input.hovered).data.reduce((a, b) => a + b, 0)) > first.sum * 10, 'fill colors the gear');
 	await page.locator('#clear-ink').click();
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
 	await page.locator('#tool-brush').click();
@@ -152,6 +155,8 @@ async function checkLiving(browser, url, mobile) {
 	await page.locator('#pause-motion').click();
 	await page.locator('#tool-living').click();
 	const point = await sourcePoint(page);
+	await page.mouse.move(point.x, point.y);
+	await page.waitForTimeout(200);
 	await page.mouse.click(point.x, point.y);
 	assert.equal(await page.evaluate(() => tools.sources.length), 1);
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'paused source does not paint');
@@ -211,7 +216,11 @@ async function checkTouch(browser, url) {
 	await page.locator('#tool-living').tap();
 	const point = await sourcePoint(page);
 	await page.touchscreen.tap(point.x, point.y);
-	assert.equal(await page.evaluate(() => tools.sources.length), 1, 'touch places a source');
+	assert.equal(await page.evaluate(() => tools.sources.length), 0, 'the first tap only selects');
+	assert.equal(await page.evaluate(() => input.selected !== null), true, 'touch selection persists');
+	await page.waitForTimeout(200);
+	await page.touchscreen.tap(point.x, point.y);
+	assert.equal(await page.evaluate(() => tools.sources.length), 1, 'a tap past the gate places a source');
 	await page.waitForFunction(() => ink.surfaces.size > 0);
 	await page.locator('#tool-move').tap();
 	const marker = await sourcePoint(page, 0);
