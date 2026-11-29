@@ -159,8 +159,10 @@ async function checkLiving(browser, url, mobile) {
 	assert.equal(await page.locator('#setting-size').inputValue(), '36', 'brush settings are separate');
 	await page.locator('#pause-motion').click();
 	await page.waitForFunction(() => ink.surfaces.size > 0);
-	const before = await page.evaluate(() => Array.from(ink.surfaces.values())[0].data.reduce((a, b) => a + b, 0));
-	await page.waitForFunction(before => Array.from(ink.surfaces.values())[0].data.reduce((a, b) => a + b, 0) > before, before);
+	// the painted gear may sit on an empty overlapped neighbor: ink drains there per the 0.2
+	// empty-gear rule, so the growth check watches total ink across all surfaces
+	const before = await page.evaluate(() => Array.from(ink.surfaces.values()).reduce((total, surface) => total + surface.total, 0));
+	await page.waitForFunction(before => Array.from(ink.surfaces.values()).reduce((total, surface) => total + surface.total, 0) > before, before);
 	await page.locator('#pause-motion').click();
 	await page.locator('#tool-move').click();
 	const marker = await sourcePoint(page, 0);
