@@ -25,7 +25,9 @@ copy the full scene state (minus ink arrays) as a URL; paste a URL to rebuild it
 
 ## persistent sources and contact profiles
 
-- teeth.1 extends scene data with active profile, pitch geometry and angles/contact phase, separately from
+- settings include seed/grouping for reproducible regeneration; saved geometry remains authoritative when
+	positions or speeds have been randomized. pending seed/settings must not overwrite the saved scene.
+- teeth.1 extends scene data with active profile, tooth module/angle, pitch geometry and angles/contact phase, separately from
 	settings for the next regeneration. restore actual contact geometry instead of requantizing copied radii.
 - the flat prototype's two-decimal rounding is not suitable for meshing angles/geometry: retain sufficient
 	precision for ratio and tooth-gap phase round-trips; encode those fields without lossy rounding.
