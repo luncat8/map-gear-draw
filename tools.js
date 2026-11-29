@@ -1,12 +1,14 @@
 // owns: drawing tool state, Living sources and canvas interaction
 // edit for: brush settings, source behavior and pointer handling
 const tools = {
-	active: 'brush', size: 36, flow: 0.35, falloff: 'cone', color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
-	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]},
+	active: 'brush', size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
+	palette: ['#3dff9a', '#3d9aff'],
+	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]},
 	sources: [], selected: null, dragging: null, dragDX: 0, dragDY: 0,
 	canvas: null, hover: null, x: 0, y: 0, pointer: null, lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
 	onChange: null, init: toolsInit, select: toolsSelect, set: toolsSet, editor: toolsEditor,
 	preview: toolsPreview, reset: toolsReset, step: toolsStep, addRandom: toolsAddRandom,
+	randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	removeSelected: toolsRemoveSelected, clearSources: toolsClearSources, deselect: toolsDeselect
 };
 
@@ -38,8 +40,7 @@ function toolsEditor() {
 function toolsSet(key, value) {
 	const editor = toolsEditor();
 	editor[key] = value;
-	if (key !== 'color') return;
-	for (let i = 0; i < 3; i++) editor.rgb[i] = parseInt(value.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+	if (key === 'color') toolsHexRgb(value, editor.rgb);
 }
 
 function toolsReset() {
@@ -80,9 +81,28 @@ function toolsSourceAt(x, y) {
 function toolsCreateSource(x, y, target) {
 	const defaults = tools.livingDefaults;
 	const source = {x, y, target, size: defaults.size, flow: defaults.flow, falloff: defaults.falloff,
-		color: defaults.color, rgb: defaults.rgb.slice()};
+		animate: defaults.animate, color: defaults.color, rgb: defaults.rgb.slice()};
 	tools.sources.push(source);
 	return source;
+}
+
+// stamps go through this preallocated wrapper so the animated color drift costs no allocation
+const toolsStampBrush = {size: 0, flow: 0, falloff: 'cone', animate: false, color: '', rgb: new Float32Array(3)};
+const toolsDriftColor = new Float32Array([0x3d / 255, 0x9a / 255, 1]);
+const toolsFillBrush = {rgb: new Float32Array(3)};
+
+// color drifts base -> drift -> base over 4 s, phase from the sim clock (tools.elapsed)
+function toolsStampFor(brush) {
+	toolsStampBrush.size = brush.size;
+	toolsStampBrush.flow = brush.flow;
+	toolsStampBrush.falloff = brush.falloff;
+	const wave = 1 - Math.abs(1 - 2 * ((tools.elapsed / 4) % 1));
+	for (let i = 0; i < 3; i++) toolsStampBrush.rgb[i] = brush.rgb[i] + (toolsDriftColor[i] - brush.rgb[i]) * wave;
+	return toolsStampBrush;
+}
+
+function toolsStampBrushFor(brush) {
+	return brush.animate === false ? brush : toolsStampFor(brush);
 }
 
 function toolsDown(event) {
@@ -117,7 +137,7 @@ function toolsStamp() {
 	for (let i = 1; i <= steps; i++) {
 		const x = distance ? tools.lastX + (tools.x - tools.lastX) * i / steps : tools.x;
 		const y = distance ? tools.lastY + (tools.y - tools.lastY) * i / steps : tools.y;
-		ink.paint(item, x, y, tools);
+		ink.paint(item, x, y, toolsStampBrushFor(tools));
 	}
 	tools.lastX = tools.x;
 	tools.lastY = tools.y;
@@ -127,7 +147,7 @@ function toolsStamp() {
 function toolsSourceStamp(source, x, y) {
 	const item = source.target || toolsGearAt(x, y);
 	if (!item || Math.hypot(x - item.x, y - item.y) > item.r) return;
-	ink.paint(item, x, y, source);
+	ink.paint(item, x, y, toolsStampBrushFor(source));
 }
 
 function toolsDragSource(source, x, y) {
@@ -175,17 +195,57 @@ function toolsStep(dt) {
 }
 
 function toolsAddRandom() {
-	const candidates = gears.items.slice();
-	const count = Math.ceil(candidates.length / 2);
-	for (let i = 0; i < count; i++) {
-		const index = i + Math.floor(Math.random() * (candidates.length - i));
-		[candidates[i], candidates[index]] = [candidates[index], candidates[i]];
-		const item = candidates[i];
+	if (!gears.items.length) return;
+	for (const item of toolsSampleGears()) {
 		const angle = Math.random() * Math.PI * 2;
 		const radius = item.r * (0.45 + Math.random() * 0.4);
 		toolsCreateSource(item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, item);
 	}
 	toolsNotify();
+}
+
+// ceil(n/2) distinct gears, resampled fresh on every call — shared by the Living and Fill random actions
+function toolsSampleGears() {
+	const items = gears.items;
+	const count = Math.ceil(items.length / 2);
+	const indices = [];
+	for (let i = 0; i < items.length; i++) indices.push(i);
+	for (let i = 0; i < count; i++) {
+		const pick = i + Math.floor(Math.random() * (items.length - i));
+		const swap = indices[i];
+		indices[i] = indices[pick];
+		indices[pick] = swap;
+	}
+	const targets = [];
+	for (let i = 0; i < count; i++) targets.push(items[indices[i]]);
+	return targets;
+}
+
+function toolsRandomizeSources() {
+	const items = gears.items;
+	if (!items.length) return;
+	for (const source of tools.sources) {
+		const item = items[Math.floor(Math.random() * items.length)];
+		const angle = Math.random() * Math.PI * 2;
+		const radius = Math.sqrt(Math.random()) * item.r * 0.8;
+		source.x = item.x + Math.cos(angle) * radius;
+		source.y = item.y + Math.sin(angle) * radius;
+		if (source.target) source.target = item;
+	}
+	toolsNotify();
+}
+
+function toolsRandomFill() {
+	if (!gears.items.length) return;
+	for (const item of toolsSampleGears()) {
+		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
+		ink.fill(item, {rgb: toolsHexRgb(hex, toolsFillBrush.rgb)}, true);
+	}
+}
+
+function toolsHexRgb(hex, out) {
+	for (let i = 0; i < 3; i++) out[i] = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+	return out;
 }
 
 function toolsDeselect() {

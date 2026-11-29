@@ -42,7 +42,10 @@ async function checkPage(browser, url, mobile) {
 	await page.locator('#glass-surface').uncheck();
 	await page.locator('#rotation-marks').uncheck();
 	await page.selectOption('#connection-style', 'rims+axes');
-	await page.waitForFunction(() => !render.glass && !render.notch && render.links === 'rims+axes');
+	await page.selectOption('#setting-toneMap', 'reinhard');
+	await range(page, 'exposure', 2);
+	await page.waitForFunction(() => !render.glass && !render.notch && render.links === 'rims+axes' && render.toneMap === 'reinhard' && render.exposure === 2);
+	await page.selectOption('#setting-toneMap', 'hue');
 	for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) await range(page, key, 0);
 	await page.getByRole('button', {name: 'Regenerate'}).click();
 	assert.equal(await page.locator('#empty-scene').isVisible(), true);
@@ -185,6 +188,18 @@ async function checkLiving(browser, url, mobile) {
 	assert.equal(await page.locator('#tool-move').getAttribute('aria-pressed'), 'true');
 	await page.locator('#clear-sources').click();
 	assert.equal(await page.evaluate(() => tools.sources.length), 0);
+	// random action icons: one action each, active tool unchanged, no canvas paint
+	await range(page, 'timeScale', 0);
+	for (const id of ['random-living-positions', 'random-gear-positions', 'random-speeds', 'random-fill', 'add-random-living']) {
+		await page.locator(`#${id}`).click();
+		assert.equal(await page.evaluate(() => document.querySelectorAll('[aria-pressed="true"].tool-button').length), 1, 'active tool unchanged by random actions');
+	}
+	assert.equal(await page.evaluate(() => tools.sources.length), await page.evaluate(() => Math.ceil(gears.items.length / 2)), 'add random living ran');
+	assert.ok(await page.evaluate(() => Array.from(ink.surfaces.values()).reduce((total, surface) => total + surface.total, 0)) > 0, 'random fill produced ink');
+	const speedsBefore = await page.evaluate(() => gears.items.map(item => item.omega));
+	await page.locator('#random-speeds').click();
+	assert.notDeepEqual(await page.evaluate(() => gears.items.map(item => item.omega)), speedsBefore, 'random speeds ran');
+	await page.locator('#clear-sources').click();
 	assert.deepEqual(errors, []);
 	await page.close();
 }

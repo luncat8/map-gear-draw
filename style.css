@@ -76,9 +76,12 @@ select { max-width: 135px; padding: 5px 7px; font-size: 11px; }
 	.stage-caption { font-size: 8px; }
 }
 
-.tool-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.tool-cluster { display: flex; gap: 6px; align-items: center; }
 .tool-button { min-height: 40px; background: transparent; }
 .tool-button[aria-pressed="true"] { background: #284338; border-color: #86c9a4; color: #c9f6d9; }
+.tool-icon { min-width: 40px; min-height: 40px; padding: 4px 8px; background: transparent; font-size: 15px; line-height: 1; }
+.tool-icon:disabled { opacity: 0.35; cursor: default; }
 .paint-controls { padding: 4px 0 24px; }
 .color-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 11px; }
 input[type="color"] { width: 42px; height: 30px; padding: 2px; border: 1px solid #465653; border-radius: 5px; background: #172226; cursor: pointer; }

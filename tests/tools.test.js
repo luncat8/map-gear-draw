@@ -96,3 +96,51 @@ test('explicit target cannot paint an overlapping neighbor and dragging across e
 	tools.step(1 / 30);
 	assert.ok(stamps.every(stamp => stamp.x <= 180));
 });
+
+test('random fill hits ceil(n/2) distinct gears with palette colors, additively', () => {
+	reset();
+	gears.items.push({id: 3, x: 500, y: 100, r: 80});
+	const fills = [];
+	global.ink.fill = (item, brush, additive) => fills.push({item, rgb: [...brush.rgb], additive});
+	try {
+		tools.randomFill();
+		assert.equal(fills.length, 2);
+		assert.notEqual(fills[0].item, fills[1].item);
+		const palette = [[61 / 255, 1, 154 / 255], [61 / 255, 154 / 255, 1]];
+		for (const entry of fills) {
+			assert.equal(entry.additive, true);
+			assert.ok(palette.some(color => color.every((channel, index) => Math.abs(channel - entry.rgb[index]) < 1e-6)));
+		}
+		assert.equal(tools.active, 'brush', 'random actions never change the active tool');
+	} finally {
+		global.ink.fill = () => {};
+	}
+});
+
+test('randomize sources repositions every source inside some gear and keeps identity', () => {
+	reset();
+	tools.addRandom();
+	assert.equal(tools.sources.length, 1);
+	const source = tools.sources[0];
+	tools.randomizeSources();
+	assert.equal(tools.sources.length, 1);
+	assert.ok(tools.sources[0] === source);
+	assert.ok(gears.items.some(item => Math.hypot(source.x - item.x, source.y - item.y) <= item.r * 0.8 + 1e-6));
+	assert.ok(gears.items.includes(source.target), 'explicit target re-evaluates to the chosen gear');
+});
+
+test('animated stamps drift the color with the sim clock and can be switched off', () => {
+	reset();
+	tools.select('living');
+	handlers.pointerdown(pointer(120, 100));
+	handlers.pointerup(pointer(120, 100));
+	stamps.length = 0;
+	tools.step(0.05);
+	assert.equal(stamps.length, 1);
+	const green = stamps[0].brush.rgb[1];
+	assert.ok(green < 1 && green > 0.98, 'drift starts near the base color');
+	tools.set('animate', false);
+	stamps.length = 0;
+	tools.step(1 / 30);
+	assert.equal(stamps[0].brush, tools.sources[0], 'animate off stamps with the brush itself');
+});

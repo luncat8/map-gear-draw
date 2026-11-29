@@ -89,17 +89,33 @@ function guiInit() {
 	}
 	$('brush-color').addEventListener('input', event => tools.set('color', event.target.value));
 	$('brush-falloff').addEventListener('change', event => tools.set('falloff', event.target.value));
+	$('brush-animate').addEventListener('change', event => tools.set('animate', event.target.checked));
 	$('add-random-living').addEventListener('click', tools.addRandom);
+	$('random-living-positions').addEventListener('click', tools.randomizeSources);
+	$('random-gear-positions').addEventListener('click', () => {
+		gears.randomizePositions();
+		ink.rebuild();
+		camera.fit();
+	});
+	$('random-speeds').addEventListener('click', gears.randomizeSpeeds);
+	$('random-fill').addEventListener('click', tools.randomFill);
 	$('remove-source').addEventListener('click', tools.removeSelected);
 	$('new-source-settings').addEventListener('click', () => { tools.select('living'); tools.deselect(); });
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
-	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; });
+	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
 	$('pause-motion').addEventListener('click', guiTogglePause);
+	guiSyncLive();
+}
+
+// sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
+function guiSyncLive() {
+	$('setting-transferRate').disabled = ink.redistMode !== 'level';
+	$('setting-exposure').disabled = render.toneMap === 'clamp';
 }
 
 function guiToolStatus() {
@@ -123,12 +139,14 @@ function guiToolStatus() {
 	}
 	$('brush-color').value = editor.color;
 	$('brush-falloff').value = editor.falloff;
+	$('brush-animate').checked = editor.animate !== false;
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
 	$('remove-source').disabled = !tools.selected;
 	$('new-source-settings').disabled = !tools.selected;
 	$('clear-hint').hidden = !tools.sources.length;
 	$('clear-sources').disabled = !tools.sources.length;
-	$('add-random-living').disabled = !gears.items.length;
+	const locked = !gears.items.length;
+	for (const id of ['add-random-living', 'random-living-positions', 'random-gear-positions', 'random-speeds', 'random-fill']) $(id).disabled = locked;
 }
 
 function guiRegenerate() {

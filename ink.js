@@ -71,7 +71,7 @@ function inkPaint(item, x, y, brush) {
 	surface.dirty = true;
 }
 
-function inkFill(item, brush) {
+function inkFill(item, brush, additive) {
 	const surface = inkSurface(item);
 	const tex = ink.tex;
 	let total = 0;
@@ -83,8 +83,9 @@ function inkFill(item, brush) {
 			const level = lx * lx + ly * ly <= 1 ? 0.5 : 0;
 			for (let channel = 0; channel < 3; channel++) {
 				const value = brush.rgb[channel] * level;
-				surface.data[index + channel] = value;
-				total += value;
+				const after = additive ? Math.min(1, surface.data[index + channel] + value) : value;
+				surface.data[index + channel] = after;
+				total += after;
 			}
 		}
 	}

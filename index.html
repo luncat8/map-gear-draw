@@ -30,14 +30,18 @@
 			<div class="panel-heading"><h2>Paint the gears</h2><span class="section-number">01</span></div>
 			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
 			<div class="tool-row" role="group" aria-label="Drawing tools">
-				<button id="tool-move" class="tool-button" type="button" aria-pressed="false">✥ Move</button>
-				<button id="tool-brush" class="tool-button" type="button" aria-pressed="true">✎ Brush</button>
-				<button id="tool-living" class="tool-button" type="button" aria-pressed="false">✳ Living</button>
-				<button id="tool-fill" class="tool-button" type="button" aria-pressed="false">◉ Fill</button>
+				<span class="tool-cluster"><button id="tool-move" class="tool-button" type="button" aria-pressed="false">✥ Move</button>
+				<button id="random-living-positions" class="tool-icon" type="button" title="Random Living positions" aria-label="Random Living positions">⌖</button>
+				<button id="random-gear-positions" class="tool-icon" type="button" title="Random gear positions" aria-label="Random gear positions">⇄</button>
+				<button id="random-speeds" class="tool-icon" type="button" title="Random rotation speeds" aria-label="Random rotation speeds">↻</button></span>
+				<span class="tool-cluster"><button id="tool-brush" class="tool-button" type="button" aria-pressed="true">✎ Brush</button></span>
+				<span class="tool-cluster"><button id="tool-living" class="tool-button" type="button" aria-pressed="false">✳ Living</button>
+				<button id="add-random-living" class="tool-icon" type="button" title="Add sources to half of the gears without replacing existing sources" aria-label="Add random Living sources">＋</button></span>
+				<span class="tool-cluster"><button id="tool-fill" class="tool-button" type="button" aria-pressed="false">◉ Fill</button>
+				<button id="random-fill" class="tool-icon" type="button" title="Fill half of the gears with random palette colors" aria-label="Random palette fill">◫</button></span>
 			</div>
 			<p id="tool-hint" class="tool-hint">Click or drag on a gear to paint.</p>
 			<div class="living-actions">
-				<button id="add-random-living" type="button" title="Add sources to half of the gears without replacing existing sources">✳ Add random Living</button>
 				<span id="source-count" role="status" aria-live="polite">0 sources</span>
 			</div>
 			<div class="paint-controls">
@@ -45,6 +49,7 @@
 				<label class="color-row" for="brush-color">Ink color <input id="brush-color" type="color" value="#3dff9a"></label>
 				<div id="brush-controls"></div>
 				<label class="select-row" for="brush-falloff">Brush edge<select id="brush-falloff"><option value="cone">Soft</option><option value="flat">Firm</option></select></label>
+				<label class="check-row">Animate color<input id="brush-animate" type="checkbox" checked></label>
 				<button id="new-source-settings" class="wide" type="button" disabled>Edit new Living defaults</button>
 				<div class="source-actions"><button id="remove-source" type="button" disabled>Remove selected</button><button id="clear-sources" type="button" disabled>Remove all sources</button></div>
 				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear all ink</button>
