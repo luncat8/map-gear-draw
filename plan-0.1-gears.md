@@ -29,12 +29,26 @@ plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pi
 - counts 0/0/0 explicitly generates an empty map; fit handles it without invalid bounds.
 - counts define relations: countConnected = rim-touch pairs, countOverlapped = gears added overlapping existing ones, countConcentric = concentric children.
 - radii and |omega| drawn from avg +- spread * random, omega sign varied.
-- otherwise base gears: n = countConnected + countOverlapped + 1, random points with min spacing (sum of radii * 1.15), retries, accept what fits.
-- connected: pick bases with free rim space, move one so dist = r_a + r_b exactly, radius ratio 0.4..1.0.
-- overlapped: place each new gear so dist to a random existing gear lies in (|r_a - r_b| + margin, r_a + r_b - 2*eps), concentric with nothing.
-- concentric: child at a random base center, radius ratio 0.25..0.65, same omega sign as parent.
-- a placement that finds no room after retries is skipped — layout always completes.
-- boot: generate with current settings, fit to view. gears.regenerate() is the same path for gui.1.
+- gears.seed is an unsigned 32-bit seed. generation uses a local seeded PRNG, never Math.random; the same
+	seed and structural settings produce identical geometry, order, angles and speeds, independent of viewport.
+- gears.grouping (0..1, default 0.8) biases connected/concentric attachments toward one dominant group.
+	at 0, grow several small satellite groups; at 1, prefer a single main mechanical tree. counts remain
+	relationship budgets, not density multipliers; report actual counts if bounded placement cannot fulfill them.
+- start one root (radius near radiusAvg), then grow countConnected rim-touch children. choose a parent from
+	the main tree with probability grouping, otherwise from a satellite tree (create its root if needed).
+	new roots sit outside existing discs with generous whitespace; no viewport-dependent packing box.
+- connected children: dist = r_a + r_b, radius ratio 0.4..1.0. sample angles with bounded retries,
+	reject incidental overlap/contact with any gear other than the parent. prefer outward growth over dense knots.
+- concentric: choose parents with the same grouping bias; child ratio 0.25..0.65, same omega as parent.
+	reject a child that introduces unintended contact with other layers; allow nested stacks but cap depth at 2.
+- overlapped: add independent layers targeting main/satellite groups with the grouping bias. require a clear
+	partial lens (not near-containment), intersect at most two existing discs and reject incidental mechanical
+	contacts. leave the rest of the composition open rather than using overlaps to fill every gap.
+- group identity follows explicit tree edges; geometric checks classify overlaps but never couple arbitrary
+	layers. insert concentric children directly after their parent; stable ids are independent of array order.
+- per placement, at most 80 attempts; skip impossible additions, expose requested/actual relation counts.
+- Regenerate reapplies the current seed; New seed explicitly changes it. neither action runs on slider input.
+	boot: generate with current settings, fit to view. gears.regenerate() is the same path for gui.1.
 
 ## non-destructive random actions
 
@@ -73,6 +87,7 @@ plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pi
 ## settings keys
 
 - gears.countOverlapped = 4, gears.countConnected = 3, gears.countConcentric = 2
+- gears.seed = 34821, gears.grouping = 0.8
 - gears.radiusAvg = 110, gears.radiusSpread = 0.55
 - gears.speedAvg = 0.35 (rad/s), gears.speedSpread = 0.8
 - render.glass = true, render.notch = true, render.links = 'rims' (render.js)
@@ -83,6 +98,9 @@ plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pi
 L1 per file, L2 at plan close (new boot files).
 
 manual pass:
+- same seed/settings across reloads and viewport sizes: identical geometry and motion; different seeds vary layouts.
+- grouping 0 / 0.5 / 1: increasing dominance of the main group, bounded sparse overlaps, unchanged budgets.
+- saturated counts and tiny radii: bounded generation, actual counts reported, no accidental mechanical edges.
 - 20 reloads: layout always fits the view, no NaN, no gear half off-screen.
 - small rim-touched gear does exactly the ratio turns vs its driver, opposite direction (ratio 2 -> 2 turns per 1).
 - concentric pair: notches move together, same direction, same speed.
