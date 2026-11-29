@@ -54,7 +54,6 @@ details[open] > summary::before { content: '−'; }
 summary span { float: right; padding-top: 3px; font: 8px ui-monospace, monospace; letter-spacing: 1px; color: #6d8281; }
 .apply-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 24px; }
 #pending-status { color: #778d87; font-size: 9px; }
-#pending-status.pending { color: #ddbc81; }
 button.primary { color: #17201d; background: #c5b48d; border-color: #c5b48d; font-size: 11px; font-weight: 600; }
 button.primary:hover { background: #decca2; }
 .check-row, .select-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 11px; }

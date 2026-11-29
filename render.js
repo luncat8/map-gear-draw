@@ -56,10 +56,20 @@ function renderConnections(ctx) {
 	}
 	if (render.links !== 'rims+axes') return;
 	ctx.globalAlpha = 0.4;
+	const golden = 2.399963229728653;
 	for (let i = 0; i < gears.edges.length; i++) {
 		const edge = gears.edges[i];
-		const dx = edge.kind === 'concentric' ? Math.cos(edge.b.angle) * edge.b.r : edge.b.x - edge.a.x;
-		const dy = edge.kind === 'concentric' ? Math.sin(edge.b.angle) * edge.b.r : edge.b.y - edge.a.y;
+		let dx;
+		let dy;
+		if (edge.kind === 'concentric') {
+			// centers coincide; a fixed golden-angle radius marks the child without spinning with it
+			const angle = edge.b.id * golden;
+			dx = Math.cos(angle) * edge.b.r;
+			dy = Math.sin(angle) * edge.b.r;
+		} else {
+			dx = edge.b.x - edge.a.x;
+			dy = edge.b.y - edge.a.y;
+		}
 		const distance = Math.hypot(dx, dy);
 		ctx.strokeStyle = render.colors[edge.a.group];
 		ctx.beginPath();

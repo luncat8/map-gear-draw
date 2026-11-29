@@ -12,7 +12,8 @@ const gears = {
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
 	configure: gearConfigure, regenerate: gearRegenerate, step: gearStep,
-	setSpeed: gearSetSpeed, randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds
+	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
+	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds
 };
 
 function gearConfigure(key, value) {
@@ -36,16 +37,16 @@ function gearSample(avg, spread, random) {
 	return avg * (1 + spread * (random() * 2 - 1));
 }
 
-function gearDriverSpeed(random) {
-	return gearSample(gears.speedAvg, gears.speedSpread, random) * (random() < 0.5 ? -1 : 1);
-}
-
 function gearCreate(x, y, r, random, parent = null, kind = null) {
+	const factor = random() * 2 - 1;
+	const sign = random() < 0.5 ? -1 : 1;
 	const item = {
 		id: gears.items.length + 1, x, y, r, angle: random() * Math.PI * 2,
-		omega: gearDriverSpeed(random), parent: parent ? parent.id : 0,
+		omega: gears.speedAvg * (1 + gears.speedSpread * factor) * sign,
+		parent: parent ? parent.id : 0,
 		group: parent ? parent.group : gears.groups.length,
-		depth: kind === 'concentric' ? parent.depth + 1 : 0, neighbors: []
+		depth: kind === 'concentric' ? parent.depth + 1 : 0, neighbors: [],
+		speedFactor: factor, speedSign: sign
 	};
 	if (!parent) gears.groups.push({members: [], driver: item});
 	gears.groups[item.group].members.push(item);
@@ -171,7 +172,7 @@ function gearRegenerate() {
 	for (let i = 0; i < gears.countConcentric; i++) gearAddConcentric(random);
 	const targetGroups = gears.groups.length;
 	for (let i = 0; i < gears.countOverlapped; i++) gearAddOverlapped(random, targetGroups);
-	for (const group of gears.groups) gearSetSpeed(group.driver, group.driver.omega);
+	gearApplySpeeds();
 }
 
 function gearSetSpeed(driver, omega) {
@@ -198,8 +199,22 @@ function gearSetSpeed(driver, omega) {
 	for (const item of group.members) item.omega *= 8 / max;
 }
 
+// recompute every driver from the current avg/spread using each driver's stored
+// random factor; keeps geometry, angles and relations put — a speed edit is not a regen.
+function gearApplySpeeds() {
+	for (const group of gears.groups) {
+		const driver = group.driver;
+		gearSetSpeed(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
+	}
+}
+
 function gearRandomizeSpeeds() {
-	for (const group of gears.groups) gearSetSpeed(group.driver, gearDriverSpeed(Math.random));
+	for (const group of gears.groups) {
+		const driver = group.driver;
+		driver.speedFactor = Math.random() * 2 - 1;
+		driver.speedSign = Math.random() < 0.5 ? -1 : 1;
+		gearSetSpeed(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
+	}
 }
 
 function gearTranslationValid(group, dx, dy) {

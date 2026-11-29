@@ -1,8 +1,8 @@
 // owns: settings panel bindings and explicit scene actions
-// edit for: controls, pending-state feedback and regeneration wiring
-const gui = {init: guiInit, regenerate: guiRegenerate, pending: false, resumeScale: 1};
+// edit for: controls, immediate updates and regeneration wiring
+const gui = {init: guiInit, regenerate: guiRegenerate, resumeScale: 1};
 
-function guiRange(container, owner, key, label, min, max, step, structural) {
+function guiRange(container, owner, key, label, min, max, step, mode) {
 	const row = document.createElement('label');
 	row.className = 'range-row';
 	const caption = document.createElement('span');
@@ -24,29 +24,30 @@ function guiRange(container, owner, key, label, min, max, step, structural) {
 		if (owner === gears) gears.configure(key, value);
 		else owner[key] = value;
 		output.value = input.value;
-		if (structural) guiMarkPending();
+		if (mode === 'regen') guiRegenerate();
+		else if (mode === 'speed') gearApplySpeeds();
 		else guiMotionStatus();
 	});
 }
 
 function guiInit() {
 	const bindings = [
-		['layout-controls', gears, 'grouping', 'Grouping', 0, 1, 0.05, true],
-		['relation-controls', gears, 'countConnected', 'Connected', 0, 12, 1, true],
-		['relation-controls', gears, 'countConcentric', 'Concentric', 0, 12, 1, true],
-		['relation-controls', gears, 'countOverlapped', 'Overlapped', 0, 12, 1, true],
-		['geometry-controls', gears, 'radiusAvg', 'Average radius', 40, 240, 1, true],
-		['geometry-controls', gears, 'radiusSpread', 'Size variation', 0, 1, 0.05, true],
-		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, true],
-		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, true],
-		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, false]
+		['layout-controls', gears, 'grouping', 'Grouping', 0, 1, 0.05, 'regen'],
+		['relation-controls', gears, 'countConnected', 'Connected', 0, 12, 1, 'regen'],
+		['relation-controls', gears, 'countConcentric', 'Concentric', 0, 12, 1, 'regen'],
+		['relation-controls', gears, 'countOverlapped', 'Overlapped', 0, 12, 1, 'regen'],
+		['geometry-controls', gears, 'radiusAvg', 'Average radius', 40, 240, 1, 'regen'],
+		['geometry-controls', gears, 'radiusSpread', 'Size variation', 0, 1, 0.05, 'regen'],
+		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
+		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
+		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
 	for (const binding of bindings) guiRange(...binding);
 	$('composition-form').addEventListener('submit', event => {
 		event.preventDefault();
 		guiRegenerate();
 	});
-	$('composition-seed').addEventListener('input', guiMarkPending);
+	$('composition-seed').addEventListener('change', guiRegenerate);
 	$('new-seed').addEventListener('click', () => {
 		const seed = new Uint32Array(1);
 		crypto.getRandomValues(seed);
@@ -60,12 +61,6 @@ function guiInit() {
 	$('pause-motion').addEventListener('click', guiTogglePause);
 }
 
-function guiMarkPending() {
-	gui.pending = true;
-	$('pending-status').textContent = 'Changes pending';
-	$('pending-status').classList.add('pending');
-}
-
 function guiRegenerate() {
 	const field = $('composition-seed');
 	if (field.value !== '') gears.configure('seed', Number(field.value));
@@ -73,9 +68,7 @@ function guiRegenerate() {
 	gears.regenerate();
 	render.refresh();
 	camera.fit();
-	gui.pending = false;
 	$('pending-status').textContent = 'Seed is repeatable';
-	$('pending-status').classList.remove('pending');
 	$('empty-scene').hidden = gears.items.length !== 0;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }
