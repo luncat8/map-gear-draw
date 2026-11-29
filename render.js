@@ -1,5 +1,5 @@
-// owns: glass-circle rendering and mechanical connection overlays
-// edit for: disc appearance, tone mapping, rotation aids and group colors
+// owns: glass-circle rendering, connection overlays and hover/selection highlights
+// edit for: disc appearance, tone mapping, rotation aids, group colors and highlights
 const render = {
 	glass: true, notch: true, links: 'rims', context: null,
 	toneMap: 'hue', exposure: 1.6, toneOut: new Float32Array(3),
@@ -120,6 +120,24 @@ function renderConnections(ctx) {
 	ctx.globalAlpha = 1;
 }
 
+// the hovered gear gets a brighter rim and faint fill; a selection that differs
+// from hover (touch, wheel) keeps a quieter gold rim so the target stays readable
+function renderHighlights(ctx) {
+	if (input.selected && input.selected !== input.hovered) {
+		renderCircle(ctx, input.selected);
+		ctx.strokeStyle = 'rgba(213,189,139,0.62)';
+		ctx.lineWidth = 2 / camera.scale;
+		ctx.stroke();
+	}
+	if (!input.hovered) return;
+	renderCircle(ctx, input.hovered);
+	ctx.fillStyle = 'rgba(255,255,255,0.04)';
+	ctx.fill();
+	ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+	ctx.lineWidth = 2 / camera.scale;
+	ctx.stroke();
+}
+
 function renderDraw() {
 	const ctx = render.context;
 	const ratio = camera.pixelRatio;
@@ -131,6 +149,7 @@ function renderDraw() {
 	for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
 	for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
 	renderConnections(ctx);
+	renderHighlights(ctx);
 	tools.preview(ctx);
 }
 
