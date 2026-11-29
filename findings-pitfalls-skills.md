@@ -18,3 +18,10 @@ With the empty-gear rule, a painted gear that overlaps an empty one keeps its ow
 zero while a Living source feeds it: the drain forwards everything the step after it lands. Any
 check that "ink is growing" must sum across all surfaces (or watch the feeding source's output),
 never the painted gear alone.
+
+## Driving the 180 ms draw gate in tests
+
+ui.1's gate reads wall-clock time through the overridable `input.now` property. Node tests set
+`input.now = () => clock` and step the clock instead of sleeping. Browser tests hover, then wait
+200 ms before clicking: a click issued right after the hover move lands inside the gate and
+intentionally paints nothing, which looks like a flaky test until the wait is there.
