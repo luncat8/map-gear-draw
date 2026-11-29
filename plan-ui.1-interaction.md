@@ -17,6 +17,19 @@ this plan owns everything between pointer events and gear/ink calls; painting it
 - touch: first press selects, drawing begins only after D with the pointer still down on the same gear.
 - prevents accidental strokes while brushing across several gears.
 
+## tool dispatch and toolbar actions
+
+- canvas events dispatch through the active tool: Move selects/drags Living sources, Brush paints, Living
+	places/selects sources, Fill fills. source marker hits precede gear hits; background drag pans in every tool.
+- selection-change delay gates user-created paint, source placement and fill. an already placed Living source
+	continues stamping independently of pointer state and selection delay.
+- toolbar uses native buttons with click activation for mouse, touch, Enter and Space. no long-press timer,
+	hold-progress state, pointer-repeat behavior or alternative hold gesture is needed.
+- tool buttons select tools; adjacent random icon buttons invoke one named action without selecting a tool.
+	gui.js owns DOM button handlers; input.js owns canvas interaction, not toolbar gesture recognition.
+- toolbar events never reach the canvas: activating a control must not paint, pan, place a source or fill
+	underneath it. canceled pointer activation performs no action. toolbar actions work while simulation is paused.
+
 ## freq control
 
 - wheel over a hovered gear: driver omega *= 1.12^notch (sign kept), re-propagate the group (0.1); the hovered gear becomes the driver.
@@ -44,3 +57,6 @@ manual pass:
 - sweep the pointer across three gears while pressed: nothing paints (each selection restarts the delay); dwell on one gear and it paints.
 - wheel over a gear speeds it up smoothly, its rim-touch partner compensates so the ratio holds; wheel over background zooms.
 - pinch on background zooms and pans; two-finger over a gear changes its speed without moving the view.
+- each random icon works with mouse, touch, Enter and Space; holding does not trigger a second action.
+- canceled toolbar activation produces no action or canvas stroke; random buttons leave the active tool unchanged.
+- sim paused: toolbar randomization still works, while ongoing source stamping remains paused.

@@ -8,6 +8,14 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
 - render is additive ('lighter') with per-gear tone mapping until gpu.1 brings true HDR.
 - redistribution: empty-gear rule default (full per-lens-pixel swap — additive display unchanged), continuous leveling as a setting.
+- contact profiles: flat / teeth / triangles / sine teeth. flat first; teeth.1 adds actual pitch/phase-correct meshing.
+- random actions use small adjacent icon buttons, not long presses. Move has three separate actions:
+	Living positions, gear positions, rotation speeds. tool selection is independent of random actions.
+- every random Living/Fill press targets ceil(gearCount * 0.5) distinct gears freshly sampled from all gears;
+	old sources/material survive. random Fill uses palette colors and adds rather than replaces existing ink.
+- shared URLs include Living sources with individual sizes/settings; material arrays stay excluded and
+	restored sources resume painting. gear movement preserves mechanical groups rather than regenerating.
+- Living brushes are persistent placed sources, selectable/movable and editable independently of the plain brush.
 - rotation: mechanical groups — rim-touch flips sign and matches ratio, concentric shares omega; the user sets one driver, the group re-propagates.
 
 ## subjects
@@ -15,26 +23,34 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - 0.1 — plan-0.1-gears.md — gear model, generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — planned
 - 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — planned
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — planned
-- tools.1 — plan-tools.1-brush.md — brush params + preview, living brush, fill — planned
-- gui.1 — plan-gui.1-settings.md — settings panel, regenerate — planned
+- tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — planned
+- gui.1 — plan-gui.1-settings.md — settings panel, four-tool row, adjacent random icon buttons + palette, regenerate — planned
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — planned
+- teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — deferred until core loop
 - particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned
 - sound.1 — plan-sound.1.md — simple synth for connected gears — planned
 - sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
 
 ## order
 
-0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> particles.1 -> sound.1 -> sound.2
+0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> particles.1 -> sound.1 -> sound.2
 
 - 0.2 needs 0.1. ui.1 needs 0.1 (selection) and 0.2 (gated painting). tools.1 needs 0.2.
 - gui.1 lands mid-stack and binds what exists then; later subjects append groups/header controls through the
-	same binding table (particles group, sound mute). share.1 after settings settle. particles and sound last.
+	same binding table (profile selector, particles group, sound mute). share.1 after settings settle. teeth.1
+	stays after the flat-circle core, as the draft requires; particles and sound follow.
 
 ## deferred
 
-- teeth.1 — gear teeth, meshing visuals, teeth-tick sound accents. after the core loop is fun.
+- teeth.1 — detailed in plan-teeth.1-contact.md; deferred from early development, not omitted. optional tooth-tick accents.
 - gpu.1 — WebGPU renderer: float16 HDR additive, tone map at present, color pops above 1.0.
 - hex.1 — hexagonal slot material storage as a setting-selectable alternative model (low priority).
 - ring-only material area — ink restricted to a rim band, exposed as a setting (whole disc stays default).
 - dust/relief speckle — local-frame texture variant of the rotation aid; the notch already covers it.
 - rim-contact ink transfer — rim-touching gears smearing ink at the touch point; revisit only after redistribution settles.
+
+## remaining design choices
+
+- palette appearance/editing affordance; initial green/blue swatches are defined in tools.1.
+- brush shapes beyond circle need a supported set before exposure; world-fixed Living sources are the
+	default, with explicit target gears for random placement so overlapping layers do not steal the selection.

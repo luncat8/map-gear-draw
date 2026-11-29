@@ -1,10 +1,12 @@
 # 0.1 gears
 
 model, generation, rotation and rendering of gears as glass circles on a map.
-no teeth, no ink yet — circles only, so layout and motion are proven first.
+no teeth, no ink yet — flat friction-contact circles only, so layout and motion are proven first.
+plan-teeth.1-contact.md later adds teeth / triangles / sine teeth with shared pitch and phase-correct contact.
 
 ## gear model
 
+- flat mode: r is both contact and visible radius; teeth.1 keeps r as pitch radius and adds outer bounds.
 - gear = plain object: x, y, r (world px), angle (rad, accumulated), omega (rad/s, signed), parent (gear id or 0).
 - kind is derived from geometry, never stored:
 	- concentric: same center as parent (dist < 1px), radius ratio <= 0.65 — the >30% size difference rule.
@@ -19,18 +21,35 @@ no teeth, no ink yet — circles only, so layout and motion are proven first.
 - propagation (on generation and on any omega change): BFS over group edges from the driver:
 	- rim-touch: omega_b = omega_a * (r_a / r_b) * -1
 	- concentric: omega_b = omega_a
-- conflicting loops keep the first assignment.
+- flat prototype: conflicting loops keep the first assignment; generation should prefer trees so this does
+	not produce visible sliding. teeth.1 rejects incompatible cycles instead of retaining this shortcut.
 
 ## generation
 
+- counts 0/0/0 explicitly generates an empty map; fit handles it without invalid bounds.
 - counts define relations: countConnected = rim-touch pairs, countOverlapped = gears added overlapping existing ones, countConcentric = concentric children.
 - radii and |omega| drawn from avg +- spread * random, omega sign varied.
-- base gears: n = countConnected + countOverlapped + 1, random points with min spacing (sum of radii * 1.15), retries, accept what fits.
+- otherwise base gears: n = countConnected + countOverlapped + 1, random points with min spacing (sum of radii * 1.15), retries, accept what fits.
 - connected: pick bases with free rim space, move one so dist = r_a + r_b exactly, radius ratio 0.4..1.0.
 - overlapped: place each new gear so dist to a random existing gear lies in (|r_a - r_b| + margin, r_a + r_b - 2*eps), concentric with nothing.
 - concentric: child at a random base center, radius ratio 0.25..0.65, same omega sign as parent.
 - a placement that finds no room after retries is skipped — layout always completes.
 - boot: generate with current settings, fit to view. gears.regenerate() is the same path for gui.1.
+
+## non-destructive random actions
+
+- gears.randomizePositions() places existing mechanical groups at random positions as rigid translations;
+	isolated gears are one-member groups. keep ids, radii, angles, speeds, array order and gear-local material.
+- choose new group positions with bounded retries, reject unintended new mechanical contacts/concentric
+	relations between groups, and retain a group's old position if no valid placement is found. do not rebuild
+	the scene through regenerate/buildFrom, which would reset material and Living sources.
+- arbitrary overlaps between groups may change. rebuild overlap/lens caches once after the action, update
+	bounds and refit the camera. preserve existing Living positions; they are world-fixed, not gear children.
+- gears.randomizeSpeeds() samples one signed driver speed per group from speedAvg/speedSpread and then
+	uses normal propagation. constrain the driver to keep every member within the supported speed range;
+	do not clamp each gear independently and break ratios. preserve angles/mesh phase and positions.
+- gui.1 exposes separate gear-position and rotation-speed icons beside Move; tools.1 owns the third icon's
+	Living-position action. empty scenes are no-ops; randomization works while sim.timeScale = 0.
 
 ## camera
 
@@ -69,3 +88,6 @@ manual pass:
 - concentric pair: notches move together, same direction, same speed.
 - overlapped pair: notches fully independent.
 - opaque toggle: background hidden under discs, rims and notches unchanged.
+- random position action preserves each group's internal distances and all gear ids/material; overlaps
+	and fitted bounds update, while existing world-fixed Living sources are neither cleared nor moved.
+- random speed action preserves rim ratios and concentric omega equality without moving or snapping gears.

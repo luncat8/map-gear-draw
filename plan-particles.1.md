@@ -7,7 +7,9 @@ material layer; ink buffers and particles never run at the same time.
 
 - particles live in flat typed arrays (x, y, vx, vy, r, g, b, gearId), cap 20000, swap-remove on despawn.
 	no allocations in the sim loop.
-- brush / living / fill spawn particles instead of stamps (tools.1 spawn path); fade = global despawn timer.
+- brush / persistent Living / fill spawn particles instead of stamps (tools.1 spawn path); fade = global despawn timer.
+- tools.1 random actions keep their same selection/preservation rules: never despawn old particles or remove
+	sources. random Fill emits into its chosen targets; enforce the cap without clearing old particles.
 - spatial hash grid rebuilt per step for particle-particle contact (cell ~2 particle radii).
 - mass setting scales inertia; friction setting couples particles to surfaces.
 
@@ -22,6 +24,8 @@ material layer; ink buffers and particles never run at the same time.
 
 ## gravity mode (side view)
 
+- effective contact profile is flat regardless of the selected teeth.1 profile; hollow walls have no teeth.
+	keep the scene profile intact so leaving gravity mode restores it without regenerating or losing sources.
 - camera switches to a side projection: gears render as hollow rims (circles, no fill) with an axle tick;
 	map x stays x, the second axis becomes height.
 - particles inside a circle: gravity pulls down, circle walls contain them, friction against the rotating wall

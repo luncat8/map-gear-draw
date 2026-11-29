@@ -1,6 +1,6 @@
 # tools.1 brush
 
-brush parameters + preview, living brush, fill tool.
+move/select, brush parameters + preview, persistent Living brushes, fill and random actions.
 ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 
 ## brush
@@ -21,34 +21,82 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - ring at the cursor in world space: current size, current color, 1px, plus a faint radial gradient fill.
 - drawn in the render pass (render.js hook), never DOM. hidden over background.
 
+## move
+
+- Move selects and drags an existing Living brush without painting a new stroke; background drag pans.
+- pointer capture keeps a drag active outside a marker; hit-test Living markers before gear surfaces.
+- three adjacent random icon buttons have separate actions:
+	- Living positions: reposition existing Living sources on randomly chosen gear surfaces; preserve their
+		sizes/settings, count and selection. teleport without drawing an interpolated stroke between old/new positions.
+	- gear positions: call gears.randomizePositions(), translating each mechanical group as a rigid unit so
+		rim contacts and concentric centers survive. preserve gear ids, sizes, angles, ink and source collection.
+	- rotation speeds: call gears.randomizeSpeeds(), selecting one random signed driver speed per mechanical
+		group using speed settings, then propagating ratios. never randomize connected gear speeds independently.
+- none of these actions regenerates the scene or clears material/sources. gear repositioning rebuilds overlap
+	caches and refits the view; world-fixed Living sources stay at their world positions until explicitly moved.
+
 ## living brush
 
-- tool toggle. while on, an emitter sits at the pointer position; every sim step it stamps under itself into the
-	topmost gear under it — with the surface rotating, a held emitter lays a continuous band on the gear.
-- stamps interpolate along pointer movement so moved bands stay solid.
-- living brush bypasses the ui.1 draw delay: it is an explicit tool, selection follows the emitter.
-- when living brush is the active tool, color picking edits the emitter's own color (its state), not the brush's.
+- Living is a placement tool, not an emitter that disappears when the pointer leaves. a gated canvas press
+	creates a persistent source at that world position; it continues drawing after release and tool changes.
+- each source owns position, size, flow, falloff, shape, animation and color. it stamps into the topmost gear
+	under itself each sim step; outside all gears it stays present but produces no material.
+- world-fixed sources let a rotating surface pass under them. dragging a source interpolates stamps so
+	moved bands stay solid. whether a gear-attached variant is needed is an open design choice.
+- Move selects/drags an existing source; clicking its marker with Living also selects it instead of duplicating it.
+- the shared brush controls edit the selected source live, including its color/animation settings; with no
+	source selected they edit defaults for new sources. ordinary brush settings remain separate.
+- source markers show position and selection, even over background. tool switching never removes sources.
+- the random icon beside Living adds one source to each of ceil(gearCount * 0.5) distinct random gears on
+	every press. sample all gears, including occupied ones, anew each time; previous sources/ink stay intact.
+- new sources copy current Living defaults, including size. only position/target is randomized by this action.
+- randomly placed sources explicitly target their chosen gear (targetGearId), even under overlapping gears;
+	positions lie on its paintable surface. manually placed sources use topmost painting (targetGearId = null).
+- moving/randomizing an existing source re-evaluates its explicit target if it has one; a source whose
+	target moves away remains present but does not stamp outside that target's surface.
 
 ## fill
 
-- fill tool: uniform ink over the whole selected gear — buffer channels = fill color * fillLevel (replaces), fillLevel 0.5.
-- redistribution treats filled ink like painted ink (0.2 rules apply unchanged).
+- short press selects Fill; a gated canvas press fills the selected gear, not the entire scene.
+- ordinary fill: uniform ink over the whole selected gear — buffer channels = fill color * fillLevel
+	(replaces), fillLevel 0.5. redistribution treats filled ink like painted ink (0.2 rules unchanged).
+- the random icon beside Fill chooses ceil(gearCount * 0.5) distinct random gears from all gears on every
+	press. resample each time, including already painted gears; do not use a cumulative 50% occupancy target.
+- each target independently draws a random color from tool.palette and receives a whole-disc additive fill
+	at fillLevel 0.5 (channel cap as in ink.paint). existing channels are never reduced/replaced; unchosen gears
+	and all Living sources are untouched. this preservation rule differs from ordinary replacement Fill.
+- palette is an explicit shared list of color swatches, not unrestricted random RGB. empty palettes disable
+	random Fill. random Fill does not change the current brush color, palette or Living editor settings.
 
-## tool row
+## tool row and random buttons
 
-- brush | living | fill (gui.1 renders the row, tools.1 owns the state).
+- Move | Brush | Living | Fill (gui.1 renders the row, feature owners implement actions).
+- beside Move: Random Living positions / Random gear positions / Random rotation speeds.
+- beside Living: Add random Living (50%). beside Fill: Random palette fill (50%). Brush has no random action.
+- tool buttons only select tools; adjacent icon buttons only run their named action, without changing the
+	active tool. native click/tap/keyboard activation calls the action once; holding has no special meaning.
+- public actions: tools.selectTool, tools.randomizeLivingPositions, tools.addRandomLiving, tools.randomFill,
+	gears.randomizePositions, gears.randomizeSpeeds. gui.js calls owners, never edits their arrays.
+- 50% uses ceil so one gear still responds; zero gears is a no-op. repeated Living presses add sources rather
+	than moving/replacing old ones; only the separate Living-position action moves existing sources.
+
+## remaining design choices
+
+- palette contents and palette-editing affordance need a final visual choice; default palette can reuse the
+	green/blue brush theme. additional brush shapes beyond circle remain deferred.
 
 ## files
 
-- tools.js — tool state, kernel building, stamp prep, living brush sim hook, fill. edit for tools.
+- tools.js — tool state, source collection/selection, kernel building, stamps, fill and random actions. edit for tools.
 - ink.js — unchanged API; add ink.fillGear if missing.
 - gui.js — tool row + brush controls (keys below).
 - render.js — preview hook.
 
 ## settings keys
 
-- tool.active = 'brush' | 'living' | 'fill'
+- tool.active = 'move' | 'brush' | 'living' | 'fill' (default 'brush')
 - tool.size = 36, tool.flow = 0.35, tool.falloff = 'cone', tool.shape = 'circle'
+- tool.palette = ['#3dff9a', '#3d9aff'] (initial green/blue swatches, shared as settings)
 - tool.animate = true, tool.color = '#3dff9a' (start of the drift cycle)
 
 ## validation
@@ -57,6 +105,14 @@ manual pass:
 - preview ring matches where ink lands, size and falloff included.
 - cone vs flat: cone stroke has soft edges, flat has a hard rim.
 - animated brush on a stopped gear: repeated stamps at one spot cycle green -> blue.
-- living brush held over a spinning gear lays a solid arc band with no gaps; moving it draws a continuous ribbon across gears.
+- place two Living sources, release and switch tools: both keep drawing; Move drags only the selected source.
+- Living source over a spinning gear lays a solid arc; dragging it leaves a continuous ribbon.
+- click/tap/keyboard-activate each random icon: one action, active tool unchanged, no canvas event leakage.
+- repeat Living/Fill presses: ceil(N/2) distinct targets every time for N = 0, 1, 3, 4; Living source count grows
+	by ceil(N/2) per press, old sources remain unchanged and random Fill never reduces existing channel values.
+- random Fill colors belong to the palette; an empty palette disables it without altering the scene.
+- random Living positions moves only existing sources, with no teleport stroke or size/color changes.
+- random gear positions preserves contact geometry, ids, ink buffers and world-fixed sources; view/cache update.
+- random speeds changes only group drivers/propagated speeds; ratios, concentric coupling and angles remain valid.
 - living brush selected + color pick changes the emitter color live, brush color untouched.
 - fill makes the whole gear glow evenly; an empty overlapped neighbor receives from it per the 0.2 rules.
