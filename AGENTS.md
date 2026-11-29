@@ -59,7 +59,13 @@ getObj().data().action()
 
 - keep this map updated when ownership changes:
 	main.js — owns boot/wiring only. edit for load order, boot, wiring.
-	ui.js — owns <ui concern>. edit for <ui changes>.
+	gears.js — owns model, seeded generation and mechanical groups. edit for layout/motion.
+	camera.js — owns viewport and transforms. edit for sizing/fit.
+	render.js — owns glass-circle rendering. edit for appearance/connection overlays.
+	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
+	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
+	style.css — owns responsive workspace styling. edit for visual layout.
+	tests/ — owns node regressions and browser smoke. edit for validation.
 - new code goes to its owner, never appended "because the file is already there". no owner exists -> new file + header + map entry.
 - Keep files under ~600 lines where practical. Go beyond that only with a reason
 - moves are pure moves: contiguous ranges, snap to enclosing declarations, no behavior change.
@@ -129,8 +135,9 @@ getObj().data().action()
 
 ## current workstream
 
-plans written from draft.txt: plan-roadmap.md lists subjects, order and deferred items. no implementation yet —
-index.html is a bare canvas stub. next: implement plan-0.1-gears.md.
+plan-roadmap.md lists subjects and deferred items. flat-circle 0.1 is implemented with a minimal
+composition/settings panel; full gui.1 tool/material controls follow their feature owners.
+next: implement plan-0.2-material.md; tooth geometry stays deferred to teeth.1.
 
 ## housekeeping
 
