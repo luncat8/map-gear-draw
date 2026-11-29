@@ -1,11 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title></title>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Map gears</title>
+	<link rel="stylesheet" href="style.css">
+	<script defer src="gears.js"></script>
+	<script defer src="camera.js"></script>
+	<script defer src="render.js"></script>
+	<script defer src="simulation.js"></script>
+	<script defer src="gui.js"></script>
+	<script defer src="main.js"></script>
 </head>
 <body>
-<canvas id="canv"></canvas>
+	<header class="masthead">
+		<div class="brand"><span class="brand-mark" aria-hidden="true">◎</span><h1>Map gears<span>COMPOSITION STUDY</span></h1></div>
+		<div class="header-actions"><span class="mode-label">FLAT / FRICTION</span><button id="fit-view" title="Fit all gears in view">Fit view ↗</button></div>
+	</header>
+	<main class="workspace">
+		<section class="stage" aria-label="Gear composition">
+			<canvas id="gear-canvas" aria-label="Animated glass gears; use the composition controls to generate a layout"></canvas>
+			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — GLASS CIRCLES</span></div>
+			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
+			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · SHARED MOTION</span></div>
+		</section>
+		<aside class="panel" aria-label="Settings">
+			<div class="panel-heading"><h2>Composition</h2><span class="section-number">01</span></div>
+			<p class="intro">Connected circles, layered in motion.</p>
+			<form id="composition-form">
+				<label class="seed-label" for="composition-seed">Layout seed</label>
+				<div class="seed-row"><input id="composition-seed" type="number" min="0" max="4294967295" step="1" value="34821"><button id="new-seed" type="button" title="Choose a new seed and regenerate">New seed ↻</button></div>
+				<div id="layout-controls"></div>
+				<p class="field-hint">Loose satellites <span>One main group</span></p>
+				<details open><summary>Relations <span>COUNTS</span></summary><div id="relation-controls"></div></details>
+				<details><summary>Size & rotation <span>GEOMETRY</span></summary><div id="geometry-controls"></div></details>
+				<div class="apply-row"><span id="pending-status" role="status">Seed is repeatable</span><button class="primary" type="submit">Regenerate ↗</button></div>
+			</form>
+			<details open><summary>Appearance <span>LIVE</span></summary>
+				<label class="check-row">Glass surface<input id="glass-surface" type="checkbox" checked></label>
+				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
+				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
+			</details>
+			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
+			<p class="panel-note">Matching rims share a mechanical group.<br>Overlapping layers rotate independently.</p>
+		</aside>
+	</main>
 </body>
 </html>
