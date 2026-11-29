@@ -9,6 +9,9 @@ global.document = {createElement() {
 	}; }};
 }};
 const {ink} = require('../ink');
+const {render, renderTone} = require('../render');
+global.render = render;
+global.renderTone = renderTone;
 const brush = {size: 24, flow: 0.5, falloff: 'cone', rgb: [1, 0.5, 0]};
 const gear = () => ({x: 10, y: 20, r: 100, angle: 0});
 
@@ -40,12 +43,35 @@ test('fill replaces the disc only and display preserves transparency', () => {
 	assert.equal(channelAt(item, 80, 80), 0.5);
 	assert.equal(channelAt(item, 80, 80, 1), 0.25);
 	assert.equal(channelAt(item, 0, 0), 0);
+	render.toneMap = 'clamp';
 	ink.image(item);
 	const pixels = ink.surfaces.get(item).pixels.data;
 	assert.equal(pixels[3], 0);
 	assert.equal(pixels[(80 * 160 + 80) * 4 + 3], 128);
+	render.toneMap = 'hue';
 	ink.reset();
 	assert.equal(ink.image(item), null);
+});
+
+test('tone maps keep channel ratios, soft-clip and cap; display applies the active map', () => {
+	const out = renderTone(1, 0.5, 0, 'hue', 1.6, render.toneOut);
+	assert.equal(out[0] / out[1], 2);
+	renderTone(4, 4, 4, 'reinhard', 1.6, out);
+	assert.ok(out[0] < 1 && out[0] === out[1]);
+	renderTone(1.4, 0.5, 0, 'clamp', 1.6, out);
+	assert.deepEqual([...out], [1, 0.5, 0]);
+	ink.reset();
+	const item = gear();
+	ink.fill(item, {rgb: [1, 0, 0]});
+	render.toneMap = 'clamp';
+	ink.image(item);
+	assert.equal(ink.surfaces.get(item).pixels.data[(80 * 160 + 80) * 4 + 3], 128);
+	render.toneMap = 'hue';
+	ink.fill(item, {rgb: [1, 0, 0]});
+	ink.image(item);
+	const hueAlpha = ink.surfaces.get(item).pixels.data[(80 * 160 + 80) * 4 + 3];
+	assert.ok(hueAlpha > 0 && hueAlpha < 128, 'hue compresses mid luminance');
+	render.toneMap = 'hue';
 });
 
 global.gears = {items: []};

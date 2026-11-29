@@ -31,6 +31,25 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 	});
 }
 
+function guiSelect(container, owner, key, label, options) {
+	const row = document.createElement('label');
+	row.className = 'select-row';
+	const caption = document.createElement('span');
+	caption.textContent = label;
+	const select = document.createElement('select');
+	select.id = `setting-${key}`;
+	for (const [value, text] of options) {
+		const option = document.createElement('option');
+		option.value = value;
+		option.textContent = text;
+		select.append(option);
+	}
+	select.value = owner[key];
+	row.append(caption, select);
+	$(container).append(row);
+	select.addEventListener('change', () => { owner[key] = select.value; });
+}
+
 function guiInit() {
 	const bindings = [
 		['layout-controls', gears, 'grouping', 'Grouping', 0, 1, 0.05, 'regen'],
@@ -43,11 +62,13 @@ function guiInit() {
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.05, 1, 0.05, 'paint'],
+		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 60, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
 	for (const binding of bindings) guiRange(...binding);
+	guiSelect('tone-controls', render, 'toneMap', 'Tone map', [['hue', 'Hue'], ['reinhard', 'Reinhard'], ['clamp', 'Clamp']]);
 	$('composition-form').addEventListener('submit', event => {
 		event.preventDefault();
 		guiRegenerate();

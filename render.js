@@ -1,7 +1,8 @@
 // owns: glass-circle rendering and mechanical connection overlays
-// edit for: disc appearance, rotation aids and group colors
+// edit for: disc appearance, tone mapping, rotation aids and group colors
 const render = {
 	glass: true, notch: true, links: 'rims', context: null,
+	toneMap: 'hue', exposure: 1.6, toneOut: new Float32Array(3),
 	colors: [], init: renderInit, refresh: renderRefresh, draw: renderDraw
 };
 
@@ -20,6 +21,30 @@ function renderRefresh() {
 function renderCircle(ctx, item) {
 	ctx.beginPath();
 	ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+}
+
+// hue keeps channel ratios so hot overlaps brighten without drifting to white;
+// reinhard soft-clips per channel; clamp is the raw additive look. writes into out.
+function renderTone(r, g, b, mode, exposure, out) {
+	if (mode === 'reinhard') {
+		const e = exposure;
+		out[0] = r * e / (1 + r * e);
+		out[1] = g * e / (1 + g * e);
+		out[2] = b * e / (1 + b * e);
+	} else if (mode === 'clamp') {
+		out[0] = r > 1 ? 1 : r;
+		out[1] = g > 1 ? 1 : g;
+		out[2] = b > 1 ? 1 : b;
+	} else {
+		const lum = r + g + b;
+		if (lum > 0) {
+			const t = 1 / (1 + lum);
+			out[0] = r * t; out[1] = g * t; out[2] = b * t;
+		} else {
+			out[0] = out[1] = out[2] = 0;
+		}
+	}
+	return out;
 }
 
 function renderDisc(ctx, item) {
@@ -108,3 +133,5 @@ function renderDraw() {
 	renderConnections(ctx);
 	tools.preview(ctx);
 }
+
+if (typeof module !== 'undefined') module.exports = {render, renderTone};

@@ -98,12 +98,18 @@ function inkImage(item) {
 	if (!surface.dirty) return surface.canvas;
 	const data = surface.data;
 	const pixels = surface.pixels.data;
+	const toneOut = render.toneOut;
 	for (let i = 0, p = 0; i < data.length; i += 3, p += 4) {
-		const alpha = Math.max(data[i], data[i + 1], data[i + 2]);
-		pixels[p] = alpha ? data[i] / alpha * 255 : 0;
-		pixels[p + 1] = alpha ? data[i + 1] / alpha * 255 : 0;
-		pixels[p + 2] = alpha ? data[i + 2] / alpha * 255 : 0;
-		pixels[p + 3] = alpha * 255;
+		if (data[i] || data[i + 1] || data[i + 2]) {
+			renderTone(data[i], data[i + 1], data[i + 2], render.toneMap, render.exposure, toneOut);
+			const alpha = Math.max(toneOut[0], toneOut[1], toneOut[2]);
+			pixels[p] = alpha ? toneOut[0] / alpha * 255 : 0;
+			pixels[p + 1] = alpha ? toneOut[1] / alpha * 255 : 0;
+			pixels[p + 2] = alpha ? toneOut[2] / alpha * 255 : 0;
+			pixels[p + 3] = alpha * 255;
+		} else {
+			pixels[p + 3] = 0;
+		}
 	}
 	surface.context.putImageData(surface.pixels, 0, 0);
 	surface.dirty = false;
