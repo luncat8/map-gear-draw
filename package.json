@@ -1,0 +1,11 @@
+{
+	"name": "map-gear-draw",
+	"private": true,
+	"scripts": {
+		"test": "node --test tests/gears.test.js",
+		"test:browser": "node tests/browser-smoke.js"
+	},
+	"devDependencies": {
+		"playwright": "1.65.1"
+	}
+}
