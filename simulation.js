@@ -16,6 +16,7 @@ function simulationFrame(now) {
 	sim.previous = now;
 	gears.step(dt, sim.timeScale);
 	tools.step(dt * sim.timeScale);
+	ink.step(dt * sim.timeScale);
 	render.draw();
 	requestAnimationFrame(simulationFrame);
 }
