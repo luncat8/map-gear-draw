@@ -43,6 +43,8 @@ function guiInit() {
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.05, 1, 0.05, 'paint'],
+		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 60, 0.5, 'ink'],
+		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion']
 	];
 	for (const binding of bindings) guiRange(...binding);
@@ -72,6 +74,7 @@ function guiInit() {
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
+	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
