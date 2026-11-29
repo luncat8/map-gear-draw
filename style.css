@@ -22,8 +22,8 @@ h1 { margin: 0; font-size: 21px; font-weight: 450; letter-spacing: -0.5px; }
 h1 span { display: block; margin-top: 4px; color: #7c8b8d; font-size: 9px; letter-spacing: 2px; }
 .header-actions { display: flex; align-items: center; gap: 24px; }
 .mode-label { font: 10px ui-monospace, monospace; color: #89999a; letter-spacing: 1.4px; }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 312px; height: calc(100dvh - 88px); min-height: 500px; }
-.stage { position: relative; overflow: hidden; background-color: #0c1519; background-image: radial-gradient(#293438 0.7px, transparent 0.7px), radial-gradient(ellipse at 45% 40%, #18262a, #0c1519 72%); background-size: 24px 24px, 100% 100%; }
+.workspace { display: grid; grid-template-columns: 312px minmax(0, 1fr); height: calc(100dvh - 88px); min-height: 500px; }
+.stage { position: relative; grid-column: 2; overflow: hidden; background-color: #0c1519; background-image: radial-gradient(#293438 0.7px, transparent 0.7px), radial-gradient(ellipse at 45% 40%, #18262a, #0c1519 72%); background-size: 24px 24px, 100% 100%; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .stage-caption, .stage-footer { position: absolute; left: 28px; right: 28px; display: flex; align-items: center; pointer-events: none; font: 9px ui-monospace, monospace; letter-spacing: 1px; color: #80918f; }
 .stage-caption { top: 26px; gap: 10px; }
@@ -34,7 +34,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 .stage-footer > :last-child { text-align: right; color: #657779; font-size: 8px; letter-spacing: 1px; }
 #empty-scene { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 22px; font-weight: 300; color: #a3b2af; }
 #empty-scene span { display: block; font-size: 12px; margin-top: 12px; color: #7f9090; }
-.panel { background: #111b1f; border-left: 1px solid #2a3539; padding: 26px 23px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3b4b4c transparent; }
+.panel { grid-column: 1; grid-row: 1; background: #111b1f; border-right: 1px solid #2a3539; padding: 26px 23px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3b4b4c transparent; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; }
 h2 { font-size: 18px; font-weight: 450; letter-spacing: -0.4px; margin: 0; }
 .section-number { font: 11px ui-monospace, monospace; color: #72817f; }
@@ -64,14 +64,14 @@ select { max-width: 135px; padding: 5px 7px; font-size: 11px; }
 @media (max-width: 760px) {
 	.masthead { height: 76px; padding: 0 18px; }
 	.mode-label { display: none; }
-	.workspace { grid-template-columns: minmax(0, 1fr) 268px; height: calc(100dvh - 76px); }
+	.workspace { grid-template-columns: 268px minmax(0, 1fr); height: calc(100dvh - 76px); }
 	.panel { padding: 24px 18px; }
 	.stage-footer > :last-child { display: none; }
 }
 @media (max-width: 540px) {
 	.workspace { display: flex; flex-direction: column; height: auto; min-height: 0; }
 	.stage { height: 54dvh; min-height: 300px; }
-	.panel { border-left: 0; border-top: 1px solid #2a3539; overflow: visible; padding: 24px; }
+	.panel { border-right: 0; border-top: 1px solid #2a3539; overflow: visible; padding: 24px; }
 	.stage-caption, .stage-footer { left: 18px; right: 18px; }
 	.stage-caption { font-size: 8px; }
 }
