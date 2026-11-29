@@ -19,7 +19,10 @@ gear's teeth to proper connect according to settings: flat (friction contact cir
 
 startup - generate random and fit to view
 
+### gear composition
 
+think how to group composition with stable seed to be more interesting more connected and concentric gears formed main big group and some random and overlapped.
+not too overcrowded. good to have setting to globally control this like grouping factor.
 
 ### render:
 
@@ -40,12 +43,13 @@ webGPU with true HDR support to have additive color pop above 256 on canvas
 - gear number of each type overlapped, connected, concentric
 - average size
 - average rotation speed
-
+- teeth size and/or angle (keep gears compatible)
 - by default gears glass looking transparent, visible background throw it. | opaque
 
 add few color mix and render settings after additive to possible preserve hue and not going to white and add fade slider to fade all existing over time
 
 add button to copy state without colors arrays, and possibility to paste state as url to share.
+
 
 
 ### ui
