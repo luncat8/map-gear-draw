@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- owns: standalone brush interface comparison; edit for: panel structure and script order -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Brush lab — Map gears</title>
+	<link rel="stylesheet" href="style.css">
+	<script defer src="model.js"></script>
+	<script defer src="stage.js"></script>
+	<script defer src="editor.js"></script>
+	<script defer src="main.js"></script>
+</head>
+<body data-design="atelier">
+	<header class="masthead">
+		<a class="brand" href="../../index.html" title="Open Map gears"><span class="brand-symbol" aria-hidden="true">◉</span><span>map gears <small>BRUSH LAB / INTERFACE STUDIES</small></span></a>
+		<span class="edition">TOOLS FOR MAKING A LITTLE MOTION.</span>
+		<button id="export-brushes" class="quiet">Export brushes <span aria-hidden="true">↗</span></button>
+	</header>
+	<nav class="design-nav" aria-label="Interface design">
+		<div class="design-intro"><span class="eyebrow">CHOOSE YOUR WORKSPACE</span><span>One brush. Any way you paint.</span></div>
+		<div class="design-options">
+			<button data-design-choice="atelier" aria-pressed="true"><span>01</span> Atelier <small>Side-by-side</small></button>
+			<button data-design-choice="console" aria-pressed="false"><span>02</span> Console <small>Timeline dock</small></button>
+			<button data-design-choice="folio" aria-pressed="false"><span>03</span> Folio <small>Brush shelf</small></button>
+		</div>
+	</nav>
+	<main class="workspace">
+		<aside class="library panel" aria-label="Brush library">
+			<div class="panel-title"><h2>Your brushes</h2><span class="count">06</span></div>
+			<p class="muted library-intro">A small set. Endless combinations.</p>
+			<div id="brush-slots" class="brush-slots" role="group" aria-label="Brush presets"></div>
+			<button id="randomize-brushes" class="randomize">↻ <span>Remix properties</span></button>
+			<section class="palette-section" aria-label="Color palette">
+				<div class="section-title"><h3>Palette</h3><span>6 COLORS</span></div>
+				<div id="palette-swatches" class="palette-swatches"></div>
+				<p class="micro">Select a color to edit it. Shared across all brushes.</p>
+			</section>
+			<div class="library-note"><span aria-hidden="true">∞</span><p><strong>A brush is a brush.</strong>Manual strokes and Living sources use the same preset. Edit here; see it everywhere.</p></div>
+		</aside>
+		<section class="stage-panel" aria-label="Brush playground">
+			<div class="stage-toolbar">
+				<div class="mode-switch" role="group" aria-label="Paint mode"><button id="manual-mode" aria-pressed="true">↗ Manual</button><button id="living-mode" aria-pressed="false">✳ Living</button></div>
+				<div class="stage-actions"><button id="pause-stage" class="quiet" aria-pressed="false">Pause</button><button id="clear-stage" class="quiet">Clear ink</button></div>
+			</div>
+			<div class="canvas-wrap">
+				<div class="canvas-heading"><span class="eyebrow">THE PLAYGROUND</span><h1>Leave a little<br><em>color in motion.</em></h1></div>
+				<canvas id="lab-canvas" aria-label="Brush playground. Drag on a circle to paint. In Living mode, click a circle to place a shared brush source."></canvas>
+				<div class="canvas-bottom"><span id="stage-hint">Drag on a circle to try your brush.</span><span id="source-count">3 LIVING SOURCES</span></div>
+			</div>
+			<div class="stage-caption"><span><i class="status-dot"></i> <span id="stage-status">IN MOTION</span></span><span>PAINT / ROTATE / REPEAT</span><button id="remove-sources" class="text-button">Remove sources</button></div>
+		</section>
+		<aside class="editor panel" aria-label="Brush editor">
+			<div class="editor-heading"><div><span class="eyebrow">BRUSH EDITOR</span><h2 id="editor-name">Ember <span>01</span></h2></div><span class="shared-badge">SHARED PRESET</span></div>
+			<div class="editor-top">
+				<div class="brush-preview"><canvas id="brush-preview" width="600" height="160" aria-label="Selected brush stroke preview"></canvas><span id="preview-caption">SOFT / 36 PX</span></div>
+				<div class="properties">
+					<label class="slider-label" for="brush-size">Size <output id="size-value">36 px</output></label><input id="brush-size" type="range" min="4" max="100" step="1">
+					<label class="slider-label" for="brush-flow">Flow <output id="flow-value">50%</output></label><input id="brush-flow" type="range" min="5" max="100" step="1">
+					<div class="property-row"><span>Edge</span><div class="segmented" role="group" aria-label="Brush edge"><button id="edge-soft" aria-pressed="true">Soft</button><button id="edge-firm" aria-pressed="false">Firm</button></div></div>
+					<div class="property-row"><label for="base-color">Base color</label><select id="base-color" aria-label="Base brush color"></select></div>
+				</div>
+			</div>
+			<section class="animation-section" aria-label="Brush animation">
+				<div class="section-title"><h3>Color rhythm</h3><label class="toggle"><input id="animation-enabled" type="checkbox" checked><span></span><b>Loop</b></label></div>
+				<p class="micro rhythm-intro">A little color. A little silence. On repeat.</p>
+				<div class="timeline-topline"><span id="rhythm-summary">400 ms on · 800 ms off</span><span id="playback-label">ON</span></div>
+				<div id="timeline" class="timeline" role="group" aria-label="Color animation timeline"><div id="timeline-zones" class="timeline-zones"></div><div id="timeline-handles"></div><div id="timeline-playhead" class="playhead"></div></div>
+				<div class="timeline-scale"><span>0</span><span>Drag a divider to retime</span><span id="timeline-total">1,200 ms</span></div>
+				<div class="zone-editor"><div class="zone-heading"><span id="zone-label">ZONE 01</span><div><button id="split-zone" class="text-button">+ Split</button><button id="remove-zone" class="text-button">Remove</button></div></div>
+					<div class="zone-fields"><label>Duration <span class="number-unit"><input id="zone-duration" type="number" min="50" max="30000" step="10">ms</span></label><label>Paint<select id="zone-color"></select></label></div>
+				</div>
+				<label class="loop-length" for="loop-duration">Loop length <span class="number-unit"><input id="loop-duration" type="number" min="50" max="30000" step="10">ms</span></label>
+				<p id="timeline-hint" class="micro">Select a zone to change its color or turn it off. Divider keys: ← →, Shift for 100 ms.</p>
+			</section>
+			<div class="editor-footer"><span class="linked-dot"></span><span id="linked-count">Used by manual brush + 1 Living source</span></div>
+		</aside>
+	</main>
+	<footer class="page-footer"><span>MAP GEARS <span class="footer-slash">/</span> BRUSH STUDIES</span><span id="design-description">01 — Atelier · Everything in its own place.</span><span>Presets stay with you as you switch layouts.</span></footer>
+	<div id="lab-notice" class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
