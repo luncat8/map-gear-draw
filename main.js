@@ -8,5 +8,5 @@ render.init($('gear-canvas'));
 input.init($('gear-canvas'));
 brushEditor.init();
 gui.init();
-gui.regenerate();
+if (!share.load(location.href)) gui.regenerate();
 sim.start();

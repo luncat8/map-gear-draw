@@ -11,7 +11,7 @@ const tools = {
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
-	clearSources: toolsClearSources, deselect: toolsDeselect
+	clearSources: toolsClearSources, deselect: toolsDeselect, restore: toolsRestore
 };
 
 // slots are the universal brushes (plan tools.5): the manual brush, the "new Living" editor
@@ -92,6 +92,24 @@ function toolsReset() {
 	tools.elapsed = 0;
 	tools.accumulator = 0;
 	toolsNotify();
+}
+
+function toolsRestore(settings, sources, items) {
+	tools.reset();
+	tools.palette = settings.palette.slice();
+	tools.paletteRgb = tools.palette.map(hex => toolsHexRgb(hex, new Float32Array(3)));
+	tools.slots = settings.slots.map(toolsRestoreBrush);
+	tools.slot = settings.slot;
+	tools.active = settings.active;
+	tools.autoFlow = settings.autoFlow;
+	tools.elapsed = settings.elapsed;
+	const byId = new Map(items.map(item => [item.id, item]));
+	tools.sources = sources.map(source => ({...toolsRestoreBrush(source), x: source.x, y: source.y, target: source.target === null ? null : byId.get(source.target)}));
+}
+
+function toolsRestoreBrush(brush) {
+	return {size: brush.size, flow: brush.flow, falloff: brush.falloff, animate: brush.animate,
+		color: brush.color, rgb: toolsHexRgb(brush.color, new Float32Array(3)), timeline: toolsCopyTimeline(brush.timeline)};
 }
 
 function toolsHitSource(x, y) {

@@ -14,6 +14,7 @@
 	<script defer src="render.js"></script>
 	<script defer src="simulation.js"></script>
 	<script defer src="gui.js"></script>
+	<script defer src="share.js"></script>
 	<script defer src="main.js"></script>
 </head>
 <body>
@@ -31,6 +32,11 @@
 		<aside class="panel" aria-label="Settings">
 			<div class="panel-heading"><h2>Paint the gears</h2><span class="section-number">01</span></div>
 			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
+			<details class="share-panel"><summary>Share scene <span>LINK</span></summary>
+				<p class="field-hint">Links include settings and Living brushes, but not ink.</p>
+				<form id="share-form"><label for="share-url">Scene link</label><input id="share-url" type="text" placeholder="Paste a scene link" autocomplete="off" spellcheck="false"><div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div></form>
+				<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
+			</details>
 			<div class="tool-row" role="group" aria-label="Drawing tools">
 				<span class="tool-cluster"><button id="tool-move" class="tool-button" type="button" aria-pressed="false">✥ Move</button>
 				<button id="random-living-positions" class="tool-icon" type="button" title="Random Living positions" aria-label="Random Living positions">⌖</button>

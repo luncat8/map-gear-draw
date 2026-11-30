@@ -143,3 +143,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 #brush-plot .loop-cap text { fill: #c5b48d; font: 11px ui-monospace, monospace; pointer-events: none; }
 #brush-plot .loop-cap:focus rect, #brush-plot .loop-cap:hover rect { stroke-width: 3; }
 #brush-plot #brush-playhead { stroke: #cdd6d3; stroke-width: 1; pointer-events: none; opacity: .65; }
+
+.share-panel form { display: grid; gap: 8px; }
+.share-panel input { width: 100%; min-width: 0; }
+.share-actions { display: flex; gap: 8px; }
+.share-actions button { flex: 1; }

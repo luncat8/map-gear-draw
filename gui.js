@@ -1,6 +1,6 @@
 // owns: settings panel bindings and explicit scene actions
 // edit for: controls, immediate updates and regeneration wiring
-const gui = {init: guiInit, regenerate: guiRegenerate, resumeScale: 1};
+const gui = {init: guiInit, regenerate: guiRegenerate, refresh: guiRefresh, resumeScale: 1};
 
 function guiRange(container, owner, key, label, min, max, step, mode) {
 	const row = document.createElement('label');
@@ -47,7 +47,7 @@ function guiSelect(container, owner, key, label, options) {
 	select.value = owner[key];
 	row.append(caption, select);
 	$(container).append(row);
-	select.addEventListener('change', () => { owner[key] = select.value; });
+	select.addEventListener('change', () => { owner[key] = select.value; guiSyncLive(); });
 }
 
 function guiInit() {
@@ -113,6 +113,8 @@ function guiInit() {
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
 	$('pause-motion').addEventListener('click', guiTogglePause);
+	$('share-copy').addEventListener('click', guiShareCopy);
+	$('share-form').addEventListener('submit', guiShareImport);
 	guiSyncLive();
 }
 
@@ -168,9 +170,61 @@ function guiRegenerate() {
 	input.reset();
 	render.refresh();
 	camera.fit();
+	guiSceneStatus();
+}
+
+function guiSceneStatus() {
 	$('pending-status').textContent = 'Seed is repeatable';
 	$('empty-scene').hidden = gears.items.length !== 0;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
+}
+
+function guiRefresh() {
+	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread']) guiSetRange(key, gears[key]);
+	for (const key of ['exposure']) guiSetRange(key, render[key]);
+	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
+	guiSetRange('timeScale', sim.timeScale);
+	$('composition-seed').value = gears.seed;
+	$('setting-toneMap').value = render.toneMap;
+	$('redist-mode').value = ink.redistMode;
+	$('brush-mix').value = ink.brushMix;
+	$('brush-cap').checked = ink.brushCap;
+	$('glass-surface').checked = render.glass;
+	$('rotation-marks').checked = render.notch;
+	$('connection-style').value = render.links;
+	guiSyncLive();
+	guiMotionStatus();
+	guiSceneStatus();
+	guiToolStatus();
+}
+
+function guiSetRange(key, value) {
+	const field = $(`setting-${key}`);
+	field.value = value;
+	field.previousElementSibling.value = field.value;
+}
+
+async function guiShareCopy() {
+	const field = $('share-url');
+	field.value = share.url();
+	field.focus();
+	field.select();
+	try {
+		if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+		await navigator.clipboard.writeText(field.value);
+		$('share-status').textContent = 'Link copied. Ink is not included.';
+	} catch {
+		$('share-status').textContent = 'Select and copy the link above. Ink is not included.';
+	}
+}
+
+function guiShareImport(event) {
+	event.preventDefault();
+	if (!share.load($('share-url').value)) {
+		$('share-status').textContent = 'Invalid or unsupported scene link. Nothing was changed.';
+		return;
+	}
+	$('share-status').textContent = 'Scene loaded. Ink starts empty.';
 }
 
 function guiTogglePause() {

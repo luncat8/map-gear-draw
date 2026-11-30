@@ -68,6 +68,7 @@ getObj().data().action()
 	render.js — owns glass-circle rendering. edit for appearance/connection overlays and highlights.
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
 	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
+	share.js — owns versioned scene links, validation and restoration. edit for shared state.
 	style.css — owns responsive workspace styling. edit for visual layout.
 	prototypes/brush-lab/ — isolated brush GUI studies; model.js owns universal presets/timelines, editor.js owns controls, stage.js owns playground, main.js owns boot.
 	prototypes/brush-shapes/ — Atelier direct-edit studies; profiles.js owns geometry, plot.js owns SVG gestures, editor.js owns shell, main.js owns boot; reuses brush-lab model/stage/style.
@@ -145,7 +146,7 @@ plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2 (transfer
 ui.1 interaction (hover/selection, draw gating, pan/zoom, wheel freq), the tools.1 random-action
 ico row and the tools.4 brush shape editor with its brush slot library (six randomized universal
 brushes, immediate save, apply-on-select) are implemented.
-Next: share.1 state url; tooth geometry stays deferred to teeth.1.
+share.1 state URL is implemented. Next: teeth.1 contact geometry.
 
 ## housekeeping
 

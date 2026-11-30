@@ -17,9 +17,13 @@ function cameraInit(canvas) {
 
 function cameraResize() {
 	const rect = camera.canvas.getBoundingClientRect();
-	camera.width = Math.max(1, rect.width);
-	camera.height = Math.max(1, rect.height);
-	camera.pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+	const width = Math.max(1, rect.width);
+	const height = Math.max(1, rect.height);
+	const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+	if (camera.width === width && camera.height === height && camera.pixelRatio === pixelRatio && camera.canvas.width === Math.round(width * pixelRatio)) return;
+	camera.width = width;
+	camera.height = height;
+	camera.pixelRatio = pixelRatio;
 	camera.canvas.width = Math.round(camera.width * camera.pixelRatio);
 	camera.canvas.height = Math.round(camera.height * camera.pixelRatio);
 	cameraFit();

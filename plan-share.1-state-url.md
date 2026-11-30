@@ -4,24 +4,27 @@ copy the full scene state (minus ink arrays) as a URL; paste a URL to rebuild it
 
 ## copy
 
-- payload: {v: 1, settings (every settings namespace present at copy time — gears, render, sim, ink, tool, ...),
-	gears: [{x, y, r, omega, parent}...], camera: {x, y, scale},
-	living: [{x, y, size, flow, falloff, shape, animate, color, animationPhase, targetGearId}...]}
+- payload: {v: 1, settings: {gears, render, sim, ink, tools}, gears: {items, drivers, actual},
+	camera: {x, y, scale}, living: [...sources]}. Gear items include stable IDs, angles, group and
+	parent relationships, contact kinds, speed factors and signs; drivers preserve the last edited group driver.
+	Tool settings include the palette, six independent brush slots and the shared animation clock.
+	Each source stores its own brush settings, timeline, position and target gear ID (or null).
 - retain numeric precision for source sizes/positions and scene geometry; do not round-trip sizes through
 	GUI slider steps. material arrays are never included (ink buffers, particle state). palette is in settings.
 - a shared scene starts with empty material but restored Living sources resume drawing at the saved sizes
 	and with their per-source settings; sim.timeScale = 0 keeps them paused. new namespaces join settings,
 	but source objects are serialized explicitly rather than inferred from tool defaults.
 - json -> base64url -> location.hash = 's=...' -> full URL to clipboard.
-- no clipboard API on file:// -> fall back to a readonly input with the URL selected for manual copy.
-- button lives in the gui.1 panel header.
+- if the clipboard is unavailable or rejects access, select the URL in the share field for manual copy.
+- copy and load controls live in a Share scene section near the top of the settings panel.
 
 ## paste
 
 - on boot: if location.hash holds s=..., rebuild from it instead of generating — settings applied, gears placed,
 	camera restored, ink empty, Living collection restored once before simulation starts.
 - panel input: paste a URL any time -> apply immediately, same path as boot.
-- unknown v: ignore the hash, generate normally, one console line.
+- unknown v: ignore the hash, generate normally, one console line. Validate the complete payload before
+	changing state; malformed links leave the existing scene untouched. Guard graph references and cycles.
 
 ## persistent sources and contact profiles
 
@@ -39,8 +42,10 @@ copy the full scene state (minus ink arrays) as a URL; paste a URL to rebuild it
 ## files
 
 - share.js — serialize/parse/apply. edit for the payload.
-- gears.js — expose buildFrom(data), the same path regenerate uses internally.
-- gui.js — copy button + paste input.
+- gears.js — snapshot and rebuild actual gear order, edges, groups and drivers.
+- tools.js — restore independent brush slots and source instances.
+- camera.js — preserve restored view on the initial unchanged resize notification.
+- gui.js — copy button, paste input and control refresh.
 
 ## validation
 

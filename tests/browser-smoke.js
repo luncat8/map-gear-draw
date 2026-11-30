@@ -16,6 +16,82 @@ async function range(page, key, value) {
 	}, value);
 }
 
+async function checkShare(browser, url) {
+	const page = await browser.newPage({viewport: {width: 1440, height: 960}});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(url);
+	await page.waitForFunction(() => gears.items.length > 0);
+	const link = await page.evaluate(() => {
+		sim.timeScale = 0;
+		gears.randomizePositions();
+		gears.randomizeSpeeds();
+		gears.setSpeed(gears.groups[0].members[gears.groups[0].members.length - 1], 0.2);
+		tools.palette[0] = '#123456';
+		tools.slots[0].size = 41.234567;
+		tools.slots[0].animate = false;
+		const first = toolsCreateSource(gears.items[0].x + 10, gears.items[0].y, gears.items[0]);
+		first.size = 23.456789;
+		first.color = '#abcdef';
+		const second = toolsCreateSource(gears.items[1].x, gears.items[1].y, null);
+		second.size = 76.54321;
+		second.timeline.segments[0].color = null;
+		tools.elapsed = 1234.5;
+		camera.x = 123.456;
+		camera.y = -78.9;
+		camera.scale = 0.73;
+		ink.fill(gears.items[0], tools.slots[0]);
+		return share.url();
+	});
+	const expected = await page.evaluate(() => share.snapshot());
+	assert.ok(link.includes('#s='));
+	assert.equal(await page.evaluate(link => share.load(link), link), true);
+	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
+	assert.equal(await page.evaluate(link => share.load(link), link), true);
+	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
+	assert.equal(await page.evaluate(() => tools.sources.length), 2);
+	assert.equal(await page.locator('#pause-motion').getAttribute('aria-pressed'), 'true');
+	assert.equal(await page.evaluate(() => tools.paletteRgb[0][0].toFixed(3)), (0x12 / 255).toFixed(3));
+	await page.evaluate(() => { tools.autoFlow = false; tools.step(0.1); });
+	assert.ok(await page.evaluate(() => ink.surfaces.size > 0), 'restored sources resume painting');
+	assert.equal(await page.evaluate(link => share.load(link), link), true);
+	const invalid = await page.evaluate(() => {
+		const data = share.snapshot();
+		data.gears.items[0].parent = data.gears.items[0].id;
+		data.gears.items[0].kind = 'connected';
+		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	});
+	assert.equal(await page.evaluate(value => share.load(value), invalid), false);
+	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
+	await page.goto(link);
+	await page.waitForFunction(() => sim.timeScale === 0 && tools.sources.length === 2);
+	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected, 'boot restores the saved scene and camera');
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
+	await page.locator('.share-panel summary').click();
+	await page.locator('#share-url').fill('invalid');
+	await page.getByRole('button', {name: 'Load link'}).click();
+	assert.match(await page.locator('#share-status').textContent(), /Invalid/);
+	await page.locator('#share-url').fill(link);
+	await page.getByRole('button', {name: 'Load link'}).click();
+	assert.match(await page.locator('#share-status').textContent(), /loaded/);
+	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
+	await page.getByRole('button', {name: 'Copy link'}).click();
+	assert.ok((await page.locator('#share-url').inputValue()).includes('#s='));
+	const emptyLink = await page.evaluate(() => {
+		for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) gears.configure(key, 0);
+		gui.regenerate();
+		return share.url();
+	});
+	await page.goto(emptyLink);
+	await page.waitForFunction(() => sim.timeScale === 0);
+	assert.equal(await page.evaluate(() => gears.items.length), 0, 'empty scenes round-trip');
+	assert.equal(await page.locator('#empty-scene').isVisible(), true);
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
 async function checkPage(browser, url, mobile) {
 	const page = await browser.newPage({viewport: mobile ? {width: 390, height: 844} : {width: 1440, height: 960}, deviceScaleFactor: 2});
 	const errors = [];
@@ -45,7 +121,10 @@ async function checkPage(browser, url, mobile) {
 	await page.selectOption('#setting-toneMap', 'reinhard');
 	await range(page, 'exposure', 2);
 	await page.waitForFunction(() => !render.glass && !render.notch && render.links === 'rims+axes' && render.toneMap === 'reinhard' && render.exposure === 2);
+	await page.selectOption('#setting-toneMap', 'clamp');
+	assert.equal(await page.locator('#setting-exposure').isDisabled(), true);
 	await page.selectOption('#setting-toneMap', 'hue');
+	assert.equal(await page.locator('#setting-exposure').isDisabled(), false);
 	for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) await range(page, key, 0);
 	await page.getByRole('button', {name: 'Regenerate'}).click();
 	assert.equal(await page.locator('#empty-scene').isVisible(), true);
@@ -404,6 +483,7 @@ async function run() {
 	});
 	try {
 		const file = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+		await checkShare(browser, file);
 		await checkPage(browser, file, false);
 		await checkPage(browser, file, true);
 		await checkPainting(browser, file, false);
@@ -413,6 +493,7 @@ async function run() {
 		await checkTouch(browser, file);
 		await checkBrushMixAndPreview(browser, file);
 		if (process.env.PREVIEW_URL) {
+			await checkShare(browser, process.env.PREVIEW_URL);
 			await checkPage(browser, process.env.PREVIEW_URL, false);
 			await checkPainting(browser, process.env.PREVIEW_URL, false);
 			await checkLiving(browser, process.env.PREVIEW_URL, false);

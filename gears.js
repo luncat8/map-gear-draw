@@ -11,7 +11,7 @@ const gears = {
 	countConnected: 9, countOverlapped: 12, countConcentric: 8,
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
-	configure: gearConfigure, regenerate: gearRegenerate, step: gearStep,
+	configure: gearConfigure, regenerate: gearRegenerate, buildFrom: gearBuildFrom, snapshot: gearSnapshot, step: gearStep,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds
 };
@@ -173,6 +173,37 @@ function gearRegenerate() {
 	const targetGroups = gears.groups.length;
 	for (let i = 0; i < gears.countOverlapped; i++) gearAddOverlapped(random, targetGroups);
 	gearApplySpeeds();
+}
+
+function gearSnapshot() {
+	return {
+		items: gears.items.map(item => {
+			const edge = item.parent ? item.neighbors.find(link => link.b === item) : null;
+			const {id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign} = item;
+			return {id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind: edge ? edge.kind : null};
+		}),
+		drivers: gears.groups.map(group => group.driver.id),
+		actual: {...gears.actual}
+	};
+}
+
+function gearBuildFrom(data) {
+	gears.items = data.items.map(({id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind}) =>
+		({id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind, neighbors: []}));
+	gears.edges = [];
+	gears.groups = [];
+	const byId = new Map(gears.items.map(item => [item.id, item]));
+	for (const item of gears.items) {
+		if (!gears.groups[item.group]) gears.groups[item.group] = {members: [], driver: byId.get(data.drivers[item.group])};
+		gears.groups[item.group].members.push(item);
+		if (!item.parent) continue;
+		const parent = byId.get(item.parent);
+		const edge = {a: parent, b: item, kind: item.kind};
+		gears.edges.push(edge);
+		parent.neighbors.push(edge);
+		item.neighbors.push(edge);
+	}
+	gears.actual = {...data.actual};
 }
 
 function gearSetSpeed(driver, omega) {
