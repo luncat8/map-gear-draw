@@ -12,7 +12,7 @@ const input = {
 	hovered: null, selected: null, gateUntil: 0,
 	mode: 'idle', pointerId: -1,
 	screenX: 0, screenY: 0, worldX: 0, worldY: 0,
-	lastX: 0, lastY: 0, dragDX: 0, dragDY: 0, stamped: false,
+	lastX: 0, lastY: 0, dragDX: 0, dragDY: 0, stamped: false, dragGear: null,
 	pinchDist: INPUT_PINCH_MIN, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep,
@@ -38,6 +38,7 @@ function inputReset() {
 	input.mode = 'idle';
 	input.pointerId = -1;
 	input.stamped = false;
+	input.dragGear = null;
 	input.pinchGear = null;
 	inputTouches[0].id = -1;
 	inputTouches[1].id = -1;
@@ -215,7 +216,14 @@ function inputDown(event) {
 		inputSelect(null, now);
 	}
 	if (tools.active === 'move') {
-		tools.selectSource(null);
+		const gear = inputHitGear(input.worldX, input.worldY);
+		if (gear) {
+			input.mode = 'drag-gear';
+			input.dragGear = gear;
+			input.dragDX = gear.x - input.worldX;
+			input.dragDY = gear.y - input.worldY;
+			return;
+		}
 		input.mode = 'pan';
 		input.lastX = input.screenX;
 		input.lastY = input.screenY;
@@ -254,6 +262,20 @@ function inputMove(event) {
 		input.lastY = input.screenY;
 	} else if (input.mode === 'drag') {
 		tools.dragSource(tools.selected, input.worldX + input.dragDX, input.worldY + input.dragDY);
+	} else if (input.mode === 'drag-gear') {
+		const gear = input.dragGear;
+		const group = gears.groups[gear.group];
+		let tx = input.worldX + input.dragDX;
+		let ty = input.worldY + input.dragDY;
+		const snap = gears.snapOffset(gear, tx, ty, 18 / camera.scale);
+		tx += snap.dx;
+		ty += snap.dy;
+		const dx = tx - gear.x;
+		const dy = ty - gear.y;
+		if (dx || dy) {
+			gears.translateGroup(group, dx, dy);
+			ink.rebuild();
+		}
 	} else if (input.mode === 'draw') inputStamp(now);
 }
 
@@ -269,6 +291,7 @@ function inputUp(event) {
 	input.mode = 'idle';
 	input.pointerId = -1;
 	input.stamped = false;
+	input.dragGear = null;
 	tools.strokeEnd();
 }
 

@@ -191,6 +191,8 @@ test('settings owner clamps ranges and rejects nonfinite or unknown writes', () 
 	assert.equal(gears.profile, 'flat');
 	gears.configure('toothModule', 99);
 	assert.equal(gears.toothModule, 12);
+	gears.configure('toothAngle', 199);
+	assert.equal(gears.toothAngle, 60);
 	gears.configure('toothAngle', 5);
 	assert.equal(gears.toothAngle, 15);
 	gears.regenerate();
@@ -226,10 +228,10 @@ function contoursCross(pa, pb) {
 	return false;
 }
 
-test('module 2/6/12 and angle 15/20/30 sweeps keep shared pitch, valid min counts and outer-bound fit', () => {
+test('module 2/6/12 and angle 15/20/30/45/60 sweeps keep shared pitch, valid min counts and outer-bound fit', () => {
 	for (const profile of gearProfiles.slice(1)) {
 		for (const toothModule of [2, 6, 12]) {
-			for (const toothAngle of [15, 20, 30]) {
+			for (const toothAngle of [15, 20, 30, 45, 60]) {
 				reset({profile, toothModule, toothAngle, countConnected: 5, countConcentric: 3, countOverlapped: 3});
 				assert.equal(gears.activeProfile, profile);
 				assert.equal(gears.activeModule, toothModule);
@@ -268,7 +270,7 @@ test('module 2/6/12 and angle 15/20/30 sweeps keep shared pitch, valid min count
 
 test('non-flat profiles mesh across full cycles without tooth intersection across small, equal and large ratios', () => {
 	for (const profile of ['teeth', 'triangles', 'sine']) {
-		for (const [toothModule, toothAngle] of [[2, 15], [6, 20], [12, 30]]) {
+		for (const [toothModule, toothAngle] of [[2, 15], [6, 20], [12, 30], [6, 31], [6, 35], [6, 40], [6, 45], [6, 50], [6, 55], [12, 60]]) {
 			reset({profile, toothModule, toothAngle, countConnected: 0, countConcentric: 0, countOverlapped: 0});
 			const min = gears.minTeeth(toothAngle);
 			for (const [na, nb] of [[min, min], [min, min * 3], [min * 3, min]]) {

@@ -24,13 +24,16 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 
 ## move
 
-- Move selects and drags an existing Living brush without painting a new stroke; background drag pans.
+- Move drags a Living brush or translates a gear and its mechanical group; background drag pans.
+- gear drags magnetically align pitch-circle contacts or concentric centers with other groups.
+  This is positional alignment, not an automatic mechanical connection.
 - pointer capture keeps a drag active outside a marker; hit-test Living markers before gear surfaces.
 - three adjacent random icon buttons have separate actions:
 	- Living positions: reposition existing Living sources on randomly chosen gear surfaces; preserve their
 		sizes/settings, count and selection. teleport without drawing an interpolated stroke between old/new positions.
 	- gear positions: call gears.randomizePositions(), translating each mechanical group as a rigid unit so
-		rim contacts and concentric centers survive. preserve gear ids, sizes, angles, ink and source collection.
+		rim contacts and concentric centers survive. Living sources attached to moved gears travel with them;
+		preserve gear ids, sizes, angles, ink and source collection.
 	- rotation speeds: call gears.randomizeSpeeds(), selecting one random signed driver speed per mechanical
 		group using speed settings, then propagating ratios. never randomize connected gear speeds independently.
 - none of these actions regenerates the scene or clears material/sources. gear repositioning rebuilds overlap
@@ -58,7 +61,8 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - source markers show position and selection, even over background. tool switching never removes sources.
 - the random icon beside Living adds one source to each of ceil(gearCount * 0.5) distinct random gears on
 	every press. sample all gears, including occupied ones, anew each time; previous sources/ink stay intact.
-- new sources copy current Living defaults, including size. only position/target is randomized by this action.
+- new sources copy current Living defaults, including size, and each receives a random palette color
+	for both its base and non-off timeline segments.
 - randomly placed sources explicitly target their chosen gear (targetGearId), even under overlapping gears;
 	positions lie on its paintable surface. manually placed sources use topmost painting (targetGearId = null).
 - moving/randomizing an existing source re-evaluates its explicit target if it has one; a source whose
@@ -115,14 +119,14 @@ manual pass:
 - preview ring matches where ink lands, size and falloff included.
 - cone vs flat: cone stroke has soft edges, flat has a hard rim.
 - animated brush on a stopped gear: repeated stamps at one spot cycle green -> blue.
-- place two Living sources, release and switch tools: both keep drawing; Move drags only the selected source.
+- place two Living sources, release and switch tools: both keep drawing; Move drags sources or gear groups depending on the hit target.
 - Living source over a spinning gear lays a solid arc; dragging it leaves a continuous ribbon.
 - click/tap/keyboard-activate each random icon: one action, active tool unchanged, no canvas event leakage.
 - repeat Living/Fill presses: ceil(N/2) distinct targets every time for N = 0, 1, 3, 4; Living source count grows
 	by ceil(N/2) per press; old sources remain unchanged. random Fill replaces the selected gears regardless of mix and cap.
 - random Fill colors belong to the palette; an empty palette disables it without altering the scene.
 - random Living positions moves only existing sources, with no teleport stroke or size/color changes.
-- random gear positions preserves contact geometry, ids, ink buffers and world-fixed sources; view/cache update.
+- random gear positions preserves contact geometry, ids and ink buffers; attached sources follow their gears; view/cache update.
 - random speeds changes only group drivers/propagated speeds; ratios, concentric coupling and angles remain valid.
 - living brush selected + color pick changes the emitter color live, brush color untouched.
 - auto flow starts on for all Living sources: vary the gear speed and source distance from its center, then turn

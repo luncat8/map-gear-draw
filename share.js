@@ -104,7 +104,7 @@ function shareEdgeValid(parent, item, toothed) {
 
 function shareGearsValid(scene) {
 	const items = scene.items, drivers = scene.drivers, actual = scene.actual;
-	if (!gearProfiles.includes(scene.profile) || !shareNumber(scene.toothModule, 2, 12) || !shareNumber(scene.toothAngle, 15, 30)) return false;
+	if (!gearProfiles.includes(scene.profile) || !shareNumber(scene.toothModule, 2, 12) || !shareNumber(scene.toothAngle, ...gearRanges.toothAngle)) return false;
 	if (!Array.isArray(items) || items.length > 100 || !Array.isArray(drivers) || drivers.length > items.length || !actual) return false;
 	if (!['connected', 'concentric', 'overlapped'].every(key => Number.isInteger(actual[key]) && actual[key] >= 0 && actual[key] <= 100)) return false;
 	const toothed = scene.profile !== 'flat';

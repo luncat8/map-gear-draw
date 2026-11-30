@@ -5,7 +5,7 @@ const gearRanges = {
 	seed: [0, 4294967295, true], grouping: [0, 1],
 	countConnected: [0, 12, true], countOverlapped: [0, 12, true], countConcentric: [0, 12, true],
 	radiusAvg: [40, 240], radiusSpread: [0, 1], speedAvg: [0.05, 1.5], speedSpread: [0, 1],
-	toothModule: [2, 12], toothAngle: [15, 30]
+	toothModule: [2, 12], toothAngle: [15, 60]
 };
 
 const gears = {
@@ -14,10 +14,11 @@ const gears = {
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	profile: 'flat', toothModule: 6, toothAngle: 20,
 	activeProfile: 'flat', activeModule: 6, activeAngle: 20,
-	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
+	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0}, onGroupMoved: null,
 	configure: gearConfigure, regenerate: gearRegenerate, buildFrom: gearBuildFrom, snapshot: gearSnapshot, step: gearStep,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds,
+	snapOffset: gearSnapOffset, translateGroup: gearTranslateGroup,
 	minTeeth: gearMinTeeth, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
 };
 
@@ -60,6 +61,8 @@ function gearMinTeeth(angleDeg = gears.activeAngle) {
 function gearBounds(profile, r, module, angleDeg) {
 	if (profile === 'flat') return {rootR: r, outerR: r};
 	const alpha = angleDeg * Math.PI / 180;
+	// Shallower teeth at steep angles avoid interference near the pitch circle.
+	module *= angleDeg > 30 ? Math.max(0.2, 1 - (angleDeg - 30) * 0.8 / 15) : 1;
 	if (profile === 'sine') {
 		const amp = module * (1.12 - 0.6 * Math.sin(alpha));
 		const offset = 0.06 * module;
@@ -95,7 +98,7 @@ function gearBuildContour(profile, teeth, module, angleDeg) {
 		const samples = 14;
 		const amp = (outerR - rootR) * 0.5;
 		const mid = (outerR + rootR) * 0.5;
-		const pinch = 0.08 * module;
+		const pinch = 0.08 * module * (angleDeg > 30 ? Math.max(0.2, 1 - (angleDeg - 30) * 0.8 / 15) : 1);
 		const out = new Float32Array(teeth * samples * 2);
 		let write = 0;
 		for (let t = 0; t < teeth; t++) {
@@ -115,7 +118,7 @@ function gearBuildContour(profile, teeth, module, angleDeg) {
 	const invAlpha = Math.tan(alpha) - alpha;
 	const halfPitch = Math.PI / (2 * teeth) - 0.03 / teeth;
 	const startR = Math.max(baseR, rootR);
-	const rootAng = gearInvoluteAngle(baseR, invAlpha, halfPitch, startR) + 0.04 / teeth;
+	const rootAng = Math.min(step / 2 - 0.02 / teeth, gearInvoluteAngle(baseR, invAlpha, halfPitch, startR) + 0.04 / teeth);
 	const valley = Math.max(0, step - 2 * rootAng);
 	const perTooth = profile === 'triangles' ? 6 : 19;
 	const out = new Float32Array(teeth * perTooth * 2);
@@ -144,12 +147,12 @@ function gearBuildContour(profile, teeth, module, angleDeg) {
 		push(rootR, c - rootAng);
 		for (let s = 0; s <= 6; s++) {
 			const rad = startR + (outerR - startR) * s / 6;
-			push(rad, c - gearInvoluteAngle(baseR, invAlpha, halfPitch, rad));
+			push(rad, c - Math.max(0, Math.min(rootAng, gearInvoluteAngle(baseR, invAlpha, halfPitch, rad))));
 		}
 		push(outerR, c);
 		for (let s = 6; s >= 0; s--) {
 			const rad = startR + (outerR - startR) * s / 6;
-			push(rad, c + gearInvoluteAngle(baseR, invAlpha, halfPitch, rad));
+			push(rad, c + Math.max(0, Math.min(rootAng, gearInvoluteAngle(baseR, invAlpha, halfPitch, rad))));
 		}
 		push(rootR, c + rootAng);
 	}
@@ -561,13 +564,43 @@ function gearRandomizePositions() {
 			const dx = (Math.random() - 0.5) * extent;
 			const dy = (Math.random() - 0.5) * extent;
 			if (!gearTranslationValid(group, dx, dy)) continue;
-			for (const item of group.members) {
-				item.x += dx;
-				item.y += dy;
-			}
+			gearTranslateGroup(group, dx, dy);
 			break;
 		}
 	}
+}
+
+// moves every member of a mechanical group and notifies a registered side-effect hook
+// (tools rides attached Living brushes along) so callers never reach into another file
+function gearTranslateGroup(group, dx, dy) {
+	if (gears.onGroupMoved) gears.onGroupMoved(group, dx, dy);
+	for (const item of group.members) {
+		item.x += dx;
+		item.y += dy;
+	}
+}
+
+// Magnetic alignment is positional; it does not create a mechanical edge.
+function gearSnapOffset(gear, tx, ty, threshold = 24) {
+	let axis = null, axisDist = Infinity;
+	let contact = null, contactErr = Infinity;
+	const contactThreshold = threshold;
+	const axisThreshold = threshold;
+	for (const other of gears.items) {
+		if (other === gear || other.group === gear.group) continue;
+		const dist = Math.hypot(tx - other.x, ty - other.y);
+		if (dist < axisThreshold && dist < axisDist) { axis = other; axisDist = dist; }
+		if (dist > 1) {
+			const err = Math.abs(dist - gear.r - other.r);
+			if (err < contactThreshold && err < contactErr) { contact = {other, target: gear.r + other.r}; contactErr = err; }
+		}
+	}
+	if (axis) return {dx: axis.x - tx, dy: axis.y - ty};
+	if (contact) {
+		const angle = Math.atan2(ty - contact.other.y, tx - contact.other.x);
+		return {dx: contact.other.x + Math.cos(angle) * contact.target - tx, dy: contact.other.y + Math.sin(angle) * contact.target - ty};
+	}
+	return {dx: 0, dy: 0};
 }
 
 function gearStep(dt, timeScale) {

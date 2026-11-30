@@ -68,7 +68,7 @@ function guiInit() {
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
 		['profile-controls', gears, 'toothModule', 'Tooth module · px', 2, 12, 0.5, 'pending'],
-		['profile-controls', gears, 'toothAngle', 'Tooth angle · deg', 15, 30, 1, 'pending'],
+		['profile-controls', gears, 'toothAngle', 'Tooth angle · deg', 15, 60, 1, 'pending'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
@@ -147,7 +147,7 @@ function guiToolStatus() {
 		brush: 'Click or drag on a gear to paint.',
 		fill: 'Click a gear to fill it with color.',
 		living: 'Click a gear to place a Living brush; it paints while motion runs.',
-		move: 'Drag a Living marker to move it. Click a marker to edit it.'
+		move: 'Drag a gear to reposition it (snaps to rim contact and to axes). Drag a Living marker to move it.'
 	};
 	$('tool-hint').textContent = hints[tools.active];
 	const living = tools.active === 'living' || tools.active === 'move';

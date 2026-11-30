@@ -19,7 +19,7 @@ this plan owns everything between pointer events and gear/ink calls; painting it
 
 ## tool dispatch and toolbar actions
 
-- canvas events dispatch through the active tool: Move selects/drags Living sources, Brush paints, Living
+- canvas events dispatch through the active tool: Move selects/drags Living sources or gear groups, Brush paints, Living
 	places/selects sources, Fill fills. source marker hits precede gear hits; background drag pans in every tool.
 - selection-change delay gates user-created paint, source placement and fill. an already placed Living source
 	continues stamping independently of pointer state and selection delay.

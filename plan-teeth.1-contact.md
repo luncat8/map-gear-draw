@@ -7,8 +7,9 @@ late subject: early gear/material development uses flat circles, not decorative 
 
 - gears.profile = 'flat' | 'teeth' | 'triangles' | 'sine'; default 'flat', scene-wide initially.
 - gears.toothModule = 6 (2..12 world px) controls tooth size; circular pitch = pi * module.
-- gears.toothAngle = 20 (15..30 degrees) is the common pressure angle for involute teeth and flank
+- gears.toothAngle = 20 (15..60 degrees) is the common pressure angle for involute teeth and flank
 	parameter for clearance-adjusted triangle/sine profiles. these are scene-wide, never per-gear sliders.
+- above 30 degrees, progressively reduce tooth height to 20% at 45 degrees to maintain clearance.
 	flat retains pending tooth settings without applying them. apply only on Regenerate, alongside profile.
 - every contacting pair uses identical module, angle and profile. bound minimum tooth count for the chosen
 	angle (involute: ceil(2 / sin(angle)^2) to avoid undercut), then quantize radii; never independently scale
@@ -65,7 +66,7 @@ late subject: early gear/material development uses flat circles, not decorative 
 
 ## validation
 
-- sweep module 2/6/12 and angles 15/20/30: shared pitch and flank parameters, valid minimum counts.
+- sweep module 2/6/12 and angles 15/20/30/45/60: shared pitch and flank parameters, valid minimum counts.
 - geometry checks for each non-flat profile: compatible pitch/counts; sweep a full mesh cycle across small,
 	equal and large ratios, checking clearance/no visible tooth intersection and stable tooth-gap alignment.
 - verify angular speed ratio, pitch-line velocity and contact phase before/after driver speed edits, pauses

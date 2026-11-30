@@ -1,0 +1,82 @@
+// owns: gear repositioning, magnetic alignment and Living brush transport regressions
+// edit for: moving groups, snapping and random source colors
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {gears} = require('../gears');
+global.gears = gears;
+global.camera = {scale: 1};
+global.input = {hitGear(x, y) {
+	return [...gears.items].reverse().find(item => Math.hypot(x - item.x, y - item.y) <= item.r) || null;
+}};
+const {tools, toolsCreateSource, toolsStampFor} = require('../tools');
+
+test('manual and random group moves carry targeted and placed Living brushes', () => {
+	Object.assign(gears, {profile: 'flat', countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 123});
+	gears.regenerate();
+	tools.reset();
+	gears.onGroupMoved = tools.moveWithGroup;
+	const group = gears.groups[0], gear = group.members[0];
+	const a = toolsCreateSource(gear.x + 2, gear.y, gear);
+	const b = toolsCreateSource(gear.x + 1, gear.y, null);
+	const outside = toolsCreateSource(gear.x + 10000, gear.y, null);
+	const old = [a.x, b.x, outside.x, gear.x];
+	gears.translateGroup(group, 20, 10);
+	assert.equal(a.x - old[0], 20);
+	assert.equal(b.x - old[1], 20);
+	assert.equal(outside.x, old[2]);
+	const before = [a.x, a.y, b.x, b.y, gear.x, gear.y];
+	const random = Math.random;
+	try { Math.random = () => 0.7; gears.randomizePositions(); } finally { Math.random = random; }
+	assert.notEqual(gear.x, before[4]);
+	assert.ok(Math.abs((a.x - before[0]) - (gear.x - before[4])) < 1e-9);
+	assert.ok(Math.abs((a.y - before[1]) - (gear.y - before[5])) < 1e-9);
+	assert.ok(Math.abs((b.x - before[2]) - (gear.x - before[4])) < 1e-9);
+	assert.ok(Math.abs((b.y - before[3]) - (gear.y - before[5])) < 1e-9);
+});
+
+test('magnetic alignment uses pitch contact and centers, not gears in the same group', () => {
+	const a = {x: 0, y: 0, r: 40, group: 0};
+	const b = {x: 200, y: 0, r: 60, group: 1};
+	gears.items = [a, b];
+	let snap = gears.snapOffset(a, 105, 0);
+	assert.ok(Math.abs(105 + snap.dx - 100) < 1e-9);
+	assert.ok(Math.abs(snap.dy) < 1e-9);
+	snap = gears.snapOffset(a, 202, 3);
+	assert.equal(202 + snap.dx, 200);
+	assert.equal(3 + snap.dy, 0);
+	b.group = 0;
+	assert.deepEqual(gears.snapOffset(a, 105, 0), {dx: 0, dy: 0});
+});
+
+test('random Living sources use the chosen random color even when animated', () => {
+	gears.items = [{id: 1, x: 0, y: 0, r: 100}];
+	tools.reset();
+	tools.slot = 0;
+	const random = Math.random;
+	try { Math.random = () => 0.8; tools.addRandom(); } finally { Math.random = random; }
+	const source = tools.sources[0];
+	const index = Math.floor(0.8 * tools.palette.length);
+	assert.equal(source.color, tools.palette[index]);
+	assert.ok(source.timeline.segments.every(segment => segment.color === null || segment.color === index));
+	assert.equal(toolsStampFor(source, 0).color, source.color);
+});
+
+test('high-angle scene links validate and round-trip', () => {
+	const {gearRanges, gearProfiles} = require('../gears');
+	global.gearRanges = gearRanges;
+	global.gearProfiles = gearProfiles;
+	global.tools = tools;
+	global.render = {glass: true, notch: true, links: 'off', toneMap: 'hue', exposure: 1};
+	global.ink = {redistMode: 'empty', transferRate: 0.1, fadeHalfLife: 1, brushMix: 'add', brushCap: true};
+	global.sim = {timeScale: 1};
+	global.gui = {resumeScale: 1};
+	Object.assign(camera, {x: 0, y: 0, scale: 1});
+	Object.assign(gears, {profile: 'teeth', toothAngle: 55, toothModule: 6, countConnected: 1, countConcentric: 0, countOverlapped: 0});
+	gears.regenerate();
+	tools.reset();
+	const {share, shareValid} = require('../share');
+	const scene = share.snapshot();
+	assert.equal(scene.gears.toothAngle, 55);
+	assert.equal(shareValid(scene), true);
+	assert.deepEqual(share.parse(share.url()), scene);
+});

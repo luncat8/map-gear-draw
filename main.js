@@ -6,6 +6,7 @@ const $ = id => root.getElementById(id);
 camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
+gears.onGroupMoved = tools.moveWithGroup;
 brushEditor.init();
 gui.init();
 if (!share.load(location.href)) gui.regenerate();

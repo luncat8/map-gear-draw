@@ -11,7 +11,7 @@ const tools = {
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
-	clearSources: toolsClearSources, deselect: toolsDeselect, restore: toolsRestore
+	clearSources: toolsClearSources, deselect: toolsDeselect, restore: toolsRestore, moveWithGroup: toolsMoveWithGroup
 };
 
 // slots are the universal brushes (plan tools.5): the manual brush, the "new Living" editor
@@ -22,6 +22,15 @@ tools.paletteRgb = tools.palette.map(hex => {
 	toolsHexRgb(hex, rgb);
 	return rgb;
 });
+
+function toolsMoveWithGroup(group, dx, dy) {
+	for (const source of tools.sources) {
+		const target = source.target || input.hitGear(source.x, source.y);
+		if (!target || !group.members.includes(target)) continue;
+		source.x += dx;
+		source.y += dy;
+	}
+}
 
 function toolsNotify() {
 	if (tools.onChange) tools.onChange();
@@ -316,7 +325,13 @@ function toolsAddRandom() {
 	for (const item of toolsSampleGears()) {
 		const angle = Math.random() * Math.PI * 2;
 		const radius = (item.rootR ?? item.r) * (0.45 + Math.random() * 0.4);
-		toolsCreateSource(item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, item);
+		const source = toolsCreateSource(item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, item);
+		if (tools.palette.length) {
+			const color = Math.floor(Math.random() * tools.palette.length);
+			source.color = tools.palette[color];
+			toolsHexRgb(source.color, source.rgb);
+			for (const segment of source.timeline.segments) if (segment.color !== null) segment.color = color;
+		}
 	}
 	toolsNotify();
 }
@@ -406,6 +421,14 @@ function toolsPreview(ctx) {
 		ctx.arc(source.x, source.y, 2 / camera.scale, 0, Math.PI * 2);
 		ctx.fillStyle = source.color;
 		ctx.fill();
+	}
+	if (input.mode === 'drag-gear' && input.dragGear) {
+		const gear = input.dragGear;
+		ctx.beginPath();
+		ctx.arc(gear.x, gear.y, (gear.outerR ?? gear.r) + 4 / camera.scale, 0, Math.PI * 2);
+		ctx.strokeStyle = '#ffffff';
+		ctx.lineWidth = 1.5 / camera.scale;
+		ctx.stroke();
 	}
 	if (!input.hovered || tools.active === 'move') return;
 	const editor = toolsEditor();

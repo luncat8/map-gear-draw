@@ -5,8 +5,13 @@ const assert = require('node:assert/strict');
 const {camera} = require('../camera');
 global.camera = camera;
 const speeds = [];
-const gear = {id: 1, x: 100, y: 100, r: 50, omega: 1};
-global.gears = {items: [gear], setSpeed(target, omega) { speeds.push(omega); target.omega = omega; }};
+const gear = {id: 1, x: 100, y: 100, r: 50, omega: 1, group: 0};
+global.gears = {
+	items: [gear], groups: [{members: [gear]}],
+	setSpeed(target, omega) { speeds.push(omega); target.omega = omega; },
+	translateGroup(group, dx, dy) { for (const item of group.members) { item.x += dx; item.y += dy; } },
+	snapOffset() { return {dx: 0, dy: 0}; }
+};
 const strokes = [];
 const placed = [];
 global.tools = {
@@ -19,7 +24,7 @@ global.tools = {
 	placeSource(x, y) { placed.push([x, y]); },
 	dragSource() {}
 };
-global.ink = {fill() {}};
+global.ink = {fill() {}, rebuild() {}};
 const {input} = require('../input');
 const handlers = {};
 input.init({addEventListener(name, handler) { handlers[name] = handler; },
@@ -34,6 +39,8 @@ function reset() {
 	input.reset();
 	tools.active = 'brush';
 	tools.selected = null;
+	gear.x = 100;
+	gear.y = 100;
 	gear.omega = 1;
 	speeds.length = 0;
 	strokes.length = 0;
@@ -99,10 +106,15 @@ test('dragging the background pans the view in every tool', () => {
 	assert.equal(camera.y, -10);
 	handlers.pointerup(pointer(20.5, 10.5));
 	tools.active = 'move';
+	handlers.pointerdown(pointer(0.5, 0.5));
+	handlers.pointermove(pointer(10.5, 0.5));
+	assert.equal(camera.x, -30, 'move tool still pans the background');
+	handlers.pointerup(pointer(10.5, 0.5));
 	handlers.pointerdown(pointer(100.5, 100.5));
-	handlers.pointermove(pointer(110.5, 100.5));
-	assert.equal(camera.x, -30, 'move tool pans even over a gear');
-	handlers.pointerup(pointer(110.5, 100.5));
+	handlers.pointermove(pointer(120.5, 100.5));
+	assert.equal(gear.x, 120, 'move tool drags a gear under the cursor');
+	assert.equal(camera.x, -30, 'dragging a gear does not pan the view');
+	handlers.pointerup(pointer(120.5, 100.5));
 });
 
 test('touch on empty space clears gear and Living selection without disabling pan', () => {

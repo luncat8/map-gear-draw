@@ -26,7 +26,7 @@ async function checkShare(browser, url) {
 		sim.timeScale = 0;
 		gears.configure('profile', 'teeth');
 		gears.configure('toothModule', 8);
-		gears.configure('toothAngle', 22);
+		gears.configure('toothAngle', 55);
 		gui.regenerate();
 		gears.configure('profile', 'sine');
 		gears.configure('toothModule', 10);
@@ -51,6 +51,7 @@ async function checkShare(browser, url) {
 	});
 	const expected = await page.evaluate(() => share.snapshot());
 	assert.equal(expected.gears.profile, 'teeth');
+	assert.equal(expected.gears.toothAngle, 55);
 	assert.equal(expected.settings.gears.profile, 'sine');
 	assert.ok(link.includes('#s='));
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
@@ -138,6 +139,7 @@ async function checkPage(browser, url, mobile) {
 	assert.deepEqual(await snapshot(page), afterGrouping, 'explicit regenerate with unchanged seed keeps the same scene');
 	assert.equal(await page.locator('#setting-toothModule').isDisabled(), true);
 	assert.equal(await page.locator('#setting-toothAngle').isDisabled(), true);
+	assert.equal(await page.locator('#setting-toothAngle').getAttribute('max'), '60');
 	await page.evaluate(() => ink.fill(gears.items[0], tools.slots[0]));
 	await page.selectOption('#setting-profile', 'teeth');
 	assert.equal(await page.locator('#setting-toothModule').isDisabled(), false);
