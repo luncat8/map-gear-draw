@@ -287,6 +287,7 @@ async function checkBrushMixAndPreview(browser, url) {
 		const brush = tools.editor();
 		brush.animate = true;
 		brush.flow = 0.2;
+		ink.fadeHalfLife = 0.5;
 		brush.falloff = 'flat';
 		brush.timeline = {segments: [
 			{duration: 300, sizeStart: 30, sizeEnd: 30, color: 0},
@@ -297,12 +298,14 @@ async function checkBrushMixAndPreview(browser, url) {
 		const reference = ink.createSurface();
 		const gear = {x: 0, y: 0, r: 100, angle: 0};
 		for (let i = 0; i < 75; i++) {
+			ink.fadeHalfLife = i < 25 ? 0.5 : i < 50 ? 0 : 0.2;
 			ink.brushMix = i < 40 ? 'add' : 'cover';
 			ink.brushCap = i < 20;
 			tools.step(1 / 30);
 			gear.angle = tools.elapsed * 0.0009;
 			const stamp = toolsStampFor(brush);
 			if (stamp) ink.paintSurface(reference, gear, 50, 0, stamp);
+			ink.fadeSurface(reference);
 			brushEditor.tick();
 		}
 		const preview = brushGraph.previewSurface;
@@ -324,26 +327,50 @@ async function checkBrushMixAndPreview(browser, url) {
 		const center = (80 * ink.tex + 80) * 3;
 		const manual = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
 		ink.reset();
+		ink.fadeHalfLife = 0;
 		const random = Math.random;
 		Math.random = () => 0;
 		try { for (let i = 0; i < 10; i++) tools.randomFill(); } finally { Math.random = random; }
 		const capped = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
 		ink.brushCap = false;
-		tools.randomFill();
+		Math.random = () => 0;
+		try { tools.randomFill(); } finally { Math.random = random; }
 		const uncapped = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
 		ink.brushMix = 'cover';
 		tools.palette[0] = '#000000';
 		Math.random = () => 0;
 		try { tools.randomFill(); } finally { Math.random = random; }
 		const covered = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
-		return {matches, nonzero, frozen, sceneUntouched, manual, capped, uncapped, covered};
+		ink.reset();
+		ink.fadeHalfLife = 0.1;
+		ink.brushMix = 'add';
+		ink.fill(item, {rgb: [0.2, 0.8, 0.4]});
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = ink.tex;
+		const ctx = canvas.getContext('2d');
+		const composite = () => {
+			ctx.globalCompositeOperation = 'source-over';
+			ctx.fillStyle = '#395c7e';
+			ctx.fillRect(0, 0, ink.tex, ink.tex);
+			ctx.globalCompositeOperation = 'lighter';
+			ctx.drawImage(ink.image(item), 0, 0);
+			return Array.from(ctx.getImageData(80, 80, 1, 1).data);
+		};
+		const painted = composite();
+		for (let i = 0; i < 3; i++) ink.fadeSurface(ink.surfaces.get(item));
+		const fading = composite();
+		for (let i = 0; i < 120; i++) ink.fadeSurface(ink.surfaces.get(item));
+		const cleared = composite();
+		return {matches, nonzero, frozen, sceneUntouched, manual, capped, uncapped, covered, painted, fading, cleared};
 	});
 	assert.ok(result.matches && result.nonzero > 100, 'preview stamps into the same rotating local surface and uses brush mixing');
 	assert.ok(result.frozen && result.sceneUntouched, 'paused preview freezes and never paints scene gears');
 	assert.ok(Math.abs(result.manual[0] - 61 / 255) < 1e-6);
-	assert.ok(Math.abs(result.capped[0] - 61 / 255) < 1e-6);
-	assert.ok(result.uncapped[0] > result.capped[0]);
-	assert.ok(Math.abs(result.covered[0] - result.uncapped[0] / 2) < 1e-6);
+	assert.ok(Math.abs(result.capped[0] - 61 / 510) < 1e-6);
+	assert.deepEqual(result.uncapped, result.capped, 'random fill replaces even with uncapped add');
+	assert.deepEqual(result.covered, [0, 0, 0], 'random black replaces all prior color');
+	assert.deepEqual(result.cleared, [57, 92, 126, 255], 'faded ink reveals the original nonblack background');
+	assert.ok(result.painted[1] > result.fading[1] && result.fading[1] > result.cleared[1], 'ink fades toward the underlying color');
 	assert.deepEqual(errors, []);
 	await page.close();
 }

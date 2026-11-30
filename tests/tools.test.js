@@ -125,7 +125,7 @@ test('random fill hits ceil(n/2) distinct gears with palette colors through the 
 	reset();
 	gears.items.push({id: 3, x: 500, y: 100, r: 80});
 	const fills = [];
-	global.ink.fill = (item, brush) => fills.push({item, rgb: [...brush.rgb]});
+	global.ink.fill = (item, brush, replace) => fills.push({item, rgb: [...brush.rgb], replace});
 	try {
 		tools.randomFill();
 		assert.equal(fills.length, 2);
@@ -133,6 +133,7 @@ test('random fill hits ceil(n/2) distinct gears with palette colors through the 
 		const palette = [[61 / 255, 1, 154 / 255], [61 / 255, 154 / 255, 1], [1, 90 / 255, 61 / 255],
 			[1, 210 / 255, 61 / 255], [201 / 255, 61 / 255, 1], [1, 61 / 255, 154 / 255]];
 		for (const entry of fills) {
+			assert.equal(entry.replace, true);
 			assert.ok(palette.some(color => color.every((channel, index) => Math.abs(channel - entry.rgb[index]) < 1e-6)));
 		}
 		assert.equal(tools.active, 'brush', 'random actions never change the active tool');

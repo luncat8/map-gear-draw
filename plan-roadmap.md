@@ -12,7 +12,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - random actions use small adjacent icon buttons, not long presses. Move has three separate actions:
 	Living positions, gear positions, rotation speeds. tool selection is independent of random actions.
 - every random Living/Fill press targets ceil(gearCount * 0.5) distinct gears freshly sampled from all gears;
-	old sources/material survive. random Fill uses palette colors and adds rather than replaces existing ink.
+	old sources and unselected material survive. random Fill replaces ink on selected gears with palette colors.
 - shared URLs include Living sources with individual sizes/settings; material arrays stay excluded and
 	restored sources resume painting. gear movement preserves mechanical groups rather than regenerating.
 - Living brushes are persistent placed sources, selectable/movable and editable independently of the plain brush.

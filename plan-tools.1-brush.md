@@ -71,8 +71,8 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 	using the same global brush mix and cap as strokes. redistribution treats filled ink like painted ink.
 - the random icon beside Fill chooses ceil(gearCount * 0.5) distinct random gears from all gears on every
 	press. resample each time, including already painted gears; do not use a cumulative 50% occupancy target.
-- each target independently draws a random color from tool.palette and uses the same whole-disc fill as
-	ordinary Fill. Add preserves brighter channels with the cap on; Cover blends toward the sampled color.
+- each target independently draws a random color from tool.palette and replaces all existing ink on that
+	gear with a uniform fill at weight 0.5, regardless of brush mix or cap.
 	unchosen gears and all Living sources are untouched.
 - palette is an explicit shared list of color swatches, not unrestricted random RGB. empty palettes disable
 	random Fill. random Fill does not change the current brush color, palette or Living editor settings.
@@ -119,7 +119,7 @@ manual pass:
 - Living source over a spinning gear lays a solid arc; dragging it leaves a continuous ribbon.
 - click/tap/keyboard-activate each random icon: one action, active tool unchanged, no canvas event leakage.
 - repeat Living/Fill presses: ceil(N/2) distinct targets every time for N = 0, 1, 3, 4; Living source count grows
-	by ceil(N/2) per press; old sources remain unchanged. random Fill obeys the active mix and cap.
+	by ceil(N/2) per press; old sources remain unchanged. random Fill replaces the selected gears regardless of mix and cap.
 - random Fill colors belong to the palette; an empty palette disables it without altering the scene.
 - random Living positions moves only existing sources, with no teleport stroke or size/color changes.
 - random gear positions preserves contact geometry, ids, ink buffers and world-fixed sources; view/cache update.

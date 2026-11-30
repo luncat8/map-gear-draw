@@ -336,7 +336,7 @@ function toolsRandomFill() {
 	for (const item of toolsSampleGears()) {
 		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
 		toolsHexRgb(hex, toolsFillBrush.rgb);
-		ink.fill(item, toolsFillBrush);
+		ink.fill(item, toolsFillBrush, true);
 	}
 }
 

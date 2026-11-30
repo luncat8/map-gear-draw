@@ -226,3 +226,45 @@ test('fade halves per half-life and freezes at zero dt', () => {
 	assert.equal(ink.surfaces.get(item).total, 0);
 	assert.equal(sum(item), 0);
 });
+
+
+test('replacement fill discards existing colors independently of brush mix and cap', () => {
+	for (const mode of ['add', 'cover']) for (const cap of [false, true]) {
+		const [item] = layout(gear());
+		ink.brushMix = mode;
+		ink.brushCap = cap;
+		ink.fill(item, {rgb: [1, 0, 1]});
+		ink.fill(item, {rgb: [0, 0.8, 0]}, true);
+		ink.fill(item, {rgb: [0, 0.8, 0]}, true);
+		assert.equal(channelAt(item, 80, 80), 0);
+		close(channelAt(item, 80, 80, 1), 0.4, 'replacement green');
+		assert.equal(channelAt(item, 80, 80, 2), 0);
+		close(ink.surfaces.get(item).total, sum(item), 'replacement total');
+	}
+	ink.brushMix = 'add';
+	ink.brushCap = true;
+});
+
+test('fade reduces colored ink opacity and ends transparent in every tone map', () => {
+	for (const mode of ['hue', 'reinhard', 'clamp']) {
+		const [item] = layout(gear());
+		render.toneMap = mode;
+		ink.fadeHalfLife = 0.5;
+		ink.fill(item, {rgb: [0.2, 0.8, 0.4]});
+		const surface = ink.surfaces.get(item);
+		const p = (80 * ink.tex + 80) * 4;
+		ink.image(item);
+		const before = Array.from(surface.pixels.data.slice(p, p + 4));
+		for (let i = 0; i < 15; i++) ink.step(1 / 30 + 1e-9);
+		ink.image(item);
+		const faded = Array.from(surface.pixels.data.slice(p, p + 4));
+		assert.ok(faded[3] > 0 && faded[3] < before[3], mode + ' fades alpha');
+		assert.ok(faded[1] > faded[0] && faded[2] > faded[0], mode + ' retains color, not black');
+		for (let i = 0; i < 600; i++) ink.step(1 / 30 + 1e-9);
+		ink.image(item);
+		assert.equal(surface.total, 0);
+		assert.equal(surface.pixels.data[p + 3], 0, mode + ' returns to transparency');
+	}
+	render.toneMap = 'hue';
+	ink.fadeHalfLife = 0;
+});

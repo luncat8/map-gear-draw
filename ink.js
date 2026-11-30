@@ -6,7 +6,7 @@ const ink = {
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild,
-	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage
+	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface
 };
 
 ink.lx = new Float32Array(ink.tex);
@@ -89,12 +89,13 @@ function inkMix(before, target, weight, cover, capped) {
 	return Math.min(capped ? Math.max(before, target) : 1, before + target * weight);
 }
 
-function inkFill(item, brush) {
+function inkFill(item, brush, replace = false) {
 	const surface = inkSurface(item);
 	const tex = ink.tex;
 	let total = 0;
 	const cover = ink.brushMix === 'cover';
 	const capped = ink.brushCap;
+	if (replace) surface.data.fill(0);
 	for (let y = 0; y < tex; y++) {
 		const ly = (y + 0.5) * 2 / tex - 1;
 		for (let x = 0; x < tex; x++) {
@@ -102,7 +103,7 @@ function inkFill(item, brush) {
 			const index = (y * tex + x) * 3;
 			if (lx * lx + ly * ly > 1) continue;
 			for (let channel = 0; channel < 3; channel++) {
-				const after = inkMix(surface.data[index + channel], brush.rgb[channel], 0.5, cover, capped);
+				const after = replace ? brush.rgb[channel] * 0.5 : inkMix(surface.data[index + channel], brush.rgb[channel], 0.5, cover, capped);
 				surface.data[index + channel] = after;
 				total += after;
 			}
@@ -178,16 +179,19 @@ function inkFade() {
 	const items = gears.items;
 	for (let i = 0; i < items.length; i++) {
 		const surface = ink.surfaces.get(items[i]);
-		if (!surface || surface.total === 0) continue;
-		const data = surface.data;
-		surface.total *= factor;
-		// flush to exact zero so the empty-gear rule re-arms instead of chasing denormals
-		if (surface.total < 1e-4) {
-			data.fill(0);
-			surface.total = 0;
-		} else for (let j = 0; j < data.length; j++) data[j] *= factor;
-		surface.dirty = true;
+		if (surface) inkFadeSurface(surface, factor);
 	}
+}
+
+function inkFadeSurface(surface, factor = ink.fadeHalfLife > 0 ? Math.exp(-Math.LN2 / (30 * ink.fadeHalfLife)) : 1) {
+	if (factor === 1 || surface.total === 0) return;
+	surface.total *= factor;
+	// Flush to exact zero so the empty-gear rule re-arms instead of chasing denormals.
+	if (surface.total < 1e-4) {
+		surface.data.fill(0);
+		surface.total = 0;
+	} else for (let j = 0; j < surface.data.length; j++) surface.data[j] *= factor;
+	surface.dirty = true;
 }
 
 // fills ink.mapFine/mapCoarse with texel index pairs for the lens, walking the finer (smaller) gear

@@ -101,6 +101,7 @@ function brushEditorDrawPreview() {
 		gear.angle = brushGraph.previewTime * 0.0009;
 		const stamp = toolsStampFor(brush, brushGraph.previewTime);
 		if (stamp && stamp.size > 0) ink.paintSurface(brushGraph.previewSurface, gear, 50, 0, stamp);
+		ink.fadeSurface(brushGraph.previewSurface);
 	}
 	gear.angle = tools.elapsed * 0.0009;
 	const radius = Math.max(0, Math.min(width, height) / 2 - 12);

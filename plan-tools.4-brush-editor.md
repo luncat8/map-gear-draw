@@ -61,7 +61,7 @@ one preset semantics.
   rerolls all six presets. A new Living source is seeded from the active slot, replacing the old
   "Edit new Living defaults" button.
 - **Rotating-circle preview** — a fixed brush paints a separate rotating disc at the simulation's
-  30 Hz step, using the real ink stamp, falloff, color, size, flow, mix and cap. Accumulated paint
+  30 Hz step, using the real ink stamp, falloff, color, size, flow, mix, cap and global fade. Accumulated paint
   rotates with the disc; the cursor stays fixed in world space. The preview pauses with the simulation,
   resets when the edited brush changes or the clock resets, and never modifies scene ink.
 - **Envelope plot** — an SVG size-over-time graph. Drag a point in X for time and Y for size; both

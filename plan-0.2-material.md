@@ -15,7 +15,8 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 ## painting (ink.js API)
 
 - ink.paint(gear, worldX, worldY, brush) — stamp into the selected gear's local buffer only; w = kernel * brush.flow.
-- ink.fill(gear, brush) — apply a uniform whole-disc weight of 0.5 through the same mixing operation.
+- ink.fill(gear, brush) — apply a uniform whole-disc weight of 0.5 through the same mixing operation;
+	random fill uses the replacement option to discard previous ink.
 - brush mix (`ink.brushMix`, global for all paint and fill operations, independent of overlap transfer):
 	- 'add' (default): dst += w * brush.color, capped at 1. with `ink.brushCap` (default on) the cap per channel is
 		max(dst, brush.color): repeats stop at the brush color instead of washing toward white; brighter ink is kept.
@@ -49,7 +50,7 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 ## fade
 
 - one clock: sim.timeScale scales rotation, redistribution and fade together.
-- fadeHalfLife setting (seconds, 0 = off): per step multiply every buffer by exp(-dt * ln2 / halfLife); one scalar computed once per step.
+- fadeHalfLife setting (seconds, 0 = off): per step multiply every buffer by exp(-dt * ln2 / halfLife); one scalar computed once per step. The brush preview follows the same fade clock. Ink fades to transparent, revealing the original gear.
 
 ## render
 
