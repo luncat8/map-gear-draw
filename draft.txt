@@ -50,6 +50,7 @@ add few color mix and render settings after additive to possible preserve hue an
 
 add button to copy state without colors arrays, and possibility to paste state as url to share.
 
+why Tooth angle range deg max 30. i want bigger angle
 
 
 ### ui
@@ -63,6 +64,15 @@ mouse wheel and 2 finger gesture to increase/decrease selected gear rot freq
 add pan zoom (canvas events outside gears). 
 
 global time speed slider of simulation
+
+
+
+
+make tool should also move gears and stick magnetic to contact and to axis
+
+living brush random - random color
+
+move gear with attached brush, random move also
 
 ### draw tools 
 
