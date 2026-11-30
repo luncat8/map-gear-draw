@@ -121,11 +121,11 @@ test('explicit target cannot paint an overlapping neighbor and dragging across e
 	assert.ok(stamps.every(stamp => stamp.x <= 180));
 });
 
-test('random fill hits ceil(n/2) distinct gears with palette colors, additively', () => {
+test('random fill hits ceil(n/2) distinct gears with palette colors through the shared fill API', () => {
 	reset();
 	gears.items.push({id: 3, x: 500, y: 100, r: 80});
 	const fills = [];
-	global.ink.fill = (item, brush, additive) => fills.push({item, rgb: [...brush.rgb], additive});
+	global.ink.fill = (item, brush) => fills.push({item, rgb: [...brush.rgb]});
 	try {
 		tools.randomFill();
 		assert.equal(fills.length, 2);
@@ -133,7 +133,6 @@ test('random fill hits ceil(n/2) distinct gears with palette colors, additively'
 		const palette = [[61 / 255, 1, 154 / 255], [61 / 255, 154 / 255, 1], [1, 90 / 255, 61 / 255],
 			[1, 210 / 255, 61 / 255], [201 / 255, 61 / 255, 1], [1, 61 / 255, 154 / 255]];
 		for (const entry of fills) {
-			assert.equal(entry.additive, true);
 			assert.ok(palette.some(color => color.every((channel, index) => Math.abs(channel - entry.rgb[index]) < 1e-6)));
 		}
 		assert.equal(tools.active, 'brush', 'random actions never change the active tool');
@@ -176,6 +175,26 @@ test('timeline stamps sample palette color and interpolated size; off zones emit
 	tools.elapsed = 100;
 	tools.step(0.05);
 	assert.equal(stamps.length, 0, 'zero size emits no stamp');
+});
+
+test('fixed-step clock advances timeline in milliseconds and freezes when paused', () => {
+	reset();
+	tools.slots[0].timeline = {segments: [
+		{duration: 100, sizeStart: 10, sizeEnd: 10, color: 0},
+		{duration: 100, sizeStart: 20, sizeEnd: 20, color: 1},
+		{duration: 100, sizeStart: 30, sizeEnd: 30, color: null}
+	]};
+	const source = toolsCreateSource(120, 100, null);
+	tools.step(0.1);
+	assert.ok(Math.abs(tools.elapsed - 100) < 1e-6);
+	assert.equal(toolsBrushColor(source, tools.elapsed), 1);
+	tools.step(0.1);
+	assert.equal(toolsBrushColor(source, tools.elapsed), null);
+	const elapsed = tools.elapsed;
+	tools.step(0);
+	assert.equal(tools.elapsed, elapsed);
+	tools.step(0.1);
+	assert.equal(toolsBrushColor(source, tools.elapsed), 0);
 });
 
 test('animate off stamps with the brush itself at the base color and size', () => {

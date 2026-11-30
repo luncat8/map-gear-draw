@@ -21,3 +21,14 @@ validation: npm test 51/51; test:browser file_desktop=pass file_mobile=pass.
 decisions: auto flow stays Living-only (manual strokes are user-driven); cap is per channel max(dst, brush) so it
   never darkens existing ink; cover is a separate mode rather than a cap variant so brush mix stays apart from transfer.
 next: consider a brush-mix preview in the brush editor dab and whether random Fill should honor the brush mix.
+
+plan id: tools.1 fill mix and tools.4 rotating preview.
+review: previous mix bypassed fill; the prior worklog already identified the broken timeline clock.
+changed: ink.js — shared mix for fill and stamps, independent preview surfaces, tone cache invalidation.
+changed: tools.js — separate fixed-step accumulator and millisecond timeline; random fill uses ordinary fill.
+changed: brush-editor.js — real sampled stamps accumulate on a rotating, isolated preview disc.
+changed: index.html, plan-tools.1-brush.md, plan-tools.4-brush-editor.md, plan-0.2-material.md — semantics and manual checks.
+changed: tests/ink.test.js, tests/tools.test.js, tests/browser-smoke.js — mixing, clock and preview regressions.
+validation: npm test 53/53; browser smoke file desktop/mobile/touch pass with bundled Chromium libraries.
+decisions: both fills use weight 0.5 and the global add/cap or cover mix; preview shares the actual ink pipeline.
+next: manually inspect rotating trails, pause, and mix changes with a variety of brush envelopes.

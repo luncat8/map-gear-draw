@@ -67,13 +67,13 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 ## fill
 
 - short press selects Fill; a gated canvas press fills the selected gear, not the entire scene.
-- ordinary fill: uniform ink over the whole selected gear — buffer channels = fill color * fillLevel
-	(replaces), fillLevel 0.5. redistribution treats filled ink like painted ink (0.2 rules unchanged).
+- ordinary fill applies the current brush color uniformly over the selected gear with weight 0.5,
+	using the same global brush mix and cap as strokes. redistribution treats filled ink like painted ink.
 - the random icon beside Fill chooses ceil(gearCount * 0.5) distinct random gears from all gears on every
 	press. resample each time, including already painted gears; do not use a cumulative 50% occupancy target.
-- each target independently draws a random color from tool.palette and receives a whole-disc additive fill
-	at fillLevel 0.5 (channel cap as in ink.paint). existing channels are never reduced/replaced; unchosen gears
-	and all Living sources are untouched. this preservation rule differs from ordinary replacement Fill.
+- each target independently draws a random color from tool.palette and uses the same whole-disc fill as
+	ordinary Fill. Add preserves brighter channels with the cap on; Cover blends toward the sampled color.
+	unchosen gears and all Living sources are untouched.
 - palette is an explicit shared list of color swatches, not unrestricted random RGB. empty palettes disable
 	random Fill. random Fill does not change the current brush color, palette or Living editor settings.
 
@@ -119,7 +119,7 @@ manual pass:
 - Living source over a spinning gear lays a solid arc; dragging it leaves a continuous ribbon.
 - click/tap/keyboard-activate each random icon: one action, active tool unchanged, no canvas event leakage.
 - repeat Living/Fill presses: ceil(N/2) distinct targets every time for N = 0, 1, 3, 4; Living source count grows
-	by ceil(N/2) per press, old sources remain unchanged and random Fill never reduces existing channel values.
+	by ceil(N/2) per press; old sources remain unchanged. random Fill obeys the active mix and cap.
 - random Fill colors belong to the palette; an empty palette disables it without altering the scene.
 - random Living positions moves only existing sources, with no teleport stroke or size/color changes.
 - random gear positions preserves contact geometry, ids, ink buffers and world-fixed sources; view/cache update.

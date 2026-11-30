@@ -61,7 +61,7 @@ test('brush mix: capped add stops at the brush color, uncapped saturates, cover 
 	ink.brushCap = true;
 });
 
-test('fill replaces the disc only and display preserves transparency', () => {
+test('fill covers the disc and display preserves transparency', () => {
 	ink.reset();
 	const item = gear();
 	ink.fill(item, brush);
@@ -78,6 +78,33 @@ test('fill replaces the disc only and display preserves transparency', () => {
 	assert.equal(ink.image(item), null);
 });
 
+test('fill shares the brush mix and cap, including brighter existing channels', () => {
+	const item = gear();
+	const dim = {rgb: [0.4, 0.2, 0]};
+	ink.reset();
+	ink.brushMix = 'add';
+	ink.brushCap = true;
+	ink.fill(item, {rgb: [1, 0, 1]});
+	for (let i = 0; i < 10; i++) ink.fill(item, dim);
+	assert.ok(Math.abs(channelAt(item, 80, 80) - 0.5) < 1e-6, 'brighter ink remains');
+	assert.ok(Math.abs(channelAt(item, 80, 80, 1) - 0.2) < 1e-6, 'repeats cap at applied color');
+	assert.equal(channelAt(item, 80, 80, 2), 0.5);
+	ink.brushCap = false;
+	for (let i = 0; i < 10; i++) ink.fill(item, dim);
+	assert.equal(channelAt(item, 80, 80), 1);
+	assert.equal(channelAt(item, 80, 80, 1), 1);
+	ink.brushMix = 'cover';
+	ink.fill(item, dim);
+	assert.ok(Math.abs(channelAt(item, 80, 80) - 0.7) < 1e-6);
+	assert.ok(Math.abs(channelAt(item, 80, 80, 1) - 0.6) < 1e-6);
+	assert.equal(channelAt(item, 80, 80, 2), 0.25);
+	assert.equal(channelAt(item, 0, 0), 0);
+	const total = ink.surfaces.get(item).data.reduce((a, b) => a + b, 0);
+	assert.ok(Math.abs(ink.surfaces.get(item).total - total) < 0.01);
+	ink.brushMix = 'add';
+	ink.brushCap = true;
+});
+
 test('tone maps keep channel ratios, soft-clip and cap; display applies the active map', () => {
 	const out = renderTone(1, 0.5, 0, 'hue', 1.6, render.toneOut);
 	assert.equal(out[0] / out[1], 2);
@@ -92,7 +119,6 @@ test('tone maps keep channel ratios, soft-clip and cap; display applies the acti
 	ink.image(item);
 	assert.equal(ink.surfaces.get(item).pixels.data[(80 * 160 + 80) * 4 + 3], 128);
 	render.toneMap = 'hue';
-	ink.fill(item, {rgb: [1, 0, 0]});
 	ink.image(item);
 	const hueAlpha = ink.surfaces.get(item).pixels.data[(80 * 160 + 80) * 4 + 3];
 	assert.ok(hueAlpha > 0 && hueAlpha < 128, 'hue compresses mid luminance');

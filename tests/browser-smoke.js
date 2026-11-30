@@ -274,6 +274,80 @@ async function checkLiving(browser, url, mobile) {
 	await page.close();
 }
 
+async function checkBrushMixAndPreview(browser, url) {
+	const page = await browser.newPage({viewport: {width: 1440, height: 960}});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(url);
+	await page.waitForFunction(() => gears.items.length > 0 && brushGraph.previewWidth > 0);
+	const result = await page.evaluate(() => {
+		sim.timeScale = 0;
+		tools.reset();
+		ink.reset();
+		const brush = tools.editor();
+		brush.animate = true;
+		brush.flow = 0.2;
+		brush.falloff = 'flat';
+		brush.timeline = {segments: [
+			{duration: 300, sizeStart: 30, sizeEnd: 30, color: 0},
+			{duration: 300, sizeStart: 30, sizeEnd: 30, color: 1},
+			{duration: 300, sizeStart: 30, sizeEnd: 30, color: null}
+		]};
+		brushEditor.tick();
+		const reference = ink.createSurface();
+		const gear = {x: 0, y: 0, r: 100, angle: 0};
+		for (let i = 0; i < 75; i++) {
+			ink.brushMix = i < 40 ? 'add' : 'cover';
+			ink.brushCap = i < 20;
+			tools.step(1 / 30);
+			gear.angle = tools.elapsed * 0.0009;
+			const stamp = toolsStampFor(brush);
+			if (stamp) ink.paintSurface(reference, gear, 50, 0, stamp);
+			brushEditor.tick();
+		}
+		const preview = brushGraph.previewSurface;
+		const matches = preview.data.every((value, index) => value === reference.data[index]);
+		const nonzero = preview.data.reduce((count, value) => count + (value > 0 ? 1 : 0), 0);
+		const time = tools.elapsed;
+		const snapshot = Array.from(preview.data);
+		tools.step(0);
+		brushEditor.tick();
+		const frozen = tools.elapsed === time && preview.data.every((value, index) => value === snapshot[index]);
+		const sceneUntouched = ink.surfaces.size === 0;
+		const item = gears.items[0];
+		gears.items = [item];
+		tools.set('color', '#3dff9a');
+		ink.brushMix = 'add';
+		ink.brushCap = true;
+		tools.fillGear(item);
+		for (let i = 0; i < 10; i++) tools.fillGear(item);
+		const center = (80 * ink.tex + 80) * 3;
+		const manual = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
+		ink.reset();
+		const random = Math.random;
+		Math.random = () => 0;
+		try { for (let i = 0; i < 10; i++) tools.randomFill(); } finally { Math.random = random; }
+		const capped = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
+		ink.brushCap = false;
+		tools.randomFill();
+		const uncapped = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
+		ink.brushMix = 'cover';
+		tools.palette[0] = '#000000';
+		Math.random = () => 0;
+		try { tools.randomFill(); } finally { Math.random = random; }
+		const covered = Array.from(ink.surfaces.get(item).data.slice(center, center + 3));
+		return {matches, nonzero, frozen, sceneUntouched, manual, capped, uncapped, covered};
+	});
+	assert.ok(result.matches && result.nonzero > 100, 'preview stamps into the same rotating local surface and uses brush mixing');
+	assert.ok(result.frozen && result.sceneUntouched, 'paused preview freezes and never paints scene gears');
+	assert.ok(Math.abs(result.manual[0] - 61 / 255) < 1e-6);
+	assert.ok(Math.abs(result.capped[0] - 61 / 255) < 1e-6);
+	assert.ok(result.uncapped[0] > result.capped[0]);
+	assert.ok(Math.abs(result.covered[0] - result.uncapped[0] / 2) < 1e-6);
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
 async function checkTouch(browser, url) {
 	const page = await browser.newPage({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
 	await page.goto(url);
@@ -310,6 +384,7 @@ async function run() {
 		await checkLiving(browser, file, false);
 		await checkLiving(browser, file, true);
 		await checkTouch(browser, file);
+		await checkBrushMixAndPreview(browser, file);
 		if (process.env.PREVIEW_URL) {
 			await checkPage(browser, process.env.PREVIEW_URL, false);
 			await checkPainting(browser, process.env.PREVIEW_URL, false);

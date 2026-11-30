@@ -5,7 +5,8 @@ const ink = {
 	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
-	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild
+	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild,
+	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage
 };
 
 ink.lx = new Float32Array(ink.tex);
@@ -23,18 +24,26 @@ function inkReset() {
 	ink.elapsed = 0;
 }
 
-function inkSurface(item) {
-	let surface = ink.surfaces.get(item);
-	if (surface) return surface;
+function inkCreateSurface() {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = ink.tex;
 	const context = canvas.getContext('2d');
-	surface = {data: new Float32Array(ink.tex * ink.tex * 3), canvas, context, pixels: context.createImageData(ink.tex, ink.tex), dirty: true, total: 0};
+	return {data: new Float32Array(ink.tex * ink.tex * 3), canvas, context, pixels: context.createImageData(ink.tex, ink.tex), dirty: true, total: 0, toneMap: null, exposure: null};
+}
+
+function inkSurface(item) {
+	let surface = ink.surfaces.get(item);
+	if (surface) return surface;
+	surface = inkCreateSurface();
 	ink.surfaces.set(item, surface);
 	return surface;
 }
 
 function inkPaint(item, x, y, brush) {
+	inkPaintSurface(inkSurface(item), item, x, y, brush);
+}
+
+function inkPaintSurface(surface, item, x, y, brush) {
 	const dx = x - item.x;
 	const dy = y - item.y;
 	const cosine = Math.cos(item.angle);
@@ -47,7 +56,6 @@ function inkPaint(item, x, y, brush) {
 	const right = Math.min(tex - 1, Math.ceil((cx + radius + 1) * tex / 2));
 	const top = Math.max(0, Math.floor((cy - radius + 1) * tex / 2));
 	const bottom = Math.min(tex - 1, Math.ceil((cy + radius + 1) * tex / 2));
-	const surface = inkSurface(item);
 	const data = surface.data;
 	const cover = ink.brushMix === 'cover';
 	const capped = ink.brushCap;
@@ -81,19 +89,20 @@ function inkMix(before, target, weight, cover, capped) {
 	return Math.min(capped ? Math.max(before, target) : 1, before + target * weight);
 }
 
-function inkFill(item, brush, additive) {
+function inkFill(item, brush) {
 	const surface = inkSurface(item);
 	const tex = ink.tex;
 	let total = 0;
+	const cover = ink.brushMix === 'cover';
+	const capped = ink.brushCap;
 	for (let y = 0; y < tex; y++) {
 		const ly = (y + 0.5) * 2 / tex - 1;
 		for (let x = 0; x < tex; x++) {
 			const lx = (x + 0.5) * 2 / tex - 1;
 			const index = (y * tex + x) * 3;
-			const level = lx * lx + ly * ly <= 1 ? 0.5 : 0;
+			if (lx * lx + ly * ly > 1) continue;
 			for (let channel = 0; channel < 3; channel++) {
-				const value = brush.rgb[channel] * level;
-				const after = additive ? Math.min(1, surface.data[index + channel] + value) : value;
+				const after = inkMix(surface.data[index + channel], brush.rgb[channel], 0.5, cover, capped);
 				surface.data[index + channel] = after;
 				total += after;
 			}
@@ -106,7 +115,13 @@ function inkFill(item, brush, additive) {
 function inkImage(item) {
 	const surface = ink.surfaces.get(item);
 	if (!surface) return null;
-	if (!surface.dirty) return surface.canvas;
+	return inkSurfaceImage(surface);
+}
+
+function inkSurfaceImage(surface) {
+	if (!surface.dirty && surface.toneMap === render.toneMap && surface.exposure === render.exposure) return surface.canvas;
+	surface.toneMap = render.toneMap;
+	surface.exposure = render.exposure;
 	const data = surface.data;
 	const pixels = surface.pixels.data;
 	const toneOut = render.toneOut;

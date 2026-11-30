@@ -2,7 +2,8 @@
 // edit for: plot gestures, snapping, precision keys, live preview and readouts
 const brushEditor = {init: brushEditorInit, refresh: brushEditorRefresh, tick: brushEditorTick};
 const brushGraph = {svg: null, preview: null, previewCtx: null, drag: null, snap: true, selected: 0, history: [], brush: null,
-	previewWidth: 0, previewHeight: 0, left: 30, width: 300, top: 30, height: 160, axis: 1200};
+	previewWidth: 0, previewHeight: 0, previewSurface: null, previewBrush: null, previewTime: 0,
+	previewGear: {x: 0, y: 0, r: 100, angle: 0}, left: 30, width: 300, top: 30, height: 160, axis: 1200};
 
 function brushEditorBrush() {
 	return tools.editor();
@@ -81,50 +82,45 @@ function brushEditorResize() {
 	brushEditorDrawPreview();
 }
 
-// one rotating circle with the brush dab on its rim: the stage itself, at panel scale
+// The brush stays in world space while the accumulated ink rotates with the disc.
 function brushEditorDrawPreview() {
 	const ctx = brushGraph.previewCtx;
 	const width = brushGraph.previewWidth;
 	const height = brushGraph.previewHeight;
 	if (!width || !height) return;
-	ctx.clearRect(0, 0, width, height);
 	const brush = brushEditorBrush();
-	const color = brush.animate === false ? brush.color : toolsBrushColor(brush, tools.elapsed);
-	const size = toolsBrushPaintSize(brush);
-	const hex = color === null ? null : (typeof color === 'number' ? tools.palette[color] : color);
-	const radius = Math.min(width, height) / 2 - 12;
+	if (!brushGraph.previewSurface || brushGraph.previewBrush !== brush || tools.elapsed < brushGraph.previewTime) {
+		brushGraph.previewSurface = ink.createSurface();
+		brushGraph.previewBrush = brush;
+		brushGraph.previewTime = tools.elapsed;
+	}
+	const gear = brushGraph.previewGear;
+	const step = 1000 / 30;
+	while (brushGraph.previewTime + step <= tools.elapsed + 1e-6) {
+		brushGraph.previewTime += step;
+		gear.angle = brushGraph.previewTime * 0.0009;
+		const stamp = toolsStampFor(brush, brushGraph.previewTime);
+		if (stamp && stamp.size > 0) ink.paintSurface(brushGraph.previewSurface, gear, 50, 0, stamp);
+	}
+	gear.angle = tools.elapsed * 0.0009;
+	const radius = Math.max(0, Math.min(width, height) / 2 - 12);
+	ctx.clearRect(0, 0, width, height);
 	ctx.save();
 	ctx.translate(width / 2, height / 2);
-	ctx.strokeStyle = '#324044';
+	ctx.save();
+	ctx.rotate(gear.angle);
+	ctx.drawImage(ink.surfaceImage(brushGraph.previewSurface), -radius, -radius, radius * 2, radius * 2);
+	ctx.restore();
+	ctx.strokeStyle = '#657779';
 	ctx.lineWidth = 1;
 	ctx.beginPath();
 	ctx.arc(0, 0, radius, 0, Math.PI * 2);
 	ctx.stroke();
-	ctx.strokeStyle = '#2a363a';
+	ctx.strokeStyle = '#b4c8c6';
+	ctx.globalAlpha = 0.7;
 	ctx.beginPath();
-	ctx.arc(0, 0, radius * 0.93, 0, Math.PI * 2);
+	ctx.arc(radius * 0.5, 0, toolsBrushPaintSize(brush) * radius / 200, 0, Math.PI * 2);
 	ctx.stroke();
-	ctx.strokeStyle = '#657779';
-	ctx.globalAlpha = .4;
-	ctx.beginPath();
-	ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.moveTo(0, -4); ctx.lineTo(0, 4);
-	ctx.stroke();
-	ctx.globalAlpha = 1;
-	ctx.rotate(tools.elapsed * 0.9);
-	if (hex && size > 0) {
-		const dab = size * radius / 100;
-		ctx.globalAlpha = brush.flow;
-		ctx.fillStyle = hex;
-		if (brush.falloff === 'soft') {
-			ctx.shadowColor = hex;
-			ctx.shadowBlur = dab * .7;
-		}
-		ctx.beginPath();
-		ctx.arc(radius * .5, 0, dab, 0, Math.PI * 2);
-		ctx.fill();
-		ctx.shadowBlur = 0;
-		ctx.globalAlpha = 1;
-	}
 	ctx.restore();
 }
 

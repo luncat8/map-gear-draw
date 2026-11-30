@@ -4,7 +4,7 @@ const tools = {
 	active: 'brush', slot: 0,
 	palette: ['#3dff9a', '#3d9aff', '#ff5a3d', '#ffd23d', '#c93dff', '#ff3d9a'],
 	sources: [], selected: null, autoFlow: true,
-	lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
+	lastX: 0, lastY: 0, lastGear: null, elapsed: 0, accumulator: 0,
 	onChange: null, select: toolsSelect, selectSlot: toolsSelectSlot, set: toolsSet, editor: toolsEditor,
 	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear,
 	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
@@ -90,6 +90,7 @@ function toolsReset() {
 	tools.selected = null;
 	tools.sources.length = 0;
 	tools.elapsed = 0;
+	tools.accumulator = 0;
 	toolsNotify();
 }
 
@@ -197,11 +198,11 @@ function toolsBrushPaintSize(brush) {
 
 // an animated brush paints the sampled palette color and size; off zones and zero
 // size emit no stamp; an unanimated brush stamps with itself
-function toolsStampFor(brush) {
+function toolsStampFor(brush, elapsed = tools.elapsed) {
 	if (brush.animate === false) return brush;
-	const color = toolsBrushColor(brush, tools.elapsed);
+	const color = toolsBrushColor(brush, elapsed);
 	if (color === null) return null;
-	const size = toolsBrushSize(brush, tools.elapsed);
+	const size = toolsBrushSize(brush, elapsed);
 	if (size <= 0) return null;
 	toolsStampBrush.size = size;
 	toolsStampBrush.flow = brush.flow;
@@ -277,9 +278,10 @@ function toolsDragSource(source, x, y) {
 
 function toolsStep(dt) {
 	if (dt <= 0) return;
-	tools.elapsed += dt;
-	while (tools.elapsed >= 1 / 30) {
-		tools.elapsed -= 1 / 30;
+	tools.accumulator += dt;
+	while (tools.accumulator >= 1 / 30) {
+		tools.accumulator -= 1 / 30;
+		tools.elapsed += 1000 / 30;
 		if (tools.active === 'brush' && input.drawOpen()) tools.stroke(input.selected, input.worldX, input.worldY);
 		for (let i = 0; i < tools.sources.length; i++) {
 			const source = tools.sources[i];
@@ -330,10 +332,11 @@ function toolsRandomizeSources() {
 }
 
 function toolsRandomFill() {
-	if (!gears.items.length) return;
+	if (!gears.items.length || !tools.palette.length) return;
 	for (const item of toolsSampleGears()) {
 		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
-		ink.fill(item, {rgb: toolsHexRgb(hex, toolsFillBrush.rgb)}, true);
+		toolsHexRgb(hex, toolsFillBrush.rgb);
+		ink.fill(item, toolsFillBrush);
 	}
 }
 

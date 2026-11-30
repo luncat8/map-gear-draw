@@ -36,7 +36,7 @@ or other sources.
 Every brush carries a `timeline` of
 segments: `{duration, sizeStart, sizeEnd, color}`. Size is a linearly interpolated diameter in pixels;
 `color` is an index into the shared `tools.palette` or `null` for no paint. Segments repeat on the sim
-clock (`tools.elapsed`) with hard color transitions; the loop seam can jump. Off segments emit no
+clock (`tools.elapsed` in milliseconds, advanced at the fixed simulation step) with hard color transitions; the loop seam can jump. Off segments emit no
 stamp regardless of their stored corner sizes; zero size emits no stamp.
 
 The envelope profile — four connected points, 400/300/300/200 ms, sizes 10→80→30→65→10 px, colors
@@ -60,9 +60,10 @@ one preset semantics.
   is pressed. Clicking a chip selects that slot, or applies it when a Living brush is selected; ↻
   rerolls all six presets. A new Living source is seeded from the active slot, replacing the old
   "Edit new Living defaults" button.
-- **Rotating-circle preview** — a single canvas showing a circle that rotates on the sim clock with
-  the brush dab on its rim, sampled at the current phase. It resembles the gear stage itself, so no
-  second rectangular stroke preview is needed.
+- **Rotating-circle preview** — a fixed brush paints a separate rotating disc at the simulation's
+  30 Hz step, using the real ink stamp, falloff, color, size, flow, mix and cap. Accumulated paint
+  rotates with the disc; the cursor stays fixed in world space. The preview pauses with the simulation,
+  resets when the edited brush changes or the clock resets, and never modifies scene ink.
 - **Envelope plot** — an SVG size-over-time graph. Drag a point in X for time and Y for size; both
   neighboring spans stay joined. The first and last points are size-only; the END cap on the plot
   rescales the whole loop. Double-click a span to insert a midpoint without changing the sampled
@@ -89,5 +90,5 @@ count, swatch paint, point drag with joined neighbors, loop toggle, undo, slot c
 
 Manual pass: shape a triangle, rectangle and fade-to-zero; drag END across short/long durations;
 split and remove elements; check swatch paint and Off; toggle Animate; click slots with and without
-a selected Living brush; reroll; drag the preview circle; verify the painted gears follow the edited
+a selected Living brush; reroll; check the fixed cursor paints a rotating trail, mix and cap changes, and pause/resume; verify painted gears follow the edited
 loop at widths 340–1920 px with no horizontal overflow.
