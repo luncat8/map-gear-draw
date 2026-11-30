@@ -90,6 +90,9 @@ long press of fill - random colors from palette fill 50% of gears every press. w
 
 ### brush edit and palette
 
+
+edit parameters - save immediately and if selected some living brush - then apply to it. 
+
 few slots for brushes, by default 6 random properties brushes with 6 colors
 
 separate panel for brush editor
@@ -99,6 +102,23 @@ brush object is universal - for manual and living brush
 easy to edit animation: e.g. 400ms on some color, 800ms off , whole time. as single bar with few handlers and color zones
 
 edit parameters - save immediately and if selected some living brush - then apply to it. 
+
+improve usability of brush editor.
+
+few slots for brushes, by default 6 random properties brushes with 6 colors
+
+in prototypes/brush-lab/index.html Atelier looks ok
+prototypes/brush-shapes/index.html has more advanced 3 variant of editor with support change max length and start end size on the element, without separate input elements.
+so it may look like triangle or square on time plot.
+you can draw time plot with pencil and play just sample X for time and Y for size and colors. 
+ make this accurate and handful
+
+
+
+implement it to edit brushes in main index. more compact editor with single rotated circle preview (no need second preview rect because it resemble editor itself) and without redundant labels.
+default study=envelope
+
+edit parameters - save immediately and if selected some living brush - then apply to it.
 
 
 ## open questions and possible variants, implement as settings:
