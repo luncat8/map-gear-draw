@@ -88,6 +88,19 @@ long press of living - add random Living brushes to 50%: every press. without cl
 long press of fill - random colors from palette fill 50% of gears every press. without clear old 
 
 
+### brush edit and palette
+
+few slots for brushes, by default 6 random properties brushes with 6 colors
+
+separate panel for brush editor
+
+brush object is universal - for manual and living brush
+
+easy to edit animation: e.g. 400ms on some color, 800ms off , whole time. as single bar with few handlers and color zones
+
+edit parameters - save immediately and if selected some living brush - then apply to it. 
+
+
 ## open questions and possible variants, implement as settings:
 
 - gear's surface a tex buffer or fixed slots with for example hex material storages
