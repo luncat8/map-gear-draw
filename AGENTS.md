@@ -68,6 +68,7 @@ getObj().data().action()
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
 	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
 	style.css — owns responsive workspace styling. edit for visual layout.
+	prototypes/brush-lab/ — isolated brush GUI studies; model.js owns universal presets/timelines, editor.js owns controls, stage.js owns playground, main.js owns boot.
 	tests/ — owns node regressions and browser smoke. edit for validation.
 - new code goes to its owner, never appended "because the file is already there". no owner exists -> new file + header + map entry.
 - Keep files under ~600 lines where practical. Go beyond that only with a reason
