@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gear Material Map</title>
+<style>
+	body { margin: 0; background: #111; color: #ccc; font: 13px sans-serif; overflow: hidden; }
+	canvas { display: block; background: #000; cursor: crosshair; }
+	#ui { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.7);
+				padding: 8px 10px; border-radius: 6px; line-height: 1.7; }
+	button { margin-right: 4px; cursor: pointer; }
+	#hud { margin-top: 4px; color: #9c9; }
+</style>
+</head>
+<body>
+<div id="ui">
+	<div>
+		<button data-m="0" style="color:#f66">Red</button>
+		<button data-m="1" style="color:#6f6">Green</button>
+		<button data-m="2" style="color:#69f">Blue</button>
+		<button data-m="3" style="color:#ff6">Yellow</button>
+	</div>
+	Driver speed <input id="spd" type="range" min="-3" max="3" step="0.1" value="1">
+	<span id="spdv">1</span><br>
+	Brush <input id="brush" type="range" min="4" max="30" value="12"><br>
+	<div id="hud"></div>
+	<small>click: place material &bull; double-click gear: make it driver</small>
+</div>
+<canvas id="c" width="800" height="800"></canvas>
+
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+const CS = 3;          // material cell size (px)
+const RATE = 0.25;     // redistribution speed per frame
+const PITCH = 6;       // tooth pitch, used only for drawing
+
+const MATS = [[1,.15,.15],[.15,1,.2],[.2,.4,1],[1,.9,.2]];
+let mat = 0;
+let driverIdx = 0;
+let driverSpeed = 1;
+
+const gears = [];
+let edges = [];
+
+/* ---------- gear / grid helpers ---------- */
+function makeGear(x, y, r) {
+	const n = Math.ceil(2 * r / CS);
+	return {
+		x, y, r, n,
+		teeth: Math.max(6, Math.round(r / PITCH * 2)),
+		angle: 0, omega: 0,
+		cells: new Float32Array(n * n * 3)   // RGB amount per cell, gear-local
+	};
+}
+function cellCenter(g, i, j) { return [-g.r + (i + .5) * CS, -g.r + (j + .5) * CS]; }
+function inside(g, lx, ly) { return lx * lx + ly * ly <= g.r * g.r; }
+function toLocal(g, wx, wy) {
+	const dx = wx - g.x, dy = wy - g.y, c = Math.cos(-g.angle), s = Math.sin(-g.angle);
+	return [dx * c - dy * s, dx * s + dy * c];
+}
+function toWorld(g, lx, ly) {
+	const c = Math.cos(g.angle), s = Math.sin(g.angle);
+	return [g.x + lx * c - ly * s, g.y + lx * s + ly * c];
+}
+function cellIndex(g, lx, ly) {
+	let i = Math.floor((lx + g.r) / CS), j = Math.floor((ly + g.r) / CS);
+	i = Math.min(g.n - 1, Math.max(0, i));
+	j = Math.min(g.n - 1, Math.max(0, j));
+	return (j * g.n + i) * 3;
+}
+
+/* ---------- topology: concentric / mesh / overlap ---------- */
+function buildGraph() {
+	edges = [];
+	for (let i = 0; i < gears.length; i++) for (let j = i + 1; j < gears.length; j++) {
+		const a = gears[i], b = gears[j];
+		const d = Math.hypot(a.x - b.x, a.y - b.y);
+		const big = Math.max(a.r, b.r), small = Math.min(a.r, b.r);
+		if (d < 3 && small < 0.7 * big) edges.push({ type: 'conc', i, j });       // rotate together
+		else if (Math.abs(d - (a.r + b.r)) < 3) edges.push({ type: 'mesh', i, j }); // rim contact
+		else if (d < a.r + b.r - 3) edges.push({ type: 'over', i, j });            // material exchange
+	}
+}
+
+/* ---------- speed propagation (BFS from driver) ---------- */
+function solve() {
+	gears.forEach(g => g.omega = 0);
+	const seen = new Set([driverIdx]);
+	gears[driverIdx].omega = driverSpeed;
+	const q = [driverIdx];
+	while (q.length) {
+		const k = q.shift();
+		for (const e of edges) {
+			if (e.type === 'over') continue;
+			let o = -1;
+			if (e.i === k) o = e.j; else if (e.j === k) o = e.i; else continue;
+			if (seen.has(o)) continue;
+			const a = gears[k], b = gears[o];
+			// concentric: same freq; meshed: opposite sign, speed scaled by radius ratio
+			b.omega = e.type === 'conc' ? a.omega : -a.omega * a.r / b.r;
+			seen.add(o); q.push(o);
+		}
+	}
+}
+
+/* ---------- material redistribution in overlaps ---------- */
+// Each overlapping cell pair exchanges material toward equality.
+// The exchange is a-=d, b+=d, so per-color totals are conserved exactly.
+function redistribute() {
+	for (const e of edges) {
+		if (e.type !== 'over') continue;
+		const A = gears[e.i], B = gears[e.j];
+		for (let j = 0; j < A.n; j++) for (let i = 0; i < A.n; i++) {
+			const [lx, ly] = cellCenter(A, i, j);
+			if (!inside(A, lx, ly)) continue;
+			const [wx, wy] = toWorld(A, lx, ly);
+			const [bx, by] = toLocal(B, wx, wy);
+			if (!inside(B, bx, by)) continue;
+			const ia = (j * A.n + i) * 3;
+			const ib = cellIndex(B, bx, by);
+			for (let c = 0; c < 3; c++) {
+				const d = (B.cells[ib + c] - A.cells[ia + c]) * RATE * 0.5;
+				A.cells[ia + c] += d;
+				B.cells[ib + c] -= d;
+			}
+		}
+	}
+}
+
+/* ---------- placing material ---------- */
+function deposit(mx, my) {
+	const br = +document.getElementById('brush').value;
+	for (let k = gears.length - 1; k >= 0; k--) {
+		const g = gears[k];
+		const [lx, ly] = toLocal(g, mx, my);
+		if (!inside(g, lx, ly)) continue;
+		const col = MATS[mat];
+		for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) {
+			const [cx, cy] = cellCenter(g, i, j);
+			if (!inside(g, cx, cy)) continue;
+			if (Math.hypot(cx - lx, cy - ly) > br) continue;
+			const idx = (j * g.n + i) * 3;
+			for (let c = 0; c < 3; c++) g.cells[idx + c] += col[c] * 0.5;
+		}
+		return;
+	}
+}
+
+function gearAt(mx, my) {
+	for (let k = gears.length - 1; k >= 0; k--) {
+		const [lx, ly] = toLocal(gears[k], mx, my);
+		if (inside(gears[k], lx, ly)) return k;
+	}
+	return -1;
+}
+
+/* ---------- rendering ---------- */
+function drawBody(g) {
+	ctx.beginPath();
+	const steps = g.teeth * 4;
+	for (let s = 0; s <= steps; s++) {
+		const t = s / steps * Math.PI * 2 + g.angle;
+		const rad = (s % 4 < 2) ? g.r : g.r * 0.85;   // square-ish teeth
+		const x = g.x + Math.cos(t) * rad, y = g.y + Math.sin(t) * rad;
+		s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+	}
+	ctx.closePath();
+	ctx.fillStyle = g === gears[driverIdx] ? '#2a2a18' : '#1d1d24';
+	ctx.fill();
+	ctx.strokeStyle = '#666'; ctx.lineWidth = 1; ctx.stroke();
+	// spoke shows rotation
+	ctx.beginPath();
+	ctx.moveTo(g.x, g.y);
+	ctx.lineTo(g.x + Math.cos(g.angle) * g.r * .8, g.y + Math.sin(g.angle) * g.r * .8);
+	ctx.strokeStyle = '#444'; ctx.stroke();
+}
+
+function drawMaterial(g) {
+	ctx.save();
+	ctx.translate(g.x, g.y);
+	ctx.rotate(g.angle);
+	for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) {
+		const idx = (j * g.n + i) * 3;
+		const r = g.cells[idx], gg = g.cells[idx + 1], b = g.cells[idx + 2];
+		if (r + gg + b < 0.002) continue;
+		ctx.fillStyle = `rgb(${Math.min(255, r * 255)|0},${Math.min(255, gg * 255)|0},${Math.min(255, b * 255)|0})`;
+		ctx.fillRect(-g.r + i * CS, -g.r + j * CS, CS, CS);
+	}
+	ctx.restore();
+}
+
+function totals() {
+	const t = [0, 0, 0, 0].map(() => [0, 0, 0]);
+	for (const g of gears) for (let k = 0; k < g.cells.length; k += 3)
+		for (let c = 0; c < 3; c++) {
+			// report total per color channel
+			t[0][c] += g.cells[k + c];
+		}
+	return t[0];
+}
+
+function draw() {
+	ctx.globalCompositeOperation = 'source-over';
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, W, H);
+	for (const g of gears) drawBody(g);
+
+	// additive overlay: overlapping materials sum visually,
+	// matching the conserved sums in the simulation
+	ctx.globalCompositeOperation = 'lighter';
+	for (const g of gears) drawMaterial(g);
+	ctx.globalCompositeOperation = 'source-over';
+
+	const t = totals();
+	document.getElementById('hud').textContent =
+		`Total R ${t[0].toFixed(1)}  G ${t[1].toFixed(1)}  B ${t[2].toFixed(1)}`;
+}
+
+/* ---------- main loop ---------- */
+let last = performance.now();
+function loop(now) {
+	const dt = Math.min(0.05, (now - last) / 1000);
+	last = now;
+	for (const g of gears) g.angle += g.omega * dt;
+	redistribute();
+	draw();
+	requestAnimationFrame(loop);
+}
+
+/* ---------- setup ---------- */
+const A = makeGear(250, 300, 90);   // driver
+const B = makeGear(400, 300, 60);   // meshed with A (opposite spin)
+const C = makeGear(250, 300, 50);   // concentric with A (same spin)
+const D = makeGear(480, 260, 55);   // overlaps B (material exchange)
+const E = makeGear(575, 260, 40);   // meshed with D
+gears.push(A, B, C, D, E);
+buildGraph();
+solve();
+
+/* ---------- events ---------- */
+document.querySelectorAll('button[data-m]').forEach(b =>
+	b.onclick = () => mat = +b.dataset.m);
+
+document.getElementById('spd').oninput = e => {
+	driverSpeed = +e.target.value;
+	document.getElementById('spdv').textContent = driverSpeed;
+	solve();
+};
+
+function pos(e) {
+	const r = cv.getBoundingClientRect();
+	return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+}
+cv.addEventListener('click', e => { const [x, y] = pos(e); deposit(x, y); });
+cv.addEventListener('dblclick', e => {
+	const [x, y] = pos(e);
+	const k = gearAt(x, y);
+	if (k >= 0) { driverIdx = k; solve(); }
+});
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

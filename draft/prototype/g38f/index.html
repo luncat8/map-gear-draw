@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcane Gearworks • Map Gears Art & Physics Prototype</title>
+<style>
+	* { box-sizing: border-box; }
+	body {
+		margin: 0; height: 100vh; overflow: hidden; user-select: none;
+		background: #0a0a0b; color: #e4e4e7;
+		font: 13px/1.45 system-ui, -apple-system, sans-serif;
+	}
+	button, select, input { font: inherit; }
+	button { color: inherit; background: none; border: 0; cursor: pointer; }
+
+	#topbar {
+		position: absolute; inset: 0 0 auto 0; height: 56px; z-index: 20;
+		display: flex; align-items: center; justify-content: space-between; gap: 10px;
+		padding: 0 14px; background: rgba(10, 10, 11, .88); backdrop-filter: blur(8px);
+		border-bottom: 1px solid #27272a;
+	}
+	.tb-group { display: flex; align-items: center; gap: 8px; }
+	.brand { display: flex; align-items: center; gap: 9px; }
+	.brand-mark {
+		width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px;
+		background: linear-gradient(135deg, #f59e0b, #06b6d4, #9333ea); color: #0a0a0b; font-size: 15px;
+	}
+	.brand-name { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: #fafafa; }
+	.brand-name .proto {
+		margin-left: 6px; padding: 1px 6px; font: 9px ui-monospace, monospace; font-weight: 500;
+		text-transform: uppercase; color: #22d3ee; background: #083344; border: 1px solid #155e75; border-radius: 4px;
+	}
+	.brand-sub { font-size: 10px; color: #a1a1aa; }
+	.btn {
+		display: flex; align-items: center; gap: 6px; padding: 7px 10px; font-size: 12px; font-weight: 500;
+		background: #18181b; border: 1px solid #3f3f46; border-radius: 8px; color: #d4d4d8;
+	}
+	.btn:hover { background: #27272a; }
+	.btn.on { background: #0e7490; border-color: #06b6d4; color: #fff; box-shadow: 0 0 0 1px #06b6d466; }
+	.seg { display: flex; gap: 2px; padding: 3px; background: #18181b; border: 1px solid #27272a; border-radius: 10px; }
+	.seg .btn { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: #a1a1aa; font-weight: 600; }
+	.seg .btn.on { background: linear-gradient(90deg, #0891b2, #0284c7); color: #fff; }
+	.seg .btn.on.sel { background: #27272a; color: #fcd34d; box-shadow: inset 0 0 0 1px #f59e0b80; }
+	#palette-row { display: flex; gap: 5px; padding: 4px; background: #18181b; border: 1px solid #27272a; border-radius: 10px; }
+	.swatch {
+		width: 27px; height: 27px; border-radius: 7px; border: 1px solid #ffffff26;
+		font-size: 11px; color: #18181b; opacity: .75; transition: transform .1s;
+	}
+	.swatch:hover { opacity: 1; transform: scale(1.08); }
+	.swatch.on { opacity: 1; transform: scale(1.12); box-shadow: 0 0 0 2px #fff, 0 0 12px #ffffff66; }
+	.dropdown { position: relative; }
+	.menu {
+		position: absolute; top: calc(100% + 6px); right: 0; width: 176px; z-index: 40;
+		padding: 6px; background: #18181b; border: 1px solid #3f3f46; border-radius: 10px;
+		box-shadow: 0 12px 30px #000a;
+	}
+	.menu[hidden] { display: none; }
+	.menu button {
+		display: flex; width: 100%; justify-content: space-between; padding: 7px 9px; font-size: 12px;
+		border-radius: 6px; color: #e4e4e7; text-align: left;
+	}
+	.menu button:hover { background: #27272a; }
+	.menu button i { font-style: normal; color: #71717a; font-family: ui-monospace, monospace; }
+	.icon-btn {
+		width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px;
+		background: #18181b; border: 1px solid #3f3f46; font-size: 13px; color: #d4d4d8;
+	}
+	.icon-btn:hover { background: #27272a; }
+	.icon-btn.amber { color: #fcd34d; }
+	.icon-btn.green { color: #4ade80; }
+	.icon-btn.off { color: #71717a; }
+	#btn-speed { width: auto; padding: 0 9px; gap: 5px; }
+	#theme-select {
+		padding: 7px 8px; font-size: 12px; color: #e4e4e7;
+		background: #18181b; border: 1px solid #3f3f46; border-radius: 8px; cursor: pointer;
+	}
+	#flux-val { font-family: ui-monospace, monospace; color: #67e8f9; }
+	#flux-pop { width: 190px; padding: 10px; }
+	#flux-pop label { display: block; font-size: 11px; color: #a1a1aa; margin-bottom: 6px; }
+	input[type=range] { width: 100%; accent-color: #22d3ee; cursor: pointer; }
+
+	#stage { position: absolute; top: 56px; left: 0; right: 0; bottom: 0; overflow: hidden; cursor: crosshair; }
+	#map { display: block; width: 100%; height: 100%; touch-action: none; }
+	#hint-text {
+		position: absolute; left: 16px; bottom: 16px; z-index: 10; pointer-events: none;
+		display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 11px; color: #a1a1aa;
+		background: rgba(24, 24, 27, .85); border: 1px solid #3f3f4680; border-radius: 10px;
+	}
+	#hint-text::before {
+		content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22d3ee;
+		animation: ping 1.4s ease-in-out infinite;
+	}
+	@keyframes ping { 50% { opacity: .25; } }
+
+	#stats {
+		position: absolute; top: 68px; left: 16px; z-index: 10;
+		display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 400px);
+		padding: 9px 11px; font-size: 11px;
+		background: rgba(24, 24, 27, .88); backdrop-filter: blur(6px);
+		border: 1px solid #3f3f4680; border-radius: 12px;
+	}
+	.chip {
+		display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px;
+		background: #27272a; color: #d4d4d8;
+	}
+	.chip b { font-family: ui-monospace, monospace; color: #fff; font-weight: 600; }
+	.chip.over { background: #451a0340; border: 1px solid #f59e0b40; color: #fcd34d; }
+	.chip.conn { background: #08334440; border: 1px solid #06b6d440; color: #67e8f9; }
+	.chip.conc { background: #3b076440; border: 1px solid #a855f740; color: #d8b4fe; }
+	.chip.plain b { color: #4ade80; }
+	.chip.plain.cyan b { color: #22d3ee; }
+	.chip.plain.pink b { color: #f472b6; }
+	#glass-btn { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; font-weight: 600; }
+	#glass-btn.glass { background: #083344; border: 1px solid #06b6d480; color: #67e8f9; }
+	#glass-btn.metal { background: #451a03; border: 1px solid #f59e0b80; color: #fcd34d; }
+	#drivers-active { font-size: 10px; color: #a1a1aa; display: flex; align-items: center; gap: 5px; }
+	#drivers-active::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+
+	#inspector {
+		position: absolute; top: 68px; right: 16px; z-index: 30; width: 330px;
+		max-height: calc(100vh - 88px); overflow-y: auto;
+		background: rgba(24, 24, 27, .94); backdrop-filter: blur(10px);
+		border: 1px solid #3f3f46cc; border-radius: 16px; padding: 15px;
+		box-shadow: 0 20px 50px #000a;
+	}
+	#inspector[hidden] { display: none; }
+	.insp-head { display: flex; align-items: center; gap: 9px; padding-bottom: 11px; border-bottom: 1px solid #27272a; }
+	.insp-dot { width: 14px; height: 14px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf880; flex: none; }
+	.insp-title { flex: 1; min-width: 0; }
+	.insp-title b { display: block; font-size: 13px; color: #fff; }
+	.insp-title i { font-style: normal; font: 10px ui-monospace, monospace; color: #a1a1aa; }
+	.icon-btn.plain { background: none; border: 0; color: #a1a1aa; }
+	.insp-sec { padding: 11px 0; border-bottom: 1px solid #27272a; }
+	.insp-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #d4d4d8; margin-bottom: 7px; }
+	.insp-row b { font-family: ui-monospace, monospace; font-weight: 600; }
+	.sky { color: #7dd3fc; } .green { color: #86efac; } .pink { color: #f9a8d4; }
+	.btn-row { display: flex; gap: 6px; margin-top: 9px; }
+	.btn-row button {
+		flex: 1; padding: 6px 8px; font-size: 11px; font-weight: 500; border-radius: 7px;
+		background: #27272a; color: #d4d4d8; border: 1px solid #3f3f46;
+	}
+	.btn-row button:hover { background: #3f3f46; }
+	.btn-row button.grow { flex: 2; }
+	.btn-row button.rose { color: #fda4af; border-color: #9f123960; background: #4c051960; }
+	.btn-row button.rose:hover { background: #4c0519; }
+	.btn-row button.driver-on, .btn-row button.rose.on { background: #4c0519; border-color: #f43f5e80; color: #fda4af; }
+	.hint-note {
+		margin: 9px 0 0; padding: 6px 8px; font-size: 10px; color: #7dd3fc;
+		background: #08334440; border: 1px solid #155e7560; border-radius: 6px;
+	}
+	.insp-label { display: block; font-size: 11px; font-weight: 600; color: #a1a1aa; margin-bottom: 7px; }
+	.empty-note {
+		margin: 0; padding: 8px; font-size: 11px; color: #71717a; text-align: center;
+		background: #18181b80; border: 1px dashed #3f3f46; border-radius: 7px;
+	}
+	.mat-box { padding: 8px; background: #09090b80; border: 1px solid #27272a; border-radius: 8px; }
+	.mat-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-bottom: 6px; font-size: 10px; }
+	.mat-row:last-child { margin-bottom: 0; }
+	.mat-name { display: flex; align-items: center; gap: 5px; color: #fff; }
+	.mat-name i { width: 8px; height: 8px; border-radius: 50%; }
+	.mat-amt { font-family: ui-monospace, monospace; color: #a1a1aa; }
+	.mat-bar { grid-column: 1 / -1; height: 4px; background: #27272a; border-radius: 2px; overflow: hidden; }
+	.mat-bar i { display: block; height: 100%; border-radius: 2px; transition: width .2s; }
+	.rel-item {
+		display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px;
+		padding: 8px; margin-bottom: 6px; font-size: 11px; text-align: left;
+		background: #27272a66; border: 1px solid #3f3f4680; border-radius: 8px;
+	}
+	.rel-item:hover { background: #27272a; }
+	.rel-main b { display: block; font-weight: 600; color: #fff; }
+	.rel-main i { font-style: normal; font-size: 10px; color: #a1a1aa; text-transform: capitalize; }
+	.rel-freq { font: 10px ui-monospace, monospace; color: #a1a1aa; }
+	.snap-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 10px; }
+	.snap-name { flex: 1; min-width: 0; color: #a1a1aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.snap-btn { padding: 3px 8px; font-size: 10px; border-radius: 5px; }
+	.snap-btn.touch { background: #0c4a6e; color: #7dd3fc; border: 1px solid #075985; }
+	.snap-btn.conc { background: #3b0764; color: #d8b4fe; border: 1px solid #6b21a8; }
+	.snap-btn:hover { filter: brightness(1.25); }
+	.insp-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; }
+	.insp-foot button { padding: 7px 11px; font-size: 12px; border-radius: 8px; color: #fda4af; border: 1px solid #9f123960; }
+	.insp-foot button:hover { background: #4c0519; }
+	.gear-id { font: 10px ui-monospace, monospace; color: #71717a; }
+
+	.overlay {
+		position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+		padding: 20px; background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px);
+	}
+	.overlay[hidden] { display: none; }
+	.sheet {
+		width: 100%; max-width: 640px; max-height: 85vh; display: flex; flex-direction: column;
+		background: #18181b; border: 1px solid #3f3f46; border-radius: 16px; overflow: hidden;
+		box-shadow: 0 30px 70px #000c;
+	}
+	.sheet-head {
+		display: flex; align-items: center; justify-content: space-between; gap: 10px;
+		padding: 15px 17px; border-bottom: 1px solid #27272a;
+	}
+	.sheet-head h2 { margin: 0; font-size: 15px; color: #fff; }
+	.sheet-head p { margin: 3px 0 0; font-size: 11px; color: #a1a1aa; }
+	.sheet-body { padding: 15px 17px; overflow-y: auto; }
+	.preset-card {
+		display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 14px;
+		padding: 14px; margin-bottom: 10px; text-align: left;
+		background: #18181b66; border: 1px solid #27272a; border-radius: 12px;
+	}
+	.preset-card:hover { background: #27272a66; border-color: #3f3f46; }
+	.preset-card.active { background: #27272a; border-color: #06b6d480; box-shadow: 0 0 0 1px #06b6d440, 0 8px 20px #0891b222; }
+	.preset-title { display: block; font-size: 13px; font-weight: 600; color: #fff; }
+	.preset-active {
+		display: none; margin-left: 8px; padding: 1px 7px; font: 9px ui-monospace, monospace; font-style: normal;
+		color: #67e8f9; background: #083344; border: 1px solid #155e75; border-radius: 999px;
+	}
+	.preset-card.active .preset-active { display: inline-block; }
+	.preset-sub { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; color: #fbbf24; }
+	.preset-desc { display: block; margin-top: 5px; font-size: 11px; color: #a1a1aa; line-height: 1.5; }
+	.preset-meta { display: block; margin-top: 6px; font-size: 10px; color: #71717a; text-transform: capitalize; }
+	.preset-load {
+		flex: none; padding: 8px 13px; font-size: 11px; font-weight: 600; border-radius: 8px;
+		background: #27272a; border: 1px solid #3f3f46; color: #e4e4e7;
+	}
+	.preset-card.active .preset-load { background: #0891b2; border-color: #06b6d4; color: #fff; }
+	.sheet-foot {
+		display: flex; gap: 14px; padding: 11px 17px; font-size: 10px; color: #a1a1aa;
+		background: #09090b; border-top: 1px solid #27272a;
+	}
+	.help-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+	.help-card { padding: 12px; background: #27272a40; border: 1px solid #3f3f4660; border-radius: 10px; }
+	.help-card b { display: block; margin-bottom: 5px; font-size: 12px; }
+	.help-card.amber b { color: #fcd34d; } .help-card.sky b { color: #7dd3fc; } .help-card.purple b { color: #d8b4fe; }
+	.help-card p { margin: 0; font-size: 11px; color: #a1a1aa; line-height: 1.5; }
+	.help-block { padding: 12px; margin-bottom: 14px; background: #27272a40; border: 1px solid #3f3f4660; border-radius: 10px; }
+	.help-block h3 { margin: 0 0 6px; font-size: 12px; color: #f472b6; text-transform: uppercase; letter-spacing: .08em; }
+	.help-block p { margin: 0 0 8px; font-size: 11px; color: #d4d4d8; line-height: 1.55; }
+	.help-block code { font: 11px ui-monospace, monospace; color: #67e8f9; }
+	.help-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; font-size: 11px; color: #a1a1aa; }
+	.help-keys div { padding: 8px; background: #18181b; border: 1px solid #27272a; border-radius: 7px; }
+	.help-keys b { color: #fff; }
+	.sheet-foot.end { justify-content: flex-end; }
+	.sheet-foot button { padding: 8px 16px; font-size: 12px; font-weight: 600; border-radius: 8px; background: #0891b2; color: #fff; }
+	.sheet-foot button:hover { background: #06b6d4; }
+</style>
+</head>
+<body>
+<header id="topbar">
+	<div class="tb-group">
+		<div class="brand">
+			<div class="brand-mark">✥</div>
+			<div>
+				<div class="brand-name">ARCANE GEARWORKS <span class="proto">Prototype</span></div>
+				<div class="brand-sub">Map Gears Drawing & Material Flux</div>
+			</div>
+		</div>
+		<button class="btn" id="btn-presets" title="Open game scene presets">📂 Presets</button>
+	</div>
+
+	<div class="tb-group">
+		<div class="seg">
+			<button class="btn on" id="mode-draw" title="Press Draw: Click or drag to place mystical material onto map & gear surfaces">✎ Draw</button>
+			<button class="btn sel" id="mode-select" title="Select & Move: Click top gear, scroll wheel to adjust frequency, drag to move">✥ Interact / Move</button>
+		</div>
+		<div id="palette-row"></div>
+		<div class="dropdown" id="add-wrap">
+			<button class="btn" id="add-btn" title="Add a new gear circle to map">＋ Add Gear</button>
+			<div class="menu" id="add-menu" hidden>
+				<button data-size="small">Small Pinion <i>r: 50</i></button>
+				<button data-size="medium">Medium Wheel <i>r: 85</i></button>
+				<button data-size="large">Large Ring <i>r: 120</i></button>
+			</div>
+		</div>
+	</div>
+
+	<div class="tb-group">
+		<button class="icon-btn green" id="btn-play" title="Pause / play kinematics"><span id="play-icon">⏸</span></button>
+		<div class="dropdown" id="flux-wrap">
+			<button class="icon-btn" id="btn-speed" title="Adjust material redistribution diffusion flux rate">⚙ <span id="flux-val">1.0x</span></button>
+			<div class="menu" id="flux-pop" hidden>
+				<label for="flux-slider">Flux Rate</label>
+				<input type="range" id="flux-slider" min="0.2" max="3" step="0.1" value="1">
+			</div>
+		</div>
+		<button class="icon-btn on" id="btn-flux" title="Toggle Hidden Background Flux (magical underground veins)">✦</button>
+		<select id="theme-select" title="Change game background theme">
+			<option value="arcane-cartography">Arcane Cartography</option>
+			<option value="celestial-astrolabe">Celestial Astrolabe</option>
+			<option value="clockwork-blueprint">Clockwork Blueprint</option>
+			<option value="dungeon-forge">Dungeon Forge Core</option>
+		</select>
+		<button class="icon-btn" id="btn-sound" title="Mute / enable sound">♪</button>
+		<button class="icon-btn" id="btn-reset" title="Reset current scene">↺</button>
+		<button class="icon-btn amber" id="btn-help" title="Open game mechanics guide">?</button>
+	</div>
+</header>
+
+<div id="stats">
+	<span class="chip">Total: <b id="st-total">0</b></span>
+	<span class="chip over" title="Overlapped gears: circles intersect. Materials redistribute between them additively!">Overlapped: <b id="st-over">0</b></span>
+	<span class="chip conn" title="Connected (touch rim): rims touch, rotate opposite according to gear ratio (-r1/r2)">Connected: <b id="st-conn">0</b></span>
+	<span class="chip conc" title="Concentric (>30% size diff): shared axis, locked to rotate together at same freq">Concentric: <b id="st-conc">0</b></span>
+	<span class="chip plain" title="Average Gear Radius">Avg Size: <b id="st-size">0px</b></span>
+	<span class="chip plain cyan" title="Average Rotation Speed (angular velocity)">Avg Speed: <b id="st-speed">0 rad/s</b></span>
+	<span class="chip plain pink" title="Total Stored Magical Material across all gears">Flux Mat: <b id="st-mat">0</b></span>
+	<button id="glass-btn" class="glass" title="Toggle gear visual style between transparent glass and opaque polished brass"><span id="glass-label">Glass Transparent</span></button>
+	<span id="drivers-active" hidden></span>
+</div>
+
+<main id="stage">
+	<canvas id="map"></canvas>
+	<div id="hint-text">Press & Hold to Draw Material on Gears</div>
+</main>
+
+<aside id="inspector" hidden></aside>
+
+<div class="overlay" id="modal-presets" hidden>
+	<div class="sheet">
+		<div class="sheet-head">
+			<div>
+				<h2>Game Art & Mechanism Presets</h2>
+				<p>Select an interactive layout demonstrating gear kinematics and alchemical flux</p>
+			</div>
+			<button class="icon-btn plain" data-close title="Close">✕</button>
+		</div>
+		<div class="sheet-body" id="presets-list"></div>
+		<div class="sheet-foot">
+			<span>Overlap: redistributes material</span><span>·</span>
+			<span>Touch rim: opposite gear ratio</span><span>·</span>
+			<span>Concentric: locked same speed</span>
+		</div>
+	</div>
+</div>
+
+<div class="overlay" id="modal-help" hidden>
+	<div class="sheet">
+		<div class="sheet-head">
+			<div>
+				<h2>Prototype Design & Mechanics Guide</h2>
+				<p>Interactive physics & alchemical material conversion prototype for game development</p>
+			</div>
+			<button class="icon-btn plain" data-close title="Close">✕</button>
+		</div>
+		<div class="sheet-body">
+			<div class="help-grid">
+				<div class="help-card amber"><b>Overlapped</b><p>Circles intersect. Redistributes material between gears if one has material and the other has less. Additive blending preserves total color intensity!</p></div>
+				<div class="help-card sky"><b>Touch Rim (Connected)</b><p>Rims touch and mesh. Connected gears rotate in opposite directions inversely proportional to gear ratio (-r1/r2).</p></div>
+				<div class="help-card purple"><b>Concentric (&gt;30% Diff)</b><p>Nested on the same central shaft with &gt;30% size difference. Locked to rotate together with identical frequency.</p></div>
+			</div>
+			<div class="help-block">
+				<h3>Material Storage & Additive Color Redistribution</h3>
+				<p>Each gear stores mystical materials (Aether, Brimstone, Vitriol, etc.) on its surface. When gears overlap, diffusion flux moves material from higher concentration to lower.</p>
+				<p>Render: <code>ctx.globalCompositeOperation = 'lighter'</code> (additive blending). As material transfers, the total color sum in the intersection region remains visually identical, creating physically consistent magic illumination.</p>
+			</div>
+			<div class="help-block">
+				<h3 style="color:#4ade80">UI Controls & Gestures</h3>
+				<div class="help-keys">
+					<div><b>Press Draw</b><br>Select a material and click or drag over the map or gear surfaces to deposit fluid essence.</div>
+					<div><b>Hover & Top Gear Selection</b><br>Hovering highlights the gear rim. Clicking selects the top-most gear. A 180ms grace delay prevents accidental draw splashes.</div>
+					<div><b>Mouse Wheel & 2-Finger Gesture</b><br>Scroll the wheel or pinch/twist over any gear to tune its rotation frequency.</div>
+					<div><b>Glass vs Opaque</b><br>Gears default to translucent frosted glass so the background and hidden flux show through.</div>
+					<div><b>Keys</b><br>Space pause · D draw · S select · G glass · F flux · 1-6 materials · Esc deselect.</div>
+					<div><b>Shift + Drag</b><br>While moving a gear, hold Shift to snap it to rim-touch or concentric positions.</div>
+				</div>
+			</div>
+		</div>
+		<div class="sheet-foot end">
+			<button data-close>Got it, Let's Prototype</button>
+		</div>
+	</div>
+</div>
+
+<script src="materials.js"></script>
+<script src="presets.js"></script>
+<script src="gearMath.js"></script>
+<script src="gearRenderer.js"></script>
+<script src="mapBackgrounds.js"></script>
+<script src="audio.js"></script>
+<script src="canvas.js"></script>
+<script src="toolbar.js"></script>
+<script src="stats.js"></script>
+<script src="inspector.js"></script>
+<script src="modals.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aetherworks — Gear Atlas</title>
+<style>
+	* { box-sizing: border-box; }
+	body {
+		margin: 0; height: 100vh; display: flex; flex-direction: column;
+		background: #060a12; color: #cbd5e1;
+		font: 13px/1.45 system-ui, -apple-system, sans-serif;
+	}
+	button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+	header {
+		display: flex; align-items: center; justify-content: space-between; gap: 12px;
+		padding: 8px 14px; background: #0a101c; border-bottom: 1px solid #ffffff14;
+	}
+	.brand { display: flex; align-items: center; gap: 10px; }
+	.brand-mark {
+		width: 34px; height: 34px; display: grid; place-items: center; font-size: 18px;
+		border: 1px solid #fde68a44; border-radius: 8px; color: #fde68a;
+		background: linear-gradient(135deg, #fde68a26, #67e8f90d);
+		animation: spin 18s linear infinite;
+	}
+	@keyframes spin { to { transform: rotate(360deg); } }
+	.brand h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .16em; color: #f1f5f9; }
+	.brand h1 span { color: #fde68a80; }
+	.brand p { margin: 0; font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: #64748b; }
+	.hdr-badges { display: flex; gap: 6px; align-items: center; }
+	.badge {
+		font: 10px ui-monospace, monospace; padding: 4px 9px; color: #94a3b8;
+		border: 1px solid #ffffff1a; background: #ffffff08; border-radius: 4px;
+	}
+	.badge.live { color: #6ee7b7; border-color: #6ee7b740; background: #6ee7b70d; }
+	.badge.live.is-paused { color: #fde68a; border-color: #fde68a40; background: #fde68a0d; }
+	.badge .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; }
+	.live .dot { animation: pulse 1.6s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: .3; } }
+	main {
+		flex: 1; min-height: 0; display: grid;
+		grid-template-columns: 248px minmax(0, 1fr) 282px;
+	}
+	aside { overflow-y: auto; background: #0a101b; }
+	aside.left { border-right: 1px solid #ffffff12; }
+	aside.right { border-left: 1px solid #ffffff12; }
+	.sec { border-bottom: 1px solid #ffffff12; padding: 14px 15px; }
+	.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+	.sec-title { font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: #94a3b8; }
+	.tag { font: 9px ui-monospace, monospace; padding: 1px 6px; border: 1px solid #ffffff1a; border-radius: 4px; color: #64748b; }
+	#draw-btn {
+		display: flex; width: 100%; align-items: center; justify-content: space-between;
+		padding: 11px 12px; border: 1px solid #ffffff1a; border-radius: 9px; background: #ffffff05; text-align: left;
+	}
+	#draw-btn.is-on { border-color: #67e8f966; background: #67e8f91a; color: #cffafe; }
+	#draw-btn b { display: block; font-size: 12px; letter-spacing: .06em; }
+	#draw-btn i { display: block; font-style: normal; font-size: 10px; color: #64748b; }
+	#draw-btn .dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+	#draw-btn.is-on .dot { background: #67e8f9; box-shadow: 0 0 10px 2px #67e8f999; }
+	.caps { font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: #64748b; margin: 14px 0 7px; }
+	#palette-row { display: flex; gap: 7px; }
+	#palette-row button {
+		flex: 1; height: 30px; border: 1px solid #ffffff1a; border-radius: 7px;
+		transition: transform .1s;
+	}
+	#palette-row button.is-on { border-color: #ffffffb3; transform: scale(1.08); box-shadow: 0 0 14px #ffffff33; }
+	.slider-row { display: flex; justify-content: space-between; font-size: 10px; color: #64748b; margin-top: 12px; }
+	.slider-row output { font-family: ui-monospace, monospace; color: #a5f3fc; }
+	input[type=range] { width: 100%; margin-top: 6px; accent-color: #67e8f9; }
+	.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid #ffffff1a; border-radius: 8px; background: #0006; }
+	.seg button { padding: 6px 0; font-size: 11px; border-radius: 6px; color: #64748b; }
+	.seg button.is-on { background: #67e8f926; color: #cffafe; }
+	.seg button#seg-opaque.is-on { background: #fde68a26; color: #fef3c7; }
+	.tgl {
+		display: flex; width: 100%; align-items: center; gap: 10px;
+		padding: 8px; border-radius: 8px; text-align: left;
+	}
+	.tgl:hover { background: #ffffff0a; }
+	.tgl .tico {
+		width: 27px; height: 27px; display: grid; place-items: center; flex: none;
+		border: 1px solid #ffffff1a; border-radius: 6px; background: #ffffff05; color: #64748b; font-size: 13px;
+	}
+	.tgl.is-on .tico { border-color: #67e8f94d; background: #67e8f91a; color: #a5f3fc; }
+	.tgl .tinfo { flex: 1; min-width: 0; }
+	.tgl .tinfo b { display: block; font-size: 12px; font-weight: 500; color: #e2e8f0; }
+	.tgl .tinfo i { display: block; font-style: normal; font-size: 10px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sw { width: 27px; height: 16px; border-radius: 8px; background: #334155; position: relative; flex: none; transition: background .15s; }
+	.sw i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+	.tgl.is-on .sw { background: #22d3eeb3; }
+	.tgl.is-on .sw i { left: 13px; }
+	.hz-row { display: flex; align-items: center; gap: 8px; }
+	.hz-row .hz { flex: 1; font: 22px ui-monospace, monospace; color: #f1f5f9; }
+	.hz-row button {
+		width: 27px; height: 27px; border: 1px solid #ffffff1a; border-radius: 6px; color: #94a3b8;
+	}
+	.hz-row button:hover { border-color: #ffffff40; color: #fff; }
+	.hz-cap { font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: #64748b; }
+	.muted { color: #64748b; }
+	.small { font-size: 10px; }
+	.caps2 { font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: #64748b; margin: 12px 0 6px; }
+	.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+	.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+	.pill {
+		padding: 7px 4px; font-size: 10px; border: 1px solid #ffffff1a; border-radius: 6px;
+		background: #ffffff05; color: #94a3b8;
+	}
+	.pill:hover { border-color: #ffffff40; color: #e2e8f0; }
+	.pill.is-on { border-color: #fde68a59; background: #fde68a1a; color: #fef3c7; }
+	.pill.wide { display: flex; align-items: center; justify-content: center; gap: 6px; }
+	#stage { position: relative; min-height: 440px; background: #060a12; overflow: hidden; }
+	#stage-inner { position: absolute; inset: 0; }
+	#atlas { display: block; width: 100%; height: 100%; touch-action: none; }
+	#atlas.draw { cursor: crosshair; }
+	.stage-tag {
+		position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; gap: 6px;
+		pointer-events: none;
+	}
+	.stage-tag span {
+		width: fit-content; padding: 3px 8px; font: 9px ui-monospace, monospace; letter-spacing: .12em;
+		text-transform: uppercase; color: #94a3b8; background: #000a; border: 1px solid #ffffff1a; border-radius: 4px;
+	}
+	#badge-sel { color: #a5f3fc; border-color: #67e8f933; text-transform: none; }
+	.stage-hints {
+		position: absolute; left: 14px; right: 14px; bottom: 14px;
+		display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+	}
+	.stage-hints .hint, .legend {
+		padding: 5px 9px; font: 9px ui-monospace, monospace; letter-spacing: .1em;
+		color: #94a3b8; background: #000c; border: 1px solid #ffffff1a; border-radius: 4px;
+	}
+	.legend { display: flex; gap: 10px; }
+	.legend .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+	#toast {
+		position: absolute; left: 50%; top: 18px; transform: translateX(-50%);
+		padding: 6px 15px; font: 10px ui-monospace, monospace; color: #cffafe;
+		background: #0c1a27e6; border: 1px solid #67e8f940; border-radius: 999px;
+		opacity: 0; transition: opacity .2s; pointer-events: none;
+	}
+	#toast.is-on { opacity: 1; }
+	.stat2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+	.stat {
+		padding: 9px 10px; border: 1px solid #ffffff14; border-radius: 8px; background: #ffffff05;
+	}
+	.stat p { margin: 0; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #64748b; }
+	.stat b { display: block; margin-top: 3px; font: 16px ui-monospace, monospace; font-weight: 500; color: #f1f5f9; }
+	.stat b i { font-style: normal; font-size: 10px; color: #64748b; margin-left: 3px; }
+	.rel-row { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 11px; color: #94a3b8; }
+	.rel-row .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+	.rel-row .pairs { margin-left: auto; font-family: ui-monospace, monospace; color: #e2e8f0; }
+	.rel-row .gs { width: 30px; text-align: right; font: 10px ui-monospace, monospace; color: #64748b; }
+	.total-row {
+		display: flex; justify-content: space-between; margin-top: 12px; padding: 7px 9px;
+		border: 1px solid #ffffff10; background: #0006; border-radius: 6px; font-size: 10px; color: #64748b;
+	}
+	.total-row b { font: 11px ui-monospace, monospace; color: #a5f3fc; }
+	.surf-head { display: flex; align-items: center; gap: 9px; }
+	.surf-id {
+		width: 32px; height: 32px; display: grid; place-items: center; flex: none;
+		font: 11px ui-monospace, monospace; border: 1px solid; border-radius: 6px;
+	}
+	.line { margin: 0; font-size: 11px; color: #e2e8f0; }
+	.bars { margin-top: 12px; }
+	.bar-row { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+	.bar-row .ch { width: 12px; font: 9px ui-monospace, monospace; text-transform: uppercase; color: #64748b; }
+	.bar { flex: 1; height: 5px; background: #ffffff10; border-radius: 3px; overflow: hidden; }
+	.bar i { display: block; height: 100%; border-radius: 3px; transition: width .15s; }
+	.bar-row .num { width: 30px; text-align: right; font: 9px ui-monospace, monospace; color: #94a3b8; }
+	.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+	.chip {
+		padding: 3px 6px; font: 9px ui-monospace, monospace; color: #94a3b8;
+		border: 1px solid #ffffff1a; background: #ffffff08; border-radius: 4px;
+	}
+	.chip b.mesh { color: #67e8f9; }
+	.chip b.overlap { color: #c4b5fd; }
+	.chip b.concentric { color: #fde68a; }
+	.family {
+		display: flex; width: 100%; align-items: center; gap: 7px; margin-top: 4px;
+		padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; text-align: left;
+	}
+	.family:hover { background: #ffffff08; }
+	.family.is-sel { border-color: #ffffff33; background: #ffffff0d; }
+	.family .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+	.family .fname { flex: 1; font-size: 10px; color: #94a3b8; }
+	.family .fcount { font: 9px ui-monospace, monospace; color: #64748b; }
+	.family .fhz { width: 52px; text-align: right; font: 9px ui-monospace, monospace; color: #cbd5e1; }
+	.notes { margin: 0; padding: 0; list-style: none; }
+	.notes li { margin-top: 7px; font-size: 10px; line-height: 1.5; color: #64748b; }
+	footer {
+		display: none; justify-content: space-between; padding: 6px 16px;
+		background: #080d17; border-top: 1px solid #ffffff12;
+		font: 9px ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #475569;
+	}
+	@media (min-width: 1024px) { footer { display: flex; } }
+	@media (max-width: 1023px) {
+		main { grid-template-columns: 1fr; }
+		#stage { order: -1; }
+		aside.left, aside.right { border: 0; border-top: 1px solid #ffffff12; }
+	}
+</style>
+</head>
+<body>
+<header>
+	<div class="brand">
+		<div class="brand-mark">⚙</div>
+		<div>
+			<h1>AETHERWORKS <span>/</span> GEAR ATLAS</h1>
+			<p>Material conversion study · prototype 04</p>
+		</div>
+	</div>
+	<div class="hdr-badges">
+		<span class="badge"><b id="hdr-families">0</b> FAMILIES</span>
+		<span class="badge"><b id="hdr-gears">0</b> GEARS</span>
+		<span class="badge live" id="hdr-status"><span class="dot"></span><span id="hdr-status-text">RUNNING</span></span>
+		<span class="badge" id="hdr-fps">60 FPS</span>
+	</div>
+</header>
+
+<main>
+	<aside class="left">
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Drawing</span><span class="tag">INPUT</span></div>
+			<button id="draw-btn">
+				<span><b id="draw-label">DRAW ACTIVE</b><i id="draw-sub">Press map to deposit material</i></span>
+				<span class="dot"></span>
+			</button>
+			<p class="caps">Material pigment</p>
+			<div id="palette-row"></div>
+			<div class="slider-row"><span>Puddle radius</span><output id="brush-val">38px</output></div>
+			<input type="range" id="brush" min="12" max="90" value="38">
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Gear surface</span><span class="tag">RENDER</span></div>
+			<div class="seg">
+				<button id="seg-glass">Glass</button>
+				<button id="seg-opaque">Opaque</button>
+			</div>
+			<button class="tgl" id="tg-links">
+				<span class="tico">↔</span>
+				<span class="tinfo"><b>Axis connections</b><i>Dashed links on active family</i></span>
+				<span class="sw"><i></i></span>
+			</button>
+			<button class="tgl" id="tg-flux">
+				<span class="tico">〜</span>
+				<span class="tinfo"><b>Background flux</b><i>Hidden energy seeps into gears</i></span>
+				<span class="sw"><i></i></span>
+			</button>
+			<button class="tgl" id="tg-ids">
+				<span class="tico">№</span>
+				<span class="tinfo"><b>Gear indices</b><i>Show G01, G02 … labels</i></span>
+				<span class="sw"><i></i></span>
+			</button>
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Selected gear</span><span class="tag" id="sel-tag">NONE</span></div>
+			<div id="sel-controls" hidden>
+				<div class="hz-row">
+					<span class="hz" id="sel-hz">+0.000</span>
+					<span class="hz-cap">turns / sec</span>
+				</div>
+				<div class="hz-row" style="margin-top:8px">
+					<button id="freq-minus">−</button>
+					<input type="range" id="freq-slider" min="-2.4" max="2.4" step="0.01" value="0">
+					<button id="freq-plus">+</button>
+				</div>
+				<p class="muted small" style="margin-bottom:0">Wheel or pinch over the map to alter tempo. Meshed gears counter-rotate by radius ratio; concentric gears share tempo.</p>
+			</div>
+			<p id="sel-hint" class="muted" style="font-size:11px">Press a gear to inspect and tune its frequency.</p>
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Map state</span><span class="tag">PRESET</span></div>
+			<div class="grid3">
+				<button class="pill" data-layout="0">Workshop</button>
+				<button class="pill" data-layout="1">Orrery</button>
+				<button class="pill" data-layout="2">Cascade</button>
+			</div>
+			<div class="grid2" style="margin-top:8px">
+				<button class="pill wide" id="clear-btn">Clear</button>
+				<button class="pill wide" id="regen-btn">Regenerate</button>
+			</div>
+			<button class="pill wide" id="pause-btn" style="width:100%;margin-top:6px"><span id="pause-label">Pause rotation</span></button>
+		</section>
+	</aside>
+
+	<section id="stage">
+		<div id="stage-inner"><canvas id="atlas"></canvas></div>
+		<div class="stage-tag">
+			<span id="badge-atlas">Atlas / Workshop</span>
+			<span>additive color · conservation on overlap</span>
+			<span id="badge-sel" hidden>SELECTED</span>
+		</div>
+		<div class="stage-hints">
+			<span class="hint" id="hint-text">CLICK TO DEPOSIT · DRAG TO PAINT · 2-FINGER TO TUNE</span>
+			<span class="legend">
+				<span><span class="dot" style="background:#7fe4ff"></span>mesh</span>
+				<span><span class="dot" style="background:#c9a1ff"></span>overlap</span>
+				<span><span class="dot" style="background:#ffc46b"></span>concentric</span>
+			</span>
+		</div>
+		<div id="toast"></div>
+	</section>
+
+	<aside class="right">
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Atlas telemetry</span><span class="tag">LIVE</span></div>
+			<div class="stat2">
+				<div class="stat"><p>Average size</p><b><span id="tele-size">0</span><i>u</i></b></div>
+				<div class="stat"><p>Avg rotation</p><b><span id="tele-speed">0</span><i>Hz</i></b></div>
+			</div>
+			<div class="rel-row"><span class="dot" style="background:#7fe4ff;box-shadow:0 0 7px #7fe4ff"></span>Connected / meshed<span class="pairs"><span id="mesh-pairs">0</span> pairs</span><span class="gs" id="mesh-gears">0g</span></div>
+			<div class="rel-row"><span class="dot" style="background:#c9a1ff;box-shadow:0 0 7px #c9a1ff"></span>Overlapped<span class="pairs"><span id="overlap-pairs">0</span> pairs</span><span class="gs" id="overlap-gears">0g</span></div>
+			<div class="rel-row"><span class="dot" style="background:#ffc46b;box-shadow:0 0 7px #ffc46b"></span>Concentric<span class="pairs"><span id="conc-pairs">0</span> pairs</span><span class="gs" id="conc-gears">0g</span></div>
+			<div class="total-row"><span>Stored colour amount</span><b id="tele-material">0</b></div>
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Selected surface</span><span class="tag" id="surf-tag">—</span></div>
+			<div id="surf-body"><p class="muted">Nothing selected.</p></div>
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Mechanical families</span><span class="tag" id="families-tag">0</span></div>
+			<div id="families-list"></div>
+		</section>
+
+		<section class="sec">
+			<div class="sec-head"><span class="sec-title">Field notes</span><span class="tag">HELP</span></div>
+			<ul class="notes">
+				<li>· Press a gear to select; drawing starts after a short charge delay.</li>
+				<li>· Empty overlapping surfaces receive an equal share of deposited colour.</li>
+				<li>· Additive blending keeps the combined colour amount intact.</li>
+				<li>· Wheel = tempo step, Shift+wheel = fine step, pinch = ratio.</li>
+				<li>· Keys: D draw · G glass · L links · Space pause · C clear.</li>
+			</ul>
+		</section>
+	</aside>
+</main>
+
+<footer>
+	<span>Aetherworks · material conversion / hidden flux study</span>
+	<span>Glass surfaces transmit background · additive overlap conserves pigment</span>
+</footer>
+
+<script src="gears.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+<script src="input.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
