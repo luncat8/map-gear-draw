@@ -1,4 +1,13 @@
-# Browser validation in minimal Linux sandboxes
+# Agent findings, pitfalls and skills
+
+## Reading files from an arbitrary commit
+
+The sandbox allows only github.com, api.github.com and codeload.github.com. To read files from a
+commit that is not checked out, use the contents API (`/repos/<owner>/<repo>/contents/<path>?ref=<sha>`,
+base64 `content`) or the codeload tarball; `curl https://raw.githubusercontent.com/...` fails with
+SSL error 35.
+
+## Chromium NSS libraries in minimal sandboxes
 
 The `@sparticuz/chromium` npm package includes `al2023.tar.br` with NSS libraries. When its Chromium
 executable reports missing `libnspr4.so`/`libnss3.so`, inflate that archive with the package's `inflate`
