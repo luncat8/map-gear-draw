@@ -4,7 +4,8 @@
 	"scripts": {
 		"test": "node --test tests/*.test.js",
 		"test:browser": "node tests/browser-smoke.js",
-		"test:brush-lab": "node tests/brush-lab-browser.js"
+		"test:brush-lab": "node tests/brush-lab-browser.js",
+		"test:brush-shapes": "node tests/brush-shapes-browser.js"
 	},
 	"devDependencies": {
 		"@sparticuz/chromium": "^158.0.0",
