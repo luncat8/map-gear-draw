@@ -1,0 +1,61 @@
+/* owns: Atelier-based shape editor studies; edit for: plot affordances and responsive editing */
+.workspace { grid-template-columns: 200px minmax(260px, 1fr) 470px; min-height: 760px; }
+.editor { padding: 25px; }
+.design-options button { min-width: 178px; }
+.shape-intro { border-top: 1px solid var(--line); padding-top: 18px; }
+.shape-intro h3 { font: 21px var(--heading); letter-spacing: -.3px; }
+.shape-intro p { font-size: 11px; color: var(--muted); line-height: 1.8; margin-top: 10px; min-height: 40px; }
+.shape-preview-row { display: flex; gap: 10px; align-items: center; margin: 20px 0 24px; }
+.shape-preview-row .brush-preview { flex: 1; height: 68px; }
+.shape-preview-row #brush-preview { height: 66px; }
+#shape-play { font-size: 10px; min-width: 84px; padding: 10px 6px; }
+.shape-section { border-top: 1px solid var(--line); padding-top: 22px; }
+#live-sample { font: 9px monospace; letter-spacing: 0; color: var(--accent); }
+.plot-tools { display: flex; gap: 5px; margin: 17px 0 12px; }
+.plot-tools button { font-size: 9px; padding: 7px 9px; }
+#snap-mode { margin-right: auto; }
+#shape-plot { width: 100%; display: block; touch-action: none; overflow: visible; user-select: none; }
+.plot-paper { fill: var(--paper); }
+.grid-line { stroke: var(--line); stroke-width: 1; }
+.grid-line.vertical { stroke-dasharray: 3 5; }
+.axis-label { fill: var(--muted); font: 12px monospace; }
+.axis-title { fill: var(--muted); font: 10px Arial, sans-serif; letter-spacing: 1px; }
+.size-element { opacity: .45; stroke: transparent; stroke-width: 2; cursor: pointer; }
+.size-element.selected { opacity: .72; stroke: var(--accent); }
+.curve-line { stroke: var(--ink); stroke-width: 1.5; opacity: .65; pointer-events: none; }
+.color-element { cursor: pointer; stroke: var(--panel); stroke-width: 2; }
+.color-element.selected { stroke: var(--accent); }
+.element-duration { fill: #30372c; font: 9px monospace; }
+.plot-handle { cursor: ns-resize; outline: none; }
+.plot-handle.boundary { cursor: ew-resize; }
+body:not([data-study=ramps]) .plot-handle.point { cursor: move; }
+.hit-target { fill: transparent; stroke: none; }
+.handle-dot { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5; }
+.boundary .handle-dot { fill: var(--ink); stroke: var(--panel); }
+.plot-handle:hover .handle-dot, .plot-handle:focus .handle-dot { fill: var(--accent); stroke: var(--ink); stroke-width: 3; }
+.plot-handle:focus .hit-target { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 3; }
+.point-value { font: bold 12px monospace; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 5px; pointer-events: none; }
+.end-line { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; }
+.loop-cap { cursor: ew-resize; outline: none; }
+.loop-cap rect { fill: var(--tint); stroke: var(--accent); }
+.loop-cap text { fill: var(--accent); font: 12px monospace; pointer-events: none; }
+.loop-cap:focus rect, .loop-cap:hover rect { stroke-width: 3; }
+#shape-playhead { stroke: var(--ink); stroke-width: 1; pointer-events: none; opacity: .65; }
+.pencil-active { cursor: crosshair; }
+.sample-dot { fill: var(--ink); opacity: .5; pointer-events: none; }
+.plot-readout { font: 11px/1.7 monospace; color: var(--accent); background: var(--tint); padding: 10px 12px; border-radius: 4px; margin-top: 7px; }
+.paint-heading { display: flex; justify-content: space-between; font-size: 8px; letter-spacing: .8px; color: var(--muted); margin-top: 22px; }
+#shape-colors { display: flex; gap: 9px; margin: 13px 0 20px; align-items: center; }
+.shape-color { border-radius: 50%; width: 29px; height: 29px; padding: 0; border: 2px solid var(--panel); }
+.shape-color[aria-pressed=true] { outline: 1px solid var(--ink); outline-offset: 3px; border-color: var(--panel); }
+.off-color, .off-color[aria-pressed=true] { width: 42px; background: repeating-linear-gradient(130deg, transparent, transparent 4px, #8882 4px, #8882 5px), var(--off); color: var(--ink); border-radius: 4px; font-size: 10px; margin-left: 3px; }
+.shape-actions { display: flex; gap: 8px; }
+.shape-actions button { flex: 1; font-size: 10px; padding: 10px 5px; }
+.precision-note { font-size: 9px; color: var(--muted); line-height: 1.8; margin: 15px 0 22px; }
+.study-note { margin-top: 20px; display: grid; gap: 7px; padding: 15px; border: 1px solid var(--line); border-radius: 4px; font-size: 10px; line-height: 1.7; color: var(--muted); }
+.study-note strong { color: var(--accent); font-weight: 500; }
+[hidden] { display: none !important; }
+@media (min-width: 1600px) { .workspace { grid-template-columns: 220px minmax(300px, 1fr) 520px; } }
+@media (max-width: 1200px) { .workspace { grid-template-columns: 175px minmax(220px, 1fr) 405px; } .editor { padding: 22px 18px; } .design-options button { min-width: 148px; } .design-intro { max-width: 230px; } }
+@media (max-width: 1000px) { .workspace { grid-template-columns: 175px minmax(0, 1fr); } .editor { grid-column: 1 / 3; display: block; border-top: 1px solid var(--line); border-left: 0; padding: 25px; } #shape-plot { max-height: 420px; } .editor-heading, .shape-intro, .shape-preview-row, .shape-section, .editor > .property-row, .study-note, .editor-footer { max-width: 680px; margin-left: auto; margin-right: auto; } }
+@media (max-width: 620px) { .design-options button { min-width: 0; font-size: 10px; } .design-options small { font-size: 7px; } .design-intro { max-width: none; } .editor { padding: 23px 14px; } .shape-intro h3 { font-size: 22px; } .plot-tools { gap: 4px; } .plot-tools button { padding: 8px 5px; font-size: 8px; } .shape-color { width: 27px; height: 27px; } #shape-colors { gap: 8px; } .plot-readout { font-size: 10px; } .point-value { font-size: 14px; } }
