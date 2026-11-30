@@ -201,6 +201,10 @@ function inputDown(event) {
 		} else input.mode = 'idle';
 		return;
 	}
+	if (!hit) {
+		tools.selectSource(null);
+		inputSelect(null, now);
+	}
 	if (tools.active === 'move') {
 		tools.selectSource(null);
 		input.mode = 'pan';

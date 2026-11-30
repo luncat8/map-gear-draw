@@ -104,3 +104,18 @@ test('dragging the background pans the view in every tool', () => {
 	assert.equal(camera.x, -30, 'move tool pans even over a gear');
 	handlers.pointerup(pointer(110.5, 100.5));
 });
+
+test('touch on empty space clears gear and Living selection without disabling pan', () => {
+	reset();
+	tools.active = 'living';
+	tools.selected = {x: 100, y: 100};
+	handlers.pointerdown(pointer(100.5, 100.5, 'touch'));
+	handlers.pointerup(pointer(100.5, 100.5, 'touch'));
+	assert.equal(input.selected, gear);
+	handlers.pointerdown(pointer(0.5, 0.5, 'touch'));
+	assert.equal(tools.selected, null);
+	assert.equal(input.selected, null);
+	handlers.pointermove(pointer(10.5, 10.5, 'touch'));
+	assert.equal(camera.x, -10);
+	handlers.pointerup(pointer(10.5, 10.5, 'touch'));
+});

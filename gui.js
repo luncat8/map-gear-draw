@@ -61,7 +61,7 @@ function guiInit() {
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
-		['brush-controls', tools, 'flow', 'Ink flow', 0.05, 1, 0.05, 'paint'],
+		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 1, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
@@ -102,6 +102,7 @@ function guiInit() {
 	$('random-speeds').addEventListener('click', gears.randomizeSpeeds);
 	$('random-fill').addEventListener('click', tools.randomFill);
 	$('remove-source').addEventListener('click', tools.removeSelected);
+	$('auto-flow').addEventListener('click', tools.toggleAutoFlow);
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
@@ -142,6 +143,11 @@ function guiToolStatus() {
 	$('brush-animate').checked = editor.animate !== false;
 	brushEditor.refresh();
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
+	const autoFlow = living && tools.selected && tools.selected.autoFlow;
+	$('auto-flow').disabled = !living || !tools.selected;
+	$('auto-flow').setAttribute('aria-pressed', String(!!autoFlow));
+	$('auto-flow').textContent = autoFlow ? 'Auto flow: on' : 'Auto flow: off';
+	$('auto-flow-hint').textContent = autoFlow ? 'Flow follows surface speed; zero at the center or when rotation stops.' : (living && tools.selected ? 'Enable to scale flow with surface speed.' : 'Select a Living brush to scale flow with rotation.');
 	$('remove-source').disabled = !tools.selected;
 	$('clear-hint').hidden = !tools.sources.length;
 	$('clear-sources').disabled = !tools.sources.length;

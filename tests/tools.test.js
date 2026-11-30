@@ -219,7 +219,7 @@ test('six slots start randomized with one palette color each and reroll replaces
 	assert.equal(new Set(tools.slots.map(slot => slot.color)).size, tools.palette.length, 'one palette color per slot');
 	for (const slot of tools.slots) {
 		assert.ok(slot.size >= 8 && slot.size <= 160);
-		assert.ok(slot.flow >= 0.05 && slot.flow <= 1);
+		assert.ok(slot.flow >= 0.01 && slot.flow <= 0.03);
 		assert.ok(slot.timeline.segments.length >= 2, 'random envelopes keep at least two elements');
 		for (const segment of slot.timeline.segments) {
 			assert.ok(segment.duration >= 50);
@@ -249,4 +249,74 @@ test('selecting a slot switches the manual brush and applies to the selected liv
 	assert.equal(tools.editor(), tools.slots[3], 'the slot is the manual brush');
 	tools.selectSlot(3);
 	assert.equal(tools.editor(), tools.slots[3], 're-selecting the active slot without a selection is a no-op');
+});
+
+
+test('auto flow tracks surface speed, current target, brush size and stops at the center', () => {
+	reset();
+	const [a, b] = gears.items;
+	a.omega = 1;
+	b.omega = -2;
+	const source = toolsCreateSource(140, 100, a);
+	source.animate = false;
+	source.size = 40;
+	source.flow = 0.02;
+	tools.selectSource(source);
+	tools.toggleAutoFlow();
+	const flows = [];
+	const original = ink.paint;
+	ink.paint = (item, x, y, brush) => flows.push({item, flow: brush.flow});
+	try {
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).flow, 0.02);
+		a.omega = -2;
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).flow, 0.04, 'speed magnitude scales flow live');
+		source.size = 80;
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).flow, 0.02, 'wider brushes spread ink over longer');
+		source.target = b;
+		source.x = 340;
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).item, b);
+		assert.equal(flows.at(-1).flow, 0.02, 'explicit targets use their own speed');
+		source.target = null;
+		b.omega = 1;
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).flow, 0.01, 'manual sources use the topmost gear');
+		const count = flows.length;
+		source.x = 300;
+		tools.step(1 / 30);
+		b.omega = 0;
+		source.x = 340;
+		tools.step(1 / 30);
+		assert.equal(flows.length, count, 'no surface travel means no paint');
+		tools.toggleAutoFlow();
+		tools.step(1 / 30);
+		assert.equal(flows.at(-1).flow, 0.02, 'manual flow is preserved');
+	} finally { ink.paint = original; }
+});
+
+test('empty canvas clears source and gear selection before choosing a new slot', () => {
+	reset();
+	tools.select('living');
+	pressGated(120, 100);
+	const source = tools.selected;
+	assert.ok(source);
+	handlers.pointerdown(pointer(0, 0));
+	handlers.pointerup(pointer(0, 0));
+	assert.equal(tools.selected, null);
+	assert.equal(input.selected, null);
+	const oldSize = source.size;
+	tools.selectSlot(2);
+	assert.equal(source.size, oldSize, 'choosing a slot does not alter the old source');
+	pressGated(320, 100);
+	assert.equal(tools.sources.length, 2);
+	assert.equal(tools.selected.size, tools.slots[2].size);
+	tools.select('move');
+	input.selected = gears.items[0];
+	handlers.pointerdown(pointer(0, 0));
+	handlers.pointerup(pointer(0, 0));
+	assert.equal(tools.selected, null);
+	assert.equal(input.selected, null);
 });

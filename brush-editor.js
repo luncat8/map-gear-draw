@@ -146,7 +146,7 @@ function brushEditorRefresh() {
 	$('add-shape').disabled = segments.length >= 16 || segments[brushGraph.selected].duration < 100;
 	Array.from($('brush-slots').children).forEach((button, index) => {
 		const slot = tools.slots[index];
-		const label = Math.round(slot.size) + ' px · flow ' + Math.round(slot.flow * 100) + '% · ' + (slot.falloff === 'flat' ? 'firm' : 'soft');
+		const label = Math.round(slot.size) + ' px · flow ' + (Math.round(slot.flow * 1000) / 10) + '% · ' + (slot.falloff === 'flat' ? 'firm' : 'soft');
 		button.querySelector('.slot-dab').style.backgroundColor = slot.color;
 		button.querySelector('.slot-index').textContent = index + 1;
 		button.title = label;

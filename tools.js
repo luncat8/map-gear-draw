@@ -10,7 +10,7 @@ const tools = {
 	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
-	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected,
+	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
 	clearSources: toolsClearSources, deselect: toolsDeselect
 };
 
@@ -40,7 +40,7 @@ function toolsEditor() {
 
 // slot presets: one brush per palette color with randomized size, flow, edge and envelope
 function toolsCreateSlot(index) {
-	return {size: 12 + Math.floor(Math.random() * 77), flow: 0.05 * (5 + Math.floor(Math.random() * 11)),
+	return {size: 12 + Math.floor(Math.random() * 77), flow: 0.005 * (2 + Math.floor(Math.random() * 5)),
 		falloff: Math.random() < 0.5 ? 'cone' : 'flat', animate: true, color: tools.palette[index],
 		rgb: toolsHexRgb(tools.palette[index], new Float32Array(3)), timeline: toolsRandomTimeline(index)};
 }
@@ -118,7 +118,7 @@ function toolsFillGear(gear) {
 }
 
 function toolsCreateSource(x, y, target) {
-	const source = {x, y, target, rgb: new Float32Array(3)};
+	const source = {x, y, target, autoFlow: false, rgb: new Float32Array(3)};
 	toolsApplyBrush(tools.slots[tools.slot], source);
 	tools.sources.push(source);
 	return source;
@@ -127,6 +127,7 @@ function toolsCreateSource(x, y, target) {
 // stamps go through this preallocated wrapper so sampled color/size cost no allocation
 const toolsStampBrush = {size: 0, flow: 0, falloff: 'cone', animate: false, color: '', rgb: new Float32Array(3)};
 const toolsFillBrush = {rgb: new Float32Array(3)};
+const toolsAutoStampBrush = {size: 0, flow: 0, falloff: 'cone', rgb: null};
 
 // default envelope: four connected points, colors cycle through the shared palette
 function toolsDefaultTimeline() {
@@ -240,8 +241,23 @@ function toolsStrokeEnd() {
 
 function toolsSourceStamp(source, x, y) {
 	const item = source.target || input.hitGear(x, y);
-	if (!item || Math.hypot(x - item.x, y - item.y) > item.r) return;
-	toolsStamp(item, x, y, source);
+	if (!item) return;
+	const distance = Math.hypot(x - item.x, y - item.y);
+	if (distance > item.r) return;
+	if (!source.autoFlow) {
+		toolsStamp(item, x, y, source);
+		return;
+	}
+	const stamp = toolsStampFor(source);
+	if (!stamp || !(stamp.size > 0)) return;
+	// Normalize to one brush-width of surface travel per simulation second.
+	const flow = Math.min(1, stamp.flow * Math.abs(item.omega) * distance / stamp.size);
+	if (!(flow > 0)) return;
+	toolsAutoStampBrush.size = stamp.size;
+	toolsAutoStampBrush.flow = flow;
+	toolsAutoStampBrush.falloff = stamp.falloff;
+	toolsAutoStampBrush.rgb = stamp.rgb;
+	ink.paint(item, x, y, toolsAutoStampBrush);
 }
 
 function toolsDragSource(source, x, y) {
@@ -324,6 +340,12 @@ function toolsRandomFill() {
 function toolsHexRgb(hex, out) {
 	for (let i = 0; i < 3; i++) out[i] = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
 	return out;
+}
+
+function toolsToggleAutoFlow() {
+	if (!tools.selected) return;
+	tools.selected.autoFlow = !tools.selected.autoFlow;
+	toolsNotify();
 }
 
 function toolsDeselect() {

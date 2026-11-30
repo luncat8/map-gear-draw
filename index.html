@@ -51,6 +51,8 @@
 				<p id="brush-editor" class="editor-label">BRUSH SETTINGS</p>
 				<label class="color-row" for="brush-color">Ink color <input id="brush-color" type="color" value="#3dff9a"></label>
 				<div id="brush-controls"></div>
+				<button id="auto-flow" type="button" class="wide" aria-pressed="false" disabled title="Scale the selected Living brush flow by surface speed; at the center or zero rotation it stops painting">Auto flow: off</button>
+				<p id="auto-flow-hint" class="field-hint">Select a Living brush to scale flow with rotation.</p>
 				<div class="edge-row"><div class="segmented" role="group" aria-label="Brush edge"><button id="edge-soft" type="button" aria-pressed="true">Soft</button><button id="edge-firm" type="button" aria-pressed="false">Firm</button></div></div>
 				<label class="check-row">Animate<input id="brush-animate" type="checkbox" checked></label>
 				<canvas id="brush-preview" aria-label="Brush painting a rotating circle"></canvas>

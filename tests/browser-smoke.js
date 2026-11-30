@@ -191,6 +191,29 @@ async function checkLiving(browser, url, mobile) {
 	assert.equal(await page.evaluate(() => tools.sources.length), 1);
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'paused source does not paint');
 	assert.equal(await page.locator('#brush-editor').textContent(), 'SELECTED LIVING BRUSH');
+	await page.locator('#auto-flow').click();
+	assert.equal(await page.locator('#auto-flow').getAttribute('aria-pressed'), 'true');
+	assert.equal(await page.evaluate(() => tools.selected.autoFlow), true);
+	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
+	const empty = await page.evaluate(() => {
+		const rect = document.getElementById('gear-canvas').getBoundingClientRect();
+		for (let y = 5; y < rect.height; y += 10) for (let x = 5; x < rect.width; x += 10) {
+			const wx = camera.worldX(x), wy = camera.worldY(y);
+			if (!input.hitGear(wx, wy) && !tools.hitSource(wx, wy)) return {x: rect.left + x, y: rect.top + y};
+		}
+		return null;
+	});
+	assert.ok(empty, 'background is available');
+	await page.mouse.click(empty.x, empty.y);
+	assert.equal(await page.evaluate(() => tools.selected === null && input.selected === null), true);
+	assert.equal(await page.locator('#auto-flow').isDisabled(), true);
+	const oldSource = await page.evaluate(() => JSON.stringify(tools.sources[0]));
+	await page.locator('#brush-slots .brush-slot').nth(1).click();
+	assert.equal(await page.evaluate(() => JSON.stringify(tools.sources[0])), oldSource, 'new slot does not edit deselected source');
+	const markerAgain = await sourcePoint(page, 0);
+	await page.mouse.click(markerAgain.x, markerAgain.y);
+	assert.equal(await page.locator('#auto-flow').getAttribute('aria-pressed'), 'true', 'auto flow belongs to the selected source');
+	await page.locator('#auto-flow').click();
 	await range(page, 'size', 70);
 	assert.equal(await page.evaluate(() => tools.selected.size), 70);
 	await page.locator('#tool-brush').click();
