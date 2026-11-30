@@ -62,7 +62,8 @@ getObj().data().action()
 	gears.js — owns model, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit and camera gestures.
 	ink.js — owns gear-local material buffers, painting, fill, overlap transfer and fade. edit for ink behavior.
-	tools.js — owns brush settings, Living sources and stamping actions. edit for drawing tools.
+	tools.js — owns brush settings, brush shape timelines, Living sources and stamping actions. edit for drawing tools.
+	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, hover/selection and draw gating. edit for interaction.
 	render.js — owns glass-circle rendering. edit for appearance/connection overlays and highlights.
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
@@ -141,8 +142,9 @@ getObj().data().action()
 ## current workstream
 
 plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2 (transfer, fade, tone maps),
-ui.1 interaction (hover/selection, draw gating, pan/zoom, wheel freq) and the tools.1 random-action
-ico row are implemented. Next: share.1 state url; tooth geometry stays deferred to teeth.1.
+ui.1 interaction (hover/selection, draw gating, pan/zoom, wheel freq), the tools.1 random-action
+ico row and the tools.4 brush shape editor (envelope study in the main panel) are implemented.
+Next: share.1 state url; tooth geometry stays deferred to teeth.1.
 
 ## housekeeping
 

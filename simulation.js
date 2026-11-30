@@ -19,5 +19,6 @@ function simulationFrame(now) {
 	tools.step(dt * sim.timeScale);
 	ink.step(dt * sim.timeScale);
 	render.draw();
+	brushEditor.tick();
 	requestAnimationFrame(simulationFrame);
 }

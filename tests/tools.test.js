@@ -7,7 +7,8 @@ global.gears = {items: []};
 global.sim = {timeScale: 1};
 const stamps = [];
 global.ink = {paint: (item, x, y, brush) => stamps.push({item, x, y, brush}), fill() {}};
-const {tools, toolsCreateSource, toolsDragSource} = require('../tools');
+const {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsBrushDuration, toolsBrushColor, toolsBrushSize,
+	toolsBrushBoundary, toolsBrushResize, toolsBrushPoint, toolsBrushSplit, toolsBrushRemove} = require('../tools');
 const {input} = require('../input');
 global.tools = tools;
 global.input = input;
@@ -32,7 +33,9 @@ function reset() {
 	tools.reset();
 	tools.select('brush');
 	tools.size = 36; tools.flow = 0.35; tools.color = '#3dff9a';
-	Object.assign(tools.livingDefaults, {size: 36, flow: 0.35, falloff: 'cone', color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]});
+	tools.timeline = toolsDefaultTimeline();
+	Object.assign(tools.livingDefaults, {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]});
+	tools.livingDefaults.timeline = toolsDefaultTimeline();
 	gears.items = [{id: 1, x: 100, y: 100, r: 80}, {id: 2, x: 300, y: 100, r: 80}];
 	sim.timeScale = 1;
 	stamps.length = 0;
@@ -142,17 +145,71 @@ test('randomize sources repositions every source inside some gear and keeps iden
 	assert.ok(gears.items.includes(source.target), 'explicit target re-evaluates to the chosen gear');
 });
 
-test('animated stamps drift the color with the sim clock and can be switched off', () => {
+test('timeline stamps sample palette color and interpolated size; off zones emit no stamp', () => {
 	reset();
 	tools.select('living');
 	pressGated(120, 100);
 	stamps.length = 0;
 	tools.step(0.05);
 	assert.equal(stamps.length, 1);
-	const green = stamps[0].brush.rgb[1];
-	assert.ok(green < 1 && green > 0.98, 'drift starts near the base color');
+	const stamp = stamps[0].brush;
+	assert.equal(stamp.color, tools.palette[0], 'first segment paints palette color 0');
+	assert.ok(stamp.size > 10 && stamp.size < 80, 'size interpolates between the segment corners');
+	tools.sources[0].timeline.segments[0].color = null;
+	stamps.length = 0;
+	tools.elapsed = 0;
+	tools.step(0.05);
+	assert.equal(stamps.length, 0, 'off segments emit no stamp');
+	tools.sources[0].timeline.segments[0].color = 0;
+	tools.sources[0].timeline.segments[0].sizeStart = 0;
+	tools.sources[0].timeline.segments[0].sizeEnd = 0;
+	stamps.length = 0;
+	tools.elapsed = 100;
+	tools.step(0.05);
+	assert.equal(stamps.length, 0, 'zero size emits no stamp');
+});
+
+test('animate off stamps with the brush itself at the base color and size', () => {
+	reset();
+	tools.select('living');
+	pressGated(120, 100);
 	tools.set('animate', false);
 	stamps.length = 0;
 	tools.step(1 / 30);
+	assert.equal(stamps.length, 1);
 	assert.equal(stamps[0].brush, tools.sources[0], 'animate off stamps with the brush itself');
+});
+
+test('envelope operations keep continuity, bounds and duration', () => {
+	const brush = {size: 36, timeline: toolsDefaultTimeline()};
+	assert.equal(toolsBrushDuration(brush), 1200);
+	assert.equal(toolsBrushColor(brush, 0), 0);
+	assert.equal(toolsBrushColor(brush, 1300), 0, 'the loop repeats on the sim clock');
+	assert.equal(toolsBrushSize(brush, 200), 45, 'size interpolates linearly');
+	toolsBrushPoint(brush, 0, 'end', 94, true);
+	assert.equal(brush.timeline.segments[1].sizeStart, 94, 'envelope points join their neighbors');
+	toolsBrushSplit(brush, 0);
+	assert.equal(brush.timeline.segments.length, 5);
+	assert.equal(brush.timeline.segments[0].sizeEnd, brush.timeline.segments[1].sizeStart, 'splitting keeps continuity');
+	toolsBrushRemove(brush, 0);
+	assert.equal(brush.timeline.segments.length, 4);
+	assert.equal(brush.timeline.segments[1].sizeStart, brush.timeline.segments[0].sizeEnd, 'removal reconnects the envelope');
+	toolsBrushBoundary(brush, 0, -9999);
+	assert.equal(brush.timeline.segments[0].duration, 50, 'boundaries keep the 50 ms floor on both sides');
+	assert.equal(toolsBrushDuration(brush), 1200, 'boundary moves preserve the loop length');
+	toolsBrushResize(brush, 100000);
+	assert.equal(toolsBrushDuration(brush), 30000, 'resize caps at 30 s');
+	toolsBrushResize(brush, 1);
+	assert.equal(toolsBrushDuration(brush), 200, 'resize floors at segment count × 50 ms');
+});
+
+test('Living sources carry an independent copy of the timeline', () => {
+	reset();
+	tools.select('living');
+	pressGated(120, 100);
+	const source = tools.sources[0];
+	tools.livingDefaults.timeline.segments[0].color = 1;
+	assert.equal(source.timeline.segments[0].color, 0, 'editing defaults does not reach existing sources');
+	source.timeline.segments[0].color = 1;
+	assert.equal(tools.livingDefaults.timeline.segments[0].color, 1);
 });

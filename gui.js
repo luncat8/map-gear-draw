@@ -88,7 +88,6 @@ function guiInit() {
 		});
 	}
 	$('brush-color').addEventListener('input', event => tools.set('color', event.target.value));
-	$('brush-falloff').addEventListener('change', event => tools.set('falloff', event.target.value));
 	$('brush-animate').addEventListener('change', event => tools.set('animate', event.target.checked));
 	$('add-random-living').addEventListener('click', tools.addRandom);
 	$('random-living-positions').addEventListener('click', tools.randomizeSources);
@@ -138,8 +137,8 @@ function guiToolStatus() {
 		input.previousElementSibling.value = input.value;
 	}
 	$('brush-color').value = editor.color;
-	$('brush-falloff').value = editor.falloff;
 	$('brush-animate').checked = editor.animate !== false;
+	brushEditor.refresh();
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
 	$('remove-source').disabled = !tools.selected;
 	$('new-source-settings').disabled = !tools.selected;

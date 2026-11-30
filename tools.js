@@ -1,9 +1,10 @@
 // owns: drawing tool state, Living sources and stamping actions
-// edit for: brush settings, source behavior and random actions
+// edit for: brush settings, brush shape timelines, source behavior and random actions
 const tools = {
 	active: 'brush', size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
 	palette: ['#3dff9a', '#3d9aff'],
-	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]},
+	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
+		timeline: toolsDefaultTimeline()},
 	sources: [], selected: null,
 	lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
 	onChange: null, select: toolsSelect, set: toolsSet, editor: toolsEditor,
@@ -13,6 +14,13 @@ const tools = {
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	removeSelected: toolsRemoveSelected, clearSources: toolsClearSources, deselect: toolsDeselect
 };
+
+tools.timeline = toolsDefaultTimeline();
+tools.paletteRgb = tools.palette.map(hex => {
+	const rgb = new Float32Array(3);
+	toolsHexRgb(hex, rgb);
+	return rgb;
+});
 
 function toolsNotify() {
 	if (tools.onChange) tools.onChange();
@@ -70,28 +78,89 @@ function toolsFillGear(gear) {
 function toolsCreateSource(x, y, target) {
 	const defaults = tools.livingDefaults;
 	const source = {x, y, target, size: defaults.size, flow: defaults.flow, falloff: defaults.falloff,
-		animate: defaults.animate, color: defaults.color, rgb: defaults.rgb.slice()};
+		animate: defaults.animate, color: defaults.color, rgb: defaults.rgb.slice(), timeline: toolsCopyTimeline(defaults.timeline)};
 	tools.sources.push(source);
 	return source;
 }
 
-// stamps go through this preallocated wrapper so the animated color drift costs no allocation
+// stamps go through this preallocated wrapper so sampled color/size cost no allocation
 const toolsStampBrush = {size: 0, flow: 0, falloff: 'cone', animate: false, color: '', rgb: new Float32Array(3)};
-const toolsDriftColor = new Float32Array([0x3d / 255, 0x9a / 255, 1]);
 const toolsFillBrush = {rgb: new Float32Array(3)};
 
-// color drifts base -> drift -> base over 4 s, phase from the sim clock (tools.elapsed)
+// default envelope: four connected points, colors cycle through the shared palette
+function toolsDefaultTimeline() {
+	return {segments: [
+		{duration: 400, sizeStart: 10, sizeEnd: 80, color: 0},
+		{duration: 300, sizeStart: 80, sizeEnd: 30, color: 1},
+		{duration: 300, sizeStart: 30, sizeEnd: 65, color: 0},
+		{duration: 200, sizeStart: 65, sizeEnd: 10, color: 0}
+	]};
+}
+
+function toolsCopyTimeline(timeline) {
+	return {segments: timeline.segments.map(segment => ({...segment}))};
+}
+
+function toolsBrushDuration(brush) {
+	let total = 0;
+	for (const segment of brush.timeline.segments) total += segment.duration;
+	return total;
+}
+
+// color is a palette index, or null for an off segment; the loop repeats on the sim clock
+function toolsBrushColor(brush, elapsed) {
+	const segments = brush.timeline.segments;
+	const total = toolsBrushDuration(brush);
+	let phase = ((elapsed % total) + total) % total;
+	for (const segment of segments) {
+		if (phase < segment.duration) return segment.color;
+		phase -= segment.duration;
+	}
+	return null;
+}
+
+// size interpolates linearly between the segment corners; off segments emit no paint
+function toolsBrushSize(brush, elapsed) {
+	const segments = brush.timeline.segments;
+	const total = toolsBrushDuration(brush);
+	let phase = ((elapsed % total) + total) % total;
+	for (const segment of segments) {
+		if (phase < segment.duration) {
+			if (segment.color === null) return 0;
+			const start = segment.sizeStart ?? brush.size;
+			return start + ((segment.sizeEnd ?? brush.size) - start) * phase / segment.duration;
+		}
+		phase -= segment.duration;
+	}
+	return brush.size;
+}
+
+// effective paint size: base size when the loop is off, sampled otherwise
+function toolsBrushPaintSize(brush) {
+	return brush.animate === false ? brush.size : toolsBrushSize(brush, tools.elapsed);
+}
+
+// an animated brush paints the sampled palette color and size; off zones and zero
+// size emit no stamp; an unanimated brush stamps with itself
 function toolsStampFor(brush) {
-	toolsStampBrush.size = brush.size;
+	if (brush.animate === false) return brush;
+	const color = toolsBrushColor(brush, tools.elapsed);
+	if (color === null) return null;
+	const size = toolsBrushSize(brush, tools.elapsed);
+	if (size <= 0) return null;
+	toolsStampBrush.size = size;
 	toolsStampBrush.flow = brush.flow;
 	toolsStampBrush.falloff = brush.falloff;
-	const wave = 1 - Math.abs(1 - 2 * ((tools.elapsed / 4) % 1));
-	for (let i = 0; i < 3; i++) toolsStampBrush.rgb[i] = brush.rgb[i] + (toolsDriftColor[i] - brush.rgb[i]) * wave;
+	toolsStampBrush.color = tools.palette[color];
+	const rgb = tools.paletteRgb[color];
+	for (let i = 0; i < 3; i++) toolsStampBrush.rgb[i] = rgb[i];
 	return toolsStampBrush;
 }
 
-function toolsStampBrushFor(brush) {
-	return brush.animate === false ? brush : toolsStampFor(brush);
+function toolsStamp(item, x, y, brush) {
+	const stamp = toolsStampFor(brush);
+	if (!stamp) return;
+	ink.paint(item, x, y, stamp);
 }
 
 // stroke interpolates from the previous stamp so fast drags leave no gaps; a
@@ -103,7 +172,7 @@ function toolsStroke(item, x, y) {
 	for (let i = 1; i <= steps; i++) {
 		const sx = distance ? tools.lastX + (x - tools.lastX) * i / steps : x;
 		const sy = distance ? tools.lastY + (y - tools.lastY) * i / steps : y;
-		ink.paint(item, sx, sy, toolsStampBrushFor(tools));
+		toolsStamp(item, sx, sy, tools);
 	}
 	tools.lastX = x;
 	tools.lastY = y;
@@ -117,7 +186,7 @@ function toolsStrokeEnd() {
 function toolsSourceStamp(source, x, y) {
 	const item = source.target || input.hitGear(x, y);
 	if (!item || Math.hypot(x - item.x, y - item.y) > item.r) return;
-	ink.paint(item, x, y, toolsStampBrushFor(source));
+	toolsStamp(item, x, y, source);
 }
 
 function toolsDragSource(source, x, y) {
@@ -241,10 +310,68 @@ function toolsPreview(ctx) {
 	const editor = toolsEditor();
 	ctx.beginPath();
 	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.r, 0, Math.PI * 2);
-	else ctx.arc(input.worldX, input.worldY, editor.size / 2, 0, Math.PI * 2);
+	else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
 	ctx.strokeStyle = editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
 }
 
-if (typeof module !== 'undefined') module.exports = {tools, toolsCreateSource, toolsDragSource};
+// envelope geometry: retime adjacent spans, rescale the loop, move a connected point,
+// split a span at its midpoint, remove a span and reconnect the rest
+function toolsBrushBoundary(brush, index, change) {
+	const segments = brush.timeline.segments;
+	if (index < 0 || index >= segments.length - 1) return;
+	const left = segments[index];
+	const right = segments[index + 1];
+	const delta = Math.max(50 - left.duration, Math.min(right.duration - 50, Math.round(change)));
+	left.duration += delta;
+	right.duration -= delta;
+}
+
+function toolsBrushResize(brush, target) {
+	const segments = brush.timeline.segments;
+	const total = toolsBrushDuration(brush);
+	target = Math.max(segments.length * 50, Math.min(30000, Math.round(target)));
+	let remaining = target - segments.length * 50;
+	const spare = remaining;
+	const weight = total - segments.length * 50;
+	segments.forEach((segment, index) => {
+		const share = index === segments.length - 1 ? remaining : Math.min(remaining, Math.round((weight ? (segment.duration - 50) / weight : 1 / segments.length) * spare));
+		segment.duration = 50 + share;
+		remaining -= share;
+	});
+}
+
+function toolsBrushPoint(brush, index, edge, size, linked) {
+	const segments = brush.timeline.segments;
+	size = Math.max(0, Math.min(100, Math.round(size)));
+	segments[index][edge === 'start' ? 'sizeStart' : 'sizeEnd'] = size;
+	if (!linked) return;
+	if (edge === 'start' && index > 0) segments[index - 1].sizeEnd = size;
+	if (edge === 'end' && index < segments.length - 1) segments[index + 1].sizeStart = size;
+}
+
+function toolsBrushSplit(brush, index) {
+	const segments = brush.timeline.segments;
+	const segment = segments[index];
+	if (segments.length >= 16 || segment.duration < 100) return false;
+	const duration = Math.floor(segment.duration / 2);
+	const mid = (segment.sizeStart + segment.sizeEnd) / 2;
+	segments.splice(index + 1, 0, {...segment, duration: segment.duration - duration, sizeStart: mid});
+	segment.duration = duration;
+	segment.sizeEnd = mid;
+	return true;
+}
+
+function toolsBrushRemove(brush, index) {
+	const segments = brush.timeline.segments;
+	if (segments.length < 2) return false;
+	const removed = segments.splice(index, 1)[0];
+	segments[Math.min(index, segments.length - 1)].duration += removed.duration;
+	segments.forEach((segment, position, all) => { if (position) segment.sizeStart = all[position - 1].sizeEnd; });
+	return true;
+}
+
+if (typeof module !== 'undefined') module.exports = {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsCopyTimeline,
+	toolsBrushDuration, toolsBrushColor, toolsBrushSize, toolsBrushPaintSize, toolsBrushBoundary, toolsBrushResize,
+	toolsBrushPoint, toolsBrushSplit, toolsBrushRemove, toolsStampFor};

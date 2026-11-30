@@ -6,6 +6,7 @@ const $ = id => root.getElementById(id);
 camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
+brushEditor.init();
 gui.init();
 gui.regenerate();
 sim.start();
