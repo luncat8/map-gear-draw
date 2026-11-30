@@ -61,7 +61,7 @@ function guiInit() {
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
-		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 1, 0.001, 'paint'],
+		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
@@ -107,6 +107,8 @@ function guiInit() {
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
+	$('brush-mix').addEventListener('change', event => { ink.brushMix = event.target.value; guiSyncLive(); });
+	$('brush-cap').addEventListener('change', event => { ink.brushCap = event.target.checked; guiSyncLive(); });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
@@ -118,6 +120,9 @@ function guiInit() {
 function guiSyncLive() {
 	$('setting-transferRate').disabled = ink.redistMode !== 'level';
 	$('setting-exposure').disabled = render.toneMap === 'clamp';
+	const cover = ink.brushMix === 'cover';
+	$('brush-cap').disabled = cover;
+	$('brush-mix-hint').textContent = cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light toward white.');
 }
 
 function guiToolStatus() {
@@ -143,11 +148,9 @@ function guiToolStatus() {
 	$('brush-animate').checked = editor.animate !== false;
 	brushEditor.refresh();
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
-	const autoFlow = living && tools.selected && tools.selected.autoFlow;
-	$('auto-flow').disabled = !living || !tools.selected;
-	$('auto-flow').setAttribute('aria-pressed', String(!!autoFlow));
-	$('auto-flow').textContent = autoFlow ? 'Auto flow: on' : 'Auto flow: off';
-	$('auto-flow-hint').textContent = autoFlow ? 'Flow follows surface speed; zero at the center or when rotation stops.' : (living && tools.selected ? 'Enable to scale flow with surface speed.' : 'Select a Living brush to scale flow with rotation.');
+	$('auto-flow').setAttribute('aria-pressed', String(tools.autoFlow));
+	$('auto-flow').textContent = tools.autoFlow ? 'Auto flow: on' : 'Auto flow: off';
+	$('auto-flow-hint').textContent = tools.autoFlow ? 'Living flow follows surface speed; zero at the center or when rotation stops.' : 'Living brushes paint at their own flow.';
 	$('remove-source').disabled = !tools.selected;
 	$('clear-hint').hidden = !tools.sources.length;
 	$('clear-sources').disabled = !tools.sources.length;

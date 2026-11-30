@@ -3,7 +3,7 @@
 const tools = {
 	active: 'brush', slot: 0,
 	palette: ['#3dff9a', '#3d9aff', '#ff5a3d', '#ffd23d', '#c93dff', '#ff3d9a'],
-	sources: [], selected: null,
+	sources: [], selected: null, autoFlow: true,
 	lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
 	onChange: null, select: toolsSelect, selectSlot: toolsSelectSlot, set: toolsSet, editor: toolsEditor,
 	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear,
@@ -118,7 +118,7 @@ function toolsFillGear(gear) {
 }
 
 function toolsCreateSource(x, y, target) {
-	const source = {x, y, target, autoFlow: false, rgb: new Float32Array(3)};
+	const source = {x, y, target, rgb: new Float32Array(3)};
 	toolsApplyBrush(tools.slots[tools.slot], source);
 	tools.sources.push(source);
 	return source;
@@ -244,7 +244,7 @@ function toolsSourceStamp(source, x, y) {
 	if (!item) return;
 	const distance = Math.hypot(x - item.x, y - item.y);
 	if (distance > item.r) return;
-	if (!source.autoFlow) {
+	if (!tools.autoFlow) {
 		toolsStamp(item, x, y, source);
 		return;
 	}
@@ -342,9 +342,9 @@ function toolsHexRgb(hex, out) {
 	return out;
 }
 
+// one scene-wide switch for every Living source; brushes keep only their manual flow
 function toolsToggleAutoFlow() {
-	if (!tools.selected) return;
-	tools.selected.autoFlow = !tools.selected.autoFlow;
+	tools.autoFlow = !tools.autoFlow;
 	toolsNotify();
 }
 

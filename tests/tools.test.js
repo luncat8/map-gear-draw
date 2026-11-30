@@ -33,11 +33,21 @@ function reset() {
 	tools.reset();
 	tools.active = 'brush';
 	tools.slot = 0;
+	// gears here carry no omega; stamp-identity tests use manual flow, auto flow has its own test
+	tools.autoFlow = false;
 	toolsApplyBrush({size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', timeline: toolsDefaultTimeline()}, tools.slots[0]);
 	gears.items = [{id: 1, x: 100, y: 100, r: 80}, {id: 2, x: 300, y: 100, r: 80}];
 	sim.timeScale = 1;
 	stamps.length = 0;
 }
+
+test('auto flow starts on as one scene-wide setting, not a brush property', () => {
+	assert.equal(tools.autoFlow, true);
+	reset();
+	const source = toolsCreateSource(140, 100, null);
+	assert.equal('autoFlow' in source, false);
+	assert.equal('autoFlow' in tools.slots[0], false);
+});
 
 test('Living source persists and paints after release and tool changes, but not when paused', () => {
 	reset();
@@ -261,14 +271,23 @@ test('auto flow tracks surface speed, current target, brush size and stops at th
 	source.animate = false;
 	source.size = 40;
 	source.flow = 0.02;
+	const other = toolsCreateSource(340, 100, b);
+	other.animate = false;
+	other.size = 40;
+	other.flow = 0.02;
 	tools.selectSource(source);
 	tools.toggleAutoFlow();
+	assert.equal(tools.autoFlow, true);
+	tools.selectSource(null);
 	const flows = [];
 	const original = ink.paint;
 	ink.paint = (item, x, y, brush) => flows.push({item, flow: brush.flow});
 	try {
 		tools.step(1 / 30);
-		assert.equal(flows.at(-1).flow, 0.02);
+		assert.equal(flows.at(-2).flow, 0.02);
+		assert.equal(flows.at(-1).item, b);
+		assert.equal(flows.at(-1).flow, 0.04, 'unselected sources follow the same global switch');
+		tools.sources.splice(tools.sources.indexOf(other), 1);
 		a.omega = -2;
 		tools.step(1 / 30);
 		assert.equal(flows.at(-1).flow, 0.04, 'speed magnitude scales flow live');

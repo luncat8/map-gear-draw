@@ -28,7 +28,7 @@ canvas instead of off-screen.
 - sim: time scale (0..8, default 1) — one slider scaling rotation, redistribution and fade together.
 - ink: redistribution select (empty / leveling, default leveling), transfer rate, leveling only (0.01..0.5),
 	fade half-life (0..4 s, 0 = off).
-- tools: tool row (Move / Brush / Living / Fill), size (4..160), flow (0.05..1), falloff (cone / flat), animate check, color picker.
+- tools: tool row (Move / Brush / Living / Fill), size (4..160), flow (0.001..0.2), falloff (cone / flat), animate check, color picker.
 
 ## tool controls
 

@@ -9,7 +9,8 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - falloff 'cone' (default): kernel eases to 0 at the brush rim — transparent cone. 'flat': constant to 80% then a short edge fade.
 - shape: circle (default); the kernel generator takes a shape fn, square is trivial to add later. other shapes deferred.
 - animation: color drifts green -> blue -> green, period ~4 s, phase from the sim clock; off = fixed color. animated is the default.
-- initial slots use randomized size and 0.01–0.03 flow; manual flow is adjustable in 0.001 increments.
+- initial slots use randomized size and 0.01–0.03 flow; manual flow is adjustable 0.001–0.2 in 0.001 increments.
+- brush mix is global, not per brush, and separate from overlap transfer (0.2): see 0.2 painting.
 
 ## stamping
 - the plain brush stamps once per sim step while the primary button is down and the ui.1 gate is open;
@@ -46,7 +47,8 @@ ink.js API (0.2) stays: tools prepare stamps and kernels, then call it.
 - Move selects/drags an existing source; clicking its marker with Living also selects it instead of duplicating it.
 - Clicking empty canvas clears both gear and source selection; background dragging still pans. A slot pick after
   deselection chooses the preset for a new source instead of changing the previous source.
-- Auto flow is a per-source toggle available while editing a selected Living brush. For each stamp it scales
+- Auto flow is one global switch (`tools.autoFlow`, on by default) for every Living source; brushes store no
+  auto-flow state and the switch is always available. For each Living stamp it scales
   the stored flow by `abs(gear.omega) * distanceFromCenter / sampledBrushSize`, capped at 1. This normalizes
   to one brush-width of surface travel per simulation second, responding to speed, position, brush size and
   the actual target gear. A stationary gear or a source at its center produces no auto-flow stamps. Turning
@@ -123,7 +125,7 @@ manual pass:
 - random gear positions preserves contact geometry, ids, ink buffers and world-fixed sources; view/cache update.
 - random speeds changes only group drivers/propagated speeds; ratios, concentric coupling and angles remain valid.
 - living brush selected + color pick changes the emitter color live, brush color untouched.
-- enable auto flow on a Living source, vary the gear speed and source distance from its center, then turn it
-  off: flow responds to surface travel and restores the manual value. Center or zero speed yields no paint.
+- auto flow starts on for all Living sources: vary the gear speed and source distance from its center, then turn
+  it off: every source responds to surface travel, then restores its manual value. Center or zero speed yields no paint.
 - click empty space, choose a different slot and place a new source: the original remains unchanged.
 - fill makes the whole gear glow evenly; an empty overlapped neighbor receives from it per the 0.2 rules.

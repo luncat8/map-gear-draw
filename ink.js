@@ -2,7 +2,7 @@
 // edit for: ink storage, stamps, fade and transfer
 const ink = {
 	tex: 160, surfaces: new Map(),
-	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0,
+	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild
@@ -49,6 +49,8 @@ function inkPaint(item, x, y, brush) {
 	const bottom = Math.min(tex - 1, Math.ceil((cy + radius + 1) * tex / 2));
 	const surface = inkSurface(item);
 	const data = surface.data;
+	const cover = ink.brushMix === 'cover';
+	const capped = ink.brushCap;
 	let added = 0;
 	for (let py = top; py <= bottom; py++) {
 		const ly = (py + 0.5) * 2 / tex - 1;
@@ -61,7 +63,7 @@ function inkPaint(item, x, y, brush) {
 			const index = (py * tex + px) * 3;
 			for (let channel = 0; channel < 3; channel++) {
 				const before = data[index + channel];
-				const after = Math.min(1, before + brush.rgb[channel] * weight);
+				const after = inkMix(before, brush.rgb[channel], weight, cover, capped);
 				data[index + channel] = after;
 				added += after - before;
 			}
@@ -69,6 +71,14 @@ function inkPaint(item, x, y, brush) {
 	}
 	surface.total += added;
 	surface.dirty = true;
+}
+
+// brush mix is separate from overlap transfer: cover blends toward the brush color, add accumulates
+// light; the cap stops additive repeats at the brush channel so strokes never wash out toward white,
+// yet never darkens ink that was already brighter
+function inkMix(before, target, weight, cover, capped) {
+	if (cover) return before + (target - before) * weight;
+	return Math.min(capped ? Math.max(before, target) : 1, before + target * weight);
 }
 
 function inkFill(item, brush, additive) {

@@ -14,8 +14,12 @@ render is additive; overlapped gears redistribute ink; global fade; time scale c
 
 ## painting (ink.js API)
 
-- ink.paint(gear, worldX, worldY, brush) — additive stamp into the selected gear's local buffer only:
-	dst += kernel * brush.color * brush.flow, then cap channels at 1.
+- ink.paint(gear, worldX, worldY, brush) — stamp into the selected gear's local buffer only; w = kernel * brush.flow.
+- brush mix (`ink.brushMix`, global, independent of overlap transfer):
+	- 'add' (default): dst += w * brush.color, capped at 1. with `ink.brushCap` (default on) the cap per channel is
+		max(dst, brush.color): repeats stop at the brush color instead of washing toward white; brighter ink is kept.
+	- 'cover': dst += w * (brush.color - dst) — blends toward the brush color, removing channels it lacks. cap n/a.
+- manual pass: repeat a dim stroke with cap on (holds the brush color), off (saturates), cover over another color.
 - kernel: preallocated Float32Array rebuilt per brush change (tools.1); cone falloff to 0 at the brush rim.
 - no allocations in the stamp path.
 

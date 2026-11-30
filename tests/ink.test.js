@@ -36,6 +36,31 @@ test('stamps are additive, bounded, and rotated into the local frame', () => {
 	assert.equal(channelAt(item, 120, 80), 0);
 });
 
+test('brush mix: capped add stops at the brush color, uncapped saturates, cover blends toward it', () => {
+	const dim = {size: 24, flow: 0.5, falloff: 'flat', rgb: [0.4, 0.2, 0]};
+	const item = gear();
+	const repeat = () => { for (let i = 0; i < 20; i++) ink.paint(item, 60, 20, dim); };
+	ink.reset();
+	assert.equal(ink.brushMix, 'add');
+	assert.equal(ink.brushCap, true);
+	repeat();
+	assert.ok(Math.abs(channelAt(item, 120, 80) - 0.4) < 1e-6);
+	assert.ok(Math.abs(channelAt(item, 120, 80, 1) - 0.2) < 1e-6);
+	ink.surfaces.get(item).data[(80 * ink.tex + 120) * 3 + 2] = 0.9;
+	repeat();
+	assert.ok(Math.abs(channelAt(item, 120, 80) - 0.4) < 1e-6, 'capped repeats stay at the brush color');
+	assert.ok(Math.abs(channelAt(item, 120, 80, 2) - 0.9) < 1e-6, 'brighter ink is kept, never darkened');
+	ink.brushCap = false;
+	repeat();
+	assert.equal(channelAt(item, 120, 80), 1);
+	ink.brushMix = 'cover';
+	repeat();
+	assert.ok(Math.abs(channelAt(item, 120, 80) - 0.4) < 1e-4);
+	assert.ok(channelAt(item, 120, 80, 2) < 1e-4, 'cover replaces channels the brush lacks');
+	ink.brushMix = 'add';
+	ink.brushCap = true;
+});
+
 test('fill replaces the disc only and display preserves transparency', () => {
 	ink.reset();
 	const item = gear();
