@@ -69,26 +69,35 @@ async function checkPage(browser, url, mobile) {
 	assert.notDeepEqual(omegaAfter, omegaBefore, 'speed change must update omegas');
 	assert.equal(poseAfter, poseBefore, 'speed change must not regenerate the scene');
 	// compact brush editor: swatch paints the selected element, plot points drag, loop toggles
-	assert.equal(await page.locator('#brush-plot polygon.size-element').count(), 4);
+	assert.ok(await page.locator('#brush-plot polygon.size-element').count() >= 2, 'the slot envelope renders');
 	await page.locator('#brush-swatches .brush-swatch').nth(1).click();
-	assert.equal(await page.evaluate(() => tools.timeline.segments[0].color), 1);
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].color), 1);
 	assert.equal(await page.locator('#brush-swatches .brush-swatch').nth(1).getAttribute('aria-pressed'), 'true');
-	const sizeBefore = await page.evaluate(() => tools.timeline.segments[0].sizeEnd);
+	const sizeBefore = await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].sizeEnd);
 	const handle = page.locator('#brush-plot [data-kind="point"][data-edge="end"][data-index="0"]');
 	const box = await handle.boundingBox();
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, {steps: 4});
 	await page.mouse.up();
-	const sizeAfter = await page.evaluate(() => tools.timeline.segments[0].sizeEnd);
+	const sizeAfter = await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].sizeEnd);
 	assert.ok(sizeAfter > sizeBefore, 'dragging a point up grows the element');
-	assert.equal(await page.evaluate(() => tools.timeline.segments[1].sizeStart), sizeAfter, 'envelope points stay joined');
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].timeline.segments[1].sizeStart), sizeAfter, 'envelope points stay joined');
 	await page.locator('#brush-animate').uncheck();
-	assert.equal(await page.evaluate(() => tools.animate), false);
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].animate), false);
 	await page.locator('#undo-shape').click();
-	assert.equal(await page.evaluate(() => tools.timeline.segments[0].sizeEnd), sizeBefore, 'undo restores the shape');
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].sizeEnd), sizeBefore, 'undo restores the shape');
 	await page.locator('#brush-animate').check();
-	assert.equal(await page.evaluate(() => tools.animate), true);
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].animate), true);
+	// brush slots: six chips, a click re-targets the editor, reroll replaces the presets
+	assert.equal(await page.locator('#brush-slots .brush-slot').count(), 6);
+	await page.locator('#brush-slots .brush-slot').nth(2).click();
+	assert.equal(await page.evaluate(() => tools.slot), 2);
+	assert.equal(await page.evaluate(() => tools.editor() === tools.slots[2]), true, 'the slot is the editor brush');
+	const slotBefore = await page.evaluate(() => tools.slots[0]);
+	await page.locator('#random-slots').click();
+	assert.notEqual(await page.evaluate(() => tools.slots[0]), slotBefore, 'reroll replaces slot presets');
+	assert.equal(await page.locator('#brush-slots .brush-slot').nth(2).getAttribute('aria-pressed'), 'true');
 	await page.setViewportSize(mobile ? {width: 360, height: 740} : {width: 1100, height: 720});
 	await page.waitForFunction(() => camera.width === document.getElementById('gear-canvas').getBoundingClientRect().width);
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -185,7 +194,8 @@ async function checkLiving(browser, url, mobile) {
 	await range(page, 'size', 70);
 	assert.equal(await page.evaluate(() => tools.selected.size), 70);
 	await page.locator('#tool-brush').click();
-	assert.equal(await page.locator('#setting-size').inputValue(), '36', 'brush settings are separate');
+	const slotSize = await page.evaluate(() => tools.slots[tools.slot].size);
+	assert.equal(await page.locator('#setting-size').inputValue(), String(slotSize), 'brush settings show the active slot');
 	await page.locator('#pause-motion').click();
 	await page.waitForFunction(() => ink.surfaces.size > 0);
 	// the painted gear may sit on an empty overlapped neighbor: ink drains there per the 0.2

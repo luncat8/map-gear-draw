@@ -1,7 +1,7 @@
 // owns: compact brush shape editor — rotating-circle preview, envelope plot, swatches
 // edit for: plot gestures, snapping, precision keys, live preview and readouts
 const brushEditor = {init: brushEditorInit, refresh: brushEditorRefresh, tick: brushEditorTick};
-const brushGraph = {svg: null, preview: null, previewCtx: null, drag: null, snap: true, selected: 0, history: [],
+const brushGraph = {svg: null, preview: null, previewCtx: null, drag: null, snap: true, selected: 0, history: [], brush: null,
 	previewWidth: 0, previewHeight: 0, left: 30, width: 300, top: 30, height: 160, axis: 1200};
 
 function brushEditorBrush() {
@@ -13,6 +13,15 @@ function brushEditorInit() {
 	brushGraph.preview = $('brush-preview');
 	brushGraph.previewCtx = brushGraph.preview.getContext('2d');
 	new ResizeObserver(brushEditorResize).observe(brushGraph.preview);
+	tools.slots.forEach((slot, index) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'brush-slot';
+		button.innerHTML = '<span class="slot-dab"></span><span class="slot-index"></span>';
+		button.addEventListener('click', () => tools.selectSlot(index));
+		$('brush-slots').append(button);
+	});
+	$('random-slots').addEventListener('click', tools.randomSlots);
 	tools.palette.forEach((color, index) => {
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -121,6 +130,11 @@ function brushEditorDrawPreview() {
 
 function brushEditorRefresh() {
 	const brush = brushEditorBrush();
+	// undo snapshots belong to one brush; a slot or source switch starts a fresh history
+	if (brushGraph.brush !== brush) {
+		brushGraph.brush = brush;
+		brushGraph.history.length = 0;
+	}
 	const segments = brush.timeline.segments;
 	brushGraph.selected = Math.min(brushGraph.selected, segments.length - 1);
 	const edge = brush.falloff === 'flat' ? 'firm' : 'soft';
@@ -130,6 +144,15 @@ function brushEditorRefresh() {
 	$('undo-shape').disabled = !brushGraph.history.length;
 	$('delete-shape').disabled = segments.length < 2;
 	$('add-shape').disabled = segments.length >= 16 || segments[brushGraph.selected].duration < 100;
+	Array.from($('brush-slots').children).forEach((button, index) => {
+		const slot = tools.slots[index];
+		const label = Math.round(slot.size) + ' px · flow ' + Math.round(slot.flow * 100) + '% · ' + (slot.falloff === 'flat' ? 'firm' : 'soft');
+		button.querySelector('.slot-dab').style.backgroundColor = slot.color;
+		button.querySelector('.slot-index').textContent = index + 1;
+		button.title = label;
+		button.setAttribute('aria-label', 'Brush slot ' + (index + 1) + ', ' + label);
+		button.setAttribute('aria-pressed', String(index === tools.slot));
+	});
 	Array.from($('brush-swatches').children).forEach((button, index) => {
 		const color = index === tools.palette.length ? null : index;
 		button.style.backgroundColor = color === null ? '' : tools.palette[index];

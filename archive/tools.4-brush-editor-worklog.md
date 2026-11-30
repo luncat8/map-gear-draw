@@ -21,3 +21,23 @@ editor stays compact and random-fill behavior is unchanged. The palette lives on
 brush objects; `tools.set` does not notify, so editor controls refresh explicitly. Animate repurposes
 the existing checkbox to toggle the loop; off paints the constant base color.
 next: run the playwright smoke in a browser-capable environment; then share.1 state url.
+
+tools.4 follow-up — brush slot library (usability pass)
+
+plan id: tools.4 — slots as universal brushes, immediate save, apply-on-select.
+changed: tools.js — feature: six randomized slot presets replace the tool copy + livingDefaults;
+editor()/stroke/fill/placeSource resolve slots; selectSlot applies a preset onto a selected source;
+randomSlots reroll; random envelope generator; source seeding via apply.
+changed: brush-editor.js — feature: slot chips + reroll wiring and chip refresh; undo history
+resets when the edited brush changes.
+changed: index.html + style.css + gui.js — feature: slot row markup/styles; sliders and the color
+field bind the resolved editor brush; "Edit new Living defaults" removed.
+changed: tests/tools.test.js + tests/browser-smoke.js — feature: slot bounds/independence and
+select-apply regressions; smoke targets tools.slots[tools.slot] and exercises chips/reroll.
+validation: npm test 46/46. Playwright smoke desktop+mobile pass — chromium runs in this sandbox via
+@sparticuz with LD_LIBRARY_PATH=/tmp/al2/lib (al2023 libs extracted from the package's brotli tar);
+live preview inspected: chips, plot, living apply all verified, no page errors.
+decisions: slots live on `tools`, palette indices unchanged; a slot click with a selected Living
+brush applies the preset instead of retargeting (brush identity stays with the source); reroll keeps
+the active index so the editor context never changes under the user; undo history is per brush.
+next: share.1 serializes slots as settings; consider per-slot names if the library grows.

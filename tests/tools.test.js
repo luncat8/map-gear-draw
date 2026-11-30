@@ -8,7 +8,7 @@ global.sim = {timeScale: 1};
 const stamps = [];
 global.ink = {paint: (item, x, y, brush) => stamps.push({item, x, y, brush}), fill() {}};
 const {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsBrushDuration, toolsBrushColor, toolsBrushSize,
-	toolsBrushBoundary, toolsBrushResize, toolsBrushPoint, toolsBrushSplit, toolsBrushRemove} = require('../tools');
+	toolsBrushBoundary, toolsBrushResize, toolsBrushPoint, toolsBrushSplit, toolsBrushRemove, toolsApplyBrush} = require('../tools');
 const {input} = require('../input');
 global.tools = tools;
 global.input = input;
@@ -31,11 +31,9 @@ function reset() {
 	clock = 0;
 	input.reset();
 	tools.reset();
-	tools.select('brush');
-	tools.size = 36; tools.flow = 0.35; tools.color = '#3dff9a';
-	tools.timeline = toolsDefaultTimeline();
-	Object.assign(tools.livingDefaults, {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255]});
-	tools.livingDefaults.timeline = toolsDefaultTimeline();
+	tools.active = 'brush';
+	tools.slot = 0;
+	toolsApplyBrush({size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', timeline: toolsDefaultTimeline()}, tools.slots[0]);
 	gears.items = [{id: 1, x: 100, y: 100, r: 80}, {id: 2, x: 300, y: 100, r: 80}];
 	sim.timeScale = 1;
 	stamps.length = 0;
@@ -63,10 +61,10 @@ test('source settings are independent; selecting, dragging and removing do not c
 	pressGated(120, 100);
 	tools.set('size', 70);
 	assert.equal(tools.sources[0].size, 70);
-	assert.equal(tools.livingDefaults.size, 36);
+	assert.equal(tools.slots[tools.slot].size, 36, 'editing a selected source does not reach its slot');
 	tools.select('brush');
-	assert.equal(tools.color, '#3dff9a');
-	assert.equal(tools.size, 36);
+	assert.equal(tools.slots[0].color, '#ff0000', 'a new source is seeded from the active slot');
+	assert.equal(tools.slots[0].size, 36);
 	tools.select('move');
 	sim.timeScale = 0;
 	handlers.pointerdown(pointer(120, 100));
@@ -122,7 +120,8 @@ test('random fill hits ceil(n/2) distinct gears with palette colors, additively'
 		tools.randomFill();
 		assert.equal(fills.length, 2);
 		assert.notEqual(fills[0].item, fills[1].item);
-		const palette = [[61 / 255, 1, 154 / 255], [61 / 255, 154 / 255, 1]];
+		const palette = [[61 / 255, 1, 154 / 255], [61 / 255, 154 / 255, 1], [1, 90 / 255, 61 / 255],
+			[1, 210 / 255, 61 / 255], [201 / 255, 61 / 255, 1], [1, 61 / 255, 154 / 255]];
 		for (const entry of fills) {
 			assert.equal(entry.additive, true);
 			assert.ok(palette.some(color => color.every((channel, index) => Math.abs(channel - entry.rgb[index]) < 1e-6)));
@@ -203,13 +202,51 @@ test('envelope operations keep continuity, bounds and duration', () => {
 	assert.equal(toolsBrushDuration(brush), 200, 'resize floors at segment count × 50 ms');
 });
 
-test('Living sources carry an independent copy of the timeline', () => {
+test('Living sources carry an independent copy of the slot timeline', () => {
 	reset();
 	tools.select('living');
 	pressGated(120, 100);
 	const source = tools.sources[0];
-	tools.livingDefaults.timeline.segments[0].color = 1;
-	assert.equal(source.timeline.segments[0].color, 0, 'editing defaults does not reach existing sources');
 	source.timeline.segments[0].color = 1;
-	assert.equal(tools.livingDefaults.timeline.segments[0].color, 1);
+	tools.slots[0].timeline.segments[0].color = 2;
+	assert.equal(source.timeline.segments[0].color, 1, 'slot edits do not reach placed sources');
+	assert.equal(tools.slots[0].timeline.segments[0].color, 2, 'source edits do not reach the slot');
+});
+
+test('six slots start randomized with one palette color each and reroll replaces them', () => {
+	tools.randomSlots();
+	assert.equal(tools.slots.length, tools.palette.length);
+	assert.equal(new Set(tools.slots.map(slot => slot.color)).size, tools.palette.length, 'one palette color per slot');
+	for (const slot of tools.slots) {
+		assert.ok(slot.size >= 8 && slot.size <= 160);
+		assert.ok(slot.flow >= 0.05 && slot.flow <= 1);
+		assert.ok(slot.timeline.segments.length >= 2, 'random envelopes keep at least two elements');
+		for (const segment of slot.timeline.segments) {
+			assert.ok(segment.duration >= 50);
+			assert.equal(segment.color, tools.palette.indexOf(slot.color), 'segments paint the slot color');
+			assert.ok(segment.sizeStart >= 0 && segment.sizeStart <= 100 && segment.sizeEnd >= 0 && segment.sizeEnd <= 100);
+		}
+	}
+	const before = tools.slots[1];
+	tools.randomSlots();
+	assert.equal(tools.slots.length, tools.palette.length);
+	assert.notEqual(tools.slots[1], before, 'reroll replaces the slot presets');
+	assert.equal(new Set(tools.slots.map(slot => slot.color)).size, tools.palette.length);
+});
+
+test('selecting a slot switches the manual brush and applies to the selected living brush', () => {
+	reset();
+	tools.select('living');
+	pressGated(120, 100);
+	const source = tools.sources[0];
+	tools.set('size', 90);
+	assert.equal(source.size, 90, 'edits save immediately onto the selected brush');
+	tools.selectSlot(3);
+	assert.equal(source.size, tools.slots[3].size, 'slot selection applies to the selected living brush');
+	assert.equal(source.timeline.segments[0].duration, tools.slots[3].timeline.segments[0].duration);
+	assert.notEqual(source.timeline, tools.slots[3].timeline, 'the applied timeline is an independent copy');
+	tools.select('brush');
+	assert.equal(tools.editor(), tools.slots[3], 'the slot is the manual brush');
+	tools.selectSlot(3);
+	assert.equal(tools.editor(), tools.slots[3], 're-selecting the active slot without a selection is a no-op');
 });

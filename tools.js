@@ -1,21 +1,22 @@
-// owns: drawing tool state, Living sources and stamping actions
+// owns: drawing tool state, brush slots, Living sources and stamping actions
 // edit for: brush settings, brush shape timelines, source behavior and random actions
 const tools = {
-	active: 'brush', size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
-	palette: ['#3dff9a', '#3d9aff'],
-	livingDefaults: {size: 36, flow: 0.35, falloff: 'cone', animate: true, color: '#3dff9a', rgb: [61 / 255, 1, 154 / 255],
-		timeline: toolsDefaultTimeline()},
+	active: 'brush', slot: 0,
+	palette: ['#3dff9a', '#3d9aff', '#ff5a3d', '#ffd23d', '#c93dff', '#ff3d9a'],
 	sources: [], selected: null,
 	lastX: 0, lastY: 0, lastGear: null, elapsed: 0,
-	onChange: null, select: toolsSelect, set: toolsSet, editor: toolsEditor,
+	onChange: null, select: toolsSelect, selectSlot: toolsSelectSlot, set: toolsSet, editor: toolsEditor,
 	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear,
 	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
-	removeSelected: toolsRemoveSelected, clearSources: toolsClearSources, deselect: toolsDeselect
+	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected,
+	clearSources: toolsClearSources, deselect: toolsDeselect
 };
 
-tools.timeline = toolsDefaultTimeline();
+// slots are the universal brushes (plan tools.5): the manual brush, the "new Living" editor
+// state and every placed source resolve one slot, so parameter edits save immediately
+tools.slots = toolsCreateSlots();
 tools.paletteRgb = tools.palette.map(hex => {
 	const rgb = new Float32Array(3);
 	toolsHexRgb(hex, rgb);
@@ -33,8 +34,49 @@ function toolsSelect(name) {
 }
 
 function toolsEditor() {
-	if (tools.active === 'living' || tools.active === 'move') return tools.selected || tools.livingDefaults;
-	return tools;
+	if ((tools.active === 'living' || tools.active === 'move') && tools.selected) return tools.selected;
+	return tools.slots[tools.slot];
+}
+
+// slot presets: one brush per palette color with randomized size, flow, edge and envelope
+function toolsCreateSlot(index) {
+	return {size: 12 + Math.floor(Math.random() * 77), flow: 0.05 * (5 + Math.floor(Math.random() * 11)),
+		falloff: Math.random() < 0.5 ? 'cone' : 'flat', animate: true, color: tools.palette[index],
+		rgb: toolsHexRgb(tools.palette[index], new Float32Array(3)), timeline: toolsRandomTimeline(index)};
+}
+
+function toolsCreateSlots() {
+	const slots = [];
+	for (let index = 0; index < tools.palette.length; index++) slots.push(toolsCreateSlot(index));
+	return slots;
+}
+
+function toolsRandomSlots() {
+	for (let index = 0; index < tools.slots.length; index++) tools.slots[index] = toolsCreateSlot(index);
+	tools.lastGear = null;
+	toolsNotify();
+}
+
+// copies one brush onto another; receivers keep their own timeline copy
+function toolsApplyBrush(from, to) {
+	to.size = from.size;
+	to.flow = from.flow;
+	to.falloff = from.falloff;
+	to.animate = from.animate;
+	to.color = from.color;
+	toolsHexRgb(from.color, to.rgb);
+	to.timeline = toolsCopyTimeline(from.timeline);
+}
+
+// selecting a slot switches the manual brush; with a Living brush selected the slot is
+// applied onto it, so re-clicking the active slot doubles as revert-to-preset
+function toolsSelectSlot(index) {
+	const editing = (tools.active === 'living' || tools.active === 'move') && tools.selected;
+	if (index === tools.slot && !editing) return;
+	tools.slot = index;
+	tools.lastGear = null;
+	if (editing) toolsApplyBrush(tools.slots[index], tools.selected);
+	toolsNotify();
 }
 
 function toolsSet(key, value) {
@@ -72,13 +114,12 @@ function toolsPlaceSource(x, y) {
 }
 
 function toolsFillGear(gear) {
-	ink.fill(gear, tools);
+	ink.fill(gear, toolsEditor());
 }
 
 function toolsCreateSource(x, y, target) {
-	const defaults = tools.livingDefaults;
-	const source = {x, y, target, size: defaults.size, flow: defaults.flow, falloff: defaults.falloff,
-		animate: defaults.animate, color: defaults.color, rgb: defaults.rgb.slice(), timeline: toolsCopyTimeline(defaults.timeline)};
+	const source = {x, y, target, rgb: new Float32Array(3)};
+	toolsApplyBrush(tools.slots[tools.slot], source);
 	tools.sources.push(source);
 	return source;
 }
@@ -95,6 +136,19 @@ function toolsDefaultTimeline() {
 		{duration: 300, sizeStart: 30, sizeEnd: 65, color: 0},
 		{duration: 200, sizeStart: 65, sizeEnd: 10, color: 0}
 	]};
+}
+
+// slot starting shape: 2-4 elements, 50 ms quantized durations, sizes 10-95 px
+function toolsRandomTimeline(color) {
+	const segments = [];
+	const count = 2 + Math.floor(Math.random() * 3);
+	let size = 10 + Math.floor(Math.random() * 86);
+	for (let index = 0; index < count; index++) {
+		const next = 10 + Math.floor(Math.random() * 86);
+		segments.push({duration: 150 + Math.floor(Math.random() * 12) * 50, sizeStart: size, sizeEnd: next, color});
+		size = next;
+	}
+	return {segments};
 }
 
 function toolsCopyTimeline(timeline) {
@@ -167,12 +221,13 @@ function toolsStamp(item, x, y, brush) {
 // gear change or strokeEnd restarts the path at the current point
 function toolsStroke(item, x, y) {
 	if (!item) return;
+	const brush = tools.slots[tools.slot];
 	const distance = tools.lastGear === item ? Math.hypot(x - tools.lastX, y - tools.lastY) : 0;
-	const steps = Math.max(1, Math.ceil(distance / (tools.size * 0.2)));
+	const steps = Math.max(1, Math.ceil(distance / (brush.size * 0.2)));
 	for (let i = 1; i <= steps; i++) {
 		const sx = distance ? tools.lastX + (x - tools.lastX) * i / steps : x;
 		const sy = distance ? tools.lastY + (y - tools.lastY) * i / steps : y;
-		toolsStamp(item, sx, sy, tools);
+		toolsStamp(item, sx, sy, brush);
 	}
 	tools.lastX = x;
 	tools.lastY = y;
@@ -373,5 +428,5 @@ function toolsBrushRemove(brush, index) {
 }
 
 if (typeof module !== 'undefined') module.exports = {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsCopyTimeline,
-	toolsBrushDuration, toolsBrushColor, toolsBrushSize, toolsBrushPaintSize, toolsBrushBoundary, toolsBrushResize,
+	toolsApplyBrush, toolsBrushDuration, toolsBrushColor, toolsBrushSize, toolsBrushPaintSize, toolsBrushBoundary, toolsBrushResize,
 	toolsBrushPoint, toolsBrushSplit, toolsBrushRemove, toolsStampFor};

@@ -17,15 +17,31 @@ Ownership:
 
 ## Brush model
 
-Every brush (the manual brush, Living defaults and each Living source) carries a `timeline` of
+Brushes live in a slot library of six presets — one per shared palette color — created randomized:
+size 8–160 px, flow 5–100% in 5% steps, soft/firm edge, and a 2–4 element envelope with 50 ms
+quantized durations, corner sizes 10–95 px, every element painting the slot color. The ↻ action
+rerolls all six presets; the slot chips stay indexed.
+
+Every painter resolves a slot object instead of copying settings: the manual brush paints
+`tools.slots[tools.slot]`, a newly placed Living source is seeded from the active slot, and the
+editor edits `tools.editor()` — the active slot, or the selected Living source. Parameter edits
+therefore save immediately on the brush that will be painted.
+
+Selecting a slot switches the manual brush to it. With a Living brush selected, clicking a slot
+instead applies that preset onto the selection — size, flow, edge, animate, color and an
+independent timeline copy; re-clicking the active slot re-applies its preset and reverts manual
+edits. Each Living source stays an independent preset: editing one source never reaches the slots
+or other sources.
+
+Every brush carries a `timeline` of
 segments: `{duration, sizeStart, sizeEnd, color}`. Size is a linearly interpolated diameter in pixels;
 `color` is an index into the shared `tools.palette` or `null` for no paint. Segments repeat on the sim
 clock (`tools.elapsed`) with hard color transitions; the loop seam can jump. Off segments emit no
 stamp regardless of their stored corner sizes; zero size emits no stamp.
 
-The default timeline is the envelope profile: four connected points, 400/300/300/200 ms, sizes
-10→80→30→65→10 px, colors cycling through the palette. The base `size` is the fallback for segments
-without size endpoints and the paint size when animation is off.
+The envelope profile — four connected points, 400/300/300/200 ms, sizes 10→80→30→65→10 px, colors
+cycling through the palette — remains the canonical Reset shape. The base `size` is the fallback for
+segments without size endpoints and the paint size when animation is off.
 
 Sampling lives in `tools.js`: `toolsBrushDuration`, `toolsBrushColor` (palette index or null),
 `toolsBrushSize` (interpolated px or 0), and `toolsBrushPaintSize` (base size when the loop is off).
@@ -33,16 +49,17 @@ Sampling lives in `tools.js`: `toolsBrushDuration`, `toolsBrushColor` (palette i
 brush stamps with itself, preserving the previous constant-paint behavior. The old 4 s color-drift
 animation is replaced by the timeline.
 
-Living sources copy the living defaults' timeline on creation, so each source stays an independent
-preset: editing one source never reaches the manual brush, the defaults or other sources.
-
 ## The editor
 
 Compact and label-light: no section titles, no verdict notes, no numeric input fields. The existing
 `BRUSH SETTINGS` / `SELECTED LIVING BRUSH` / `NEW LIVING BRUSH` heading reflects which brush is being
-edited. The editor edits `tools.editor()` — the manual brush, the selected Living source, or the
-Living defaults — so manual strokes and Living sources share one preset semantics.
+edited — the active slot, or the selected Living source — so manual strokes and Living sources share
+one preset semantics.
 
+- **Slots** — six chips above the settings, each showing its palette dab and index; the active slot
+  is pressed. Clicking a chip selects that slot, or applies it when a Living brush is selected; ↻
+  rerolls all six presets. A new Living source is seeded from the active slot, replacing the old
+  "Edit new Living defaults" button.
 - **Rotating-circle preview** — a single canvas showing a circle that rotates on the sim clock with
   the brush dab on its rim, sampled at the current phase. It resembles the gear stage itself, so no
   second rectangular stroke preview is needed.
@@ -66,9 +83,11 @@ segment count × 50 ms and 30,000 ms.
 ## Validation
 
 Automated: node regressions for sampling, off/zero behavior, continuity, boundary and resize bounds,
-split/remove reconnection, source independence and stamping; the main-app browser smoke gains editor
-checks (element count, swatch paint, point drag with joined neighbors, loop toggle, undo).
+split/remove reconnection, source independence and stamping; slot bounds, per-slot palette colors,
+reroll identity and select-apply semantics; the main-app browser smoke gains editor checks (element
+count, swatch paint, point drag with joined neighbors, loop toggle, undo, slot chips and reroll).
 
 Manual pass: shape a triangle, rectangle and fade-to-zero; drag END across short/long durations;
-split and remove elements; check swatch paint and Off; toggle Animate; drag the preview circle;
-verify the painted gears follow the edited loop at widths 340–1920 px with no horizontal overflow.
+split and remove elements; check swatch paint and Off; toggle Animate; click slots with and without
+a selected Living brush; reroll; drag the preview circle; verify the painted gears follow the edited
+loop at widths 340–1920 px with no horizontal overflow.

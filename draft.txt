@@ -155,3 +155,8 @@ think what be more interesting and good sound
 use :
 - color change | average color of gear | change of average color
 
+
+## brush editor usability
+
+few slots for brushes, by default 6 random properties brushes with 6 colors
+edit parameters - save immediately and if selected some living brush - then apply to it

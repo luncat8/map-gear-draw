@@ -14,7 +14,7 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 	input.min = min;
 	input.max = max;
 	input.step = step;
-	input.value = owner[key];
+	input.value = (owner === tools ? tools.editor()[key] : owner[key]);
 	output.htmlFor = input.id;
 	output.value = input.value;
 	row.append(caption, output, input);
@@ -87,7 +87,10 @@ function guiInit() {
 			tools.select(name);
 		});
 	}
-	$('brush-color').addEventListener('input', event => tools.set('color', event.target.value));
+	$('brush-color').addEventListener('input', event => {
+		tools.set('color', event.target.value);
+		brushEditor.refresh();
+	});
 	$('brush-animate').addEventListener('change', event => tools.set('animate', event.target.checked));
 	$('add-random-living').addEventListener('click', tools.addRandom);
 	$('random-living-positions').addEventListener('click', tools.randomizeSources);
@@ -99,7 +102,6 @@ function guiInit() {
 	$('random-speeds').addEventListener('click', gears.randomizeSpeeds);
 	$('random-fill').addEventListener('click', tools.randomFill);
 	$('remove-source').addEventListener('click', tools.removeSelected);
-	$('new-source-settings').addEventListener('click', () => { tools.select('living'); tools.deselect(); });
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
@@ -141,7 +143,6 @@ function guiToolStatus() {
 	brushEditor.refresh();
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
 	$('remove-source').disabled = !tools.selected;
-	$('new-source-settings').disabled = !tools.selected;
 	$('clear-hint').hidden = !tools.sources.length;
 	$('clear-sources').disabled = !tools.sources.length;
 	const locked = !gears.items.length;
