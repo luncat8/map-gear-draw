@@ -3,7 +3,7 @@
 const brushLabModel = {
 	colors: ['#e77553', '#e4b95a', '#8fae95', '#7b9dbb', '#ac8cb5', '#c4b6a2'],
 	names: ['Ember', 'Marigold', 'Sage', 'Tidal', 'Orchid', 'Limestone'],
-	create: labCreate, duration: labDuration, sample: labSample,
+	create: labCreate, duration: labDuration, sample: labSample, sizeAt: labSizeAt,
 	boundary: labBoundary, resize: labResize, split: labSplit, remove: labRemove
 };
 
@@ -33,6 +33,20 @@ function labSample(brush, elapsed) {
 		phase -= segment.duration;
 	}
 	return brush.color;
+}
+
+function labSizeAt(brush, elapsed) {
+	if (!brush.timeline.enabled) return brush.size;
+	let phase = ((elapsed % labDuration(brush)) + labDuration(brush)) % labDuration(brush);
+	for (const segment of brush.timeline.segments) {
+		if (phase < segment.duration) {
+			if (segment.color === null) return 0;
+			const start = segment.sizeStart ?? brush.size;
+			return start + ((segment.sizeEnd ?? brush.size) - start) * phase / segment.duration;
+		}
+		phase -= segment.duration;
+	}
+	return brush.size;
 }
 
 function labBoundary(brush, index, change) {
