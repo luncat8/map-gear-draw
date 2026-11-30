@@ -2,7 +2,9 @@
 
 ## Surface and ownership
 
-`prototypes/brush-shapes/index.html` uses the Atelier library / playground / dedicated-editor layout. Three controls compare different editing interactions, not different themes. The original app and earlier layout studies remain separate entry points. HTTP links accept `?study=ramps`, `?study=envelope` or `?study=pencil`.
+`prototypes/brush-shapes/index.html` uses the Atelier library / playground / dedicated-editor layout. Three switchable controls compare different editing interactions, not different themes. **02 Point envelope** is the default, including when the study parameter is invalid. The original app and earlier layout studies remain separate entry points. HTTP links accept `?study=ramps`, `?study=envelope` or `?study=pencil`.
+
+Both prototype pages version their script/style URLs as one matching release. Updating the shared model/stamping contract requires a new asset version so cached code cannot mix incompatible APIs.
 
 Library colors and brush properties are shared across studies. Each brush has a separate curve for each study, retained in memory when switching. Reload starts fresh; Export includes the active library and all three studies. Undo stores up to 30 snapshots for the current brush/study; switching brush or study clears its undo stack, not its geometry.
 
