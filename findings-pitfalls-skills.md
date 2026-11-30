@@ -25,3 +25,11 @@ ui.1's gate reads wall-clock time through the overridable `input.now` property. 
 `input.now = () => clock` and step the clock instead of sleeping. Browser tests hover, then wait
 200 ms before clicking: a click issued right after the hover move lands inside the gate and
 intentionally paints nothing, which looks like a flaky test until the wait is there.
+
+## Shared prototype scripts and browser caches
+
+A shared model can be cached from an earlier prototype while a newer editor expects new methods
+such as `sizeAt`. Version script/style URLs together in both prototype HTML entry points; bump
+that version when changing their runtime contract. The brush-shapes browser regression primes
+an aggressively cached model without `sizeAt`, then verifies startup and playback through the
+versioned URLs. Do not hide this mismatch with a constant-size fallback.
