@@ -7,3 +7,4 @@ Browser tests: `npm ci`, `npx playwright install chromium`, then `npm run test:b
 Optional browser-test overrides: `CHROMIUM_PATH` and `PREVIEW_URL`.
 Brush GUI studies: open `prototypes/brush-lab/index.html`; switch Atelier / Console / Folio at the top.
 Brush GUI browser tests: `npm run test:brush-lab` (optional HTTP check: `BRUSH_LAB_URL`).
+Direct-edit studies: open `prototypes/brush-shapes/index.html`; tests: `npm run test:brush-shapes` (optional `BRUSH_SHAPES_URL`).
