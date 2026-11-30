@@ -165,7 +165,9 @@ function labStageStamp(gear, x, y, brush) {
 	const color = brushLabModel.sample(brush, labSession.elapsed);
 	if (color === null) return;
 	const ctx = gear.ctx;
-	const radius = brush.size * 128 / gear.radius;
+	const size = brushLabModel.sizeAt(brush, labSession.elapsed);
+	if (size <= 0) return;
+	const radius = size * 128 / gear.radius;
 	ctx.save();
 	ctx.beginPath();
 	ctx.arc(256, 256, 253, 0, Math.PI * 2);
