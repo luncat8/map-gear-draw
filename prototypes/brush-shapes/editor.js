@@ -62,7 +62,7 @@ function shapeEditorInit() {
 	lab$('export-brushes').addEventListener('click', shapeExport);
 	shapePlot.init();
 	const study = new URLSearchParams(location.search).get('study');
-	shapeChooseStudy(Object.hasOwn(shapeStudies, study) ? study : 'ramps');
+	shapeChooseStudy(Object.hasOwn(shapeStudies, study) ? study : 'envelope');
 }
 
 function shapeChooseStudy(study) {
