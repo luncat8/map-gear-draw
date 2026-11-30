@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- owns: direct-manipulation brush element studies; edit for: panel structure and script order -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Brush shapes — Map gears</title>
+	<link rel="stylesheet" href="../brush-lab/style.css">
+	<link rel="stylesheet" href="style.css">
+	<script defer src="../brush-lab/model.js"></script>
+	<script defer src="profiles.js"></script>
+	<script defer src="../brush-lab/stage.js"></script>
+	<script defer src="editor.js"></script>
+	<script defer src="plot.js"></script>
+	<script defer src="main.js"></script>
+</head>
+<body data-design="atelier">
+	<header class="masthead">
+		<a class="brand" href="../../index.html" title="Open Map gears"><span class="brand-symbol" aria-hidden="true">◉</span><span>map gears <small>BRUSH LAB / INTERFACE STUDIES</small></span></a>
+		<span class="edition">TOOLS FOR MAKING A LITTLE MOTION.</span>
+		<button id="export-brushes" class="quiet">Export brushes <span aria-hidden="true">↗</span></button>
+	</header>
+	<nav class="design-nav" aria-label="Interface design">
+		<div class="design-intro"><span class="eyebrow">THREE WAYS TO SHAPE A BRUSH</span><span>Same atelier. Different instruments.</span></div>
+		<div class="design-options">
+			<button data-study="ramps" aria-pressed="true"><span>01</span> Ramp blocks <small>Shape each element</small></button>
+			<button data-study="envelope" aria-pressed="false"><span>02</span> Point envelope <small>Connect the moments</small></button>
+			<button data-study="pencil" aria-pressed="false"><span>03</span> Pencil score <small>Draw, then refine</small></button>
+		</div>
+	</nav>
+	<main class="workspace">
+		<aside class="library panel" aria-label="Brush library">
+			<div class="panel-title"><h2>Your brushes</h2><span class="count">06</span></div>
+			<p class="muted library-intro">A small set. Endless combinations.</p>
+			<div id="brush-slots" class="brush-slots" role="group" aria-label="Brush presets"></div>
+			<button id="randomize-brushes" class="randomize">↻ <span>Remix properties</span></button>
+			<section class="palette-section" aria-label="Color palette">
+				<div class="section-title"><h3>Palette</h3><span>6 COLORS</span></div>
+				<div id="palette-swatches" class="palette-swatches"></div>
+				<p class="micro">Select a color to edit it. Shared across all brushes.</p>
+			</section>
+			<div class="library-note"><span aria-hidden="true">∞</span><p><strong>A brush is a brush.</strong>Manual strokes and Living sources use the same preset. Edit here; see it everywhere.</p></div>
+		</aside>
+		<section class="stage-panel" aria-label="Brush playground">
+			<div class="stage-toolbar">
+				<div class="mode-switch" role="group" aria-label="Paint mode"><button id="manual-mode" aria-pressed="true">↗ Manual</button><button id="living-mode" aria-pressed="false">✳ Living</button></div>
+				<div class="stage-actions"><button id="pause-stage" class="quiet" aria-pressed="false">Pause</button><button id="clear-stage" class="quiet">Clear ink</button></div>
+			</div>
+			<div class="canvas-wrap">
+				<div class="canvas-heading"><span class="eyebrow">THE PLAYGROUND</span><h1>Leave a little<br><em>color in motion.</em></h1></div>
+				<canvas id="lab-canvas" aria-label="Brush playground. Drag on a circle to paint. In Living mode, click a circle to place a shared brush source."></canvas>
+				<div class="canvas-bottom"><span id="stage-hint">Drag on a circle to try your brush.</span><span id="source-count">3 LIVING SOURCES</span></div>
+			</div>
+			<div class="stage-caption"><span><i class="status-dot"></i> <span id="stage-status">IN MOTION</span></span><span>PAINT / ROTATE / REPEAT</span><button id="remove-sources" class="text-button">Remove sources</button></div>
+		</section>
+		<aside class="editor panel" aria-label="Brush editor">
+			<div class="editor-heading"><div><span class="eyebrow">BRUSH EDITOR</span><h2 id="editor-name">Ember <span>01</span></h2></div><span class="shared-badge">SHARED PRESET</span></div>
+			<div class="shape-intro"><h3 id="study-title">A block becomes a gesture.</h3><p id="study-help">Pull either top corner to set start and end size. Drag a divider for time.</p></div>
+			<div class="shape-preview-row"><div class="brush-preview"><canvas id="brush-preview" width="600" height="120" aria-label="Size and color over one brush cycle"></canvas></div><button id="shape-play" aria-pressed="true">Ⅱ Preview</button></div>
+			<section class="shape-section" aria-label="Direct brush animation editor">
+				<div class="section-title"><h3>Size × time</h3><span id="live-sample">0 ms / 0 px</span></div>
+				<div class="plot-tools"><button id="snap-mode" aria-pressed="true">Snap 20 ms / 5 px</button><button id="pencil-mode" hidden aria-pressed="true">Pencil</button><button id="undo-shape">Undo</button><button id="reset-shape">Reset</button></div>
+				<svg id="shape-plot" viewBox="0 0 600 330" role="group" aria-label="Size over time. Drag handles. Arrow keys adjust size or time; Shift coarse, Alt fine."></svg>
+				<div class="plot-readout" id="plot-readout" role="status">Select a colored element to shape it.</div>
+				<div class="paint-heading"><span>PAINT THE SELECTED ELEMENT</span><span id="selected-span">01</span></div><div id="shape-colors" role="group" aria-label="Element color"></div>
+				<div class="shape-actions"><button id="add-shape">+ Split element</button><button id="delete-shape">Remove element</button></div>
+				<p class="precision-note" id="precision-note">Drag END to set the whole loop. Focus any handle: arrows adjust; Shift ×10, Alt 1 ms / 1 px.</p>
+			</section>
+			<div class="property-row"><span>Brush edge</span><div class="segmented" role="group" aria-label="Brush edge"><button id="edge-soft" aria-pressed="true">Soft</button><button id="edge-firm" aria-pressed="false">Firm</button></div></div>
+			<div class="study-note"><strong id="study-verdict">Best for rhythmic brushes.</strong><span id="study-tradeoff">Exact holds, gaps and ramps. Corners can jump between sizes.</span></div>
+			<div class="editor-footer"><span class="linked-dot"></span><span id="linked-count">Used by manual brush + 1 Living source</span></div>
+		</aside>
+	</main>
+	<footer class="page-footer"><span>MAP GEARS <span class="footer-slash">/</span> BRUSH STUDIES</span><span id="design-description">01 — Ramp blocks · Shape is the control.</span><span>Each study keeps its own curve. Palette and brush properties are shared.</span></footer>
+	<div id="lab-notice" class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
