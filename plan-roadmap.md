@@ -32,7 +32,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — partially implemented (brush with animated drift, fill, movable Living sources, full random-action ico row with palette fill; brush preview ring and palette editing pending)
 - gui.1 — plan-gui.1-settings.md — settings panel, four-tool row, adjacent random icon buttons + palette, regenerate — partially implemented (tool row with random icons, ink/appearance/tone/simulation groups; palette row and the gui.1 layout pass pending)
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — implemented
-- teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — deferred until core loop
+- teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — implemented
 - particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned
 - sound.1 — plan-sound.1.md — simple synth for connected gears — planned
 - sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned

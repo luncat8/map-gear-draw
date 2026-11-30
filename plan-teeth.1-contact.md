@@ -58,7 +58,7 @@ late subject: early gear/material development uses flat circles, not decorative 
 ## files
 
 - gears.js — profile geometry, pitch/outer bounds, contact graph, phase propagation, generation constraints.
-- render.js — contour rendering and selection; camera.js — outer-bound fit.
+- render.js — contour rendering and selection; camera.js — outer-bound fit; input.js — visible-contour hit-testing.
 - ink.js — profile-derived material mask and overlap classification.
 - gui.js — profile setting and explicit apply/regenerate behavior.
 - share.js — active profile, pitch geometry and phase round-trip; sound.js — optional tooth ticks.

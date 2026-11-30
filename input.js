@@ -54,7 +54,16 @@ function inputLocate(event) {
 function inputHitGear(wx, wy) {
 	for (let i = gears.items.length - 1; i >= 0; i--) {
 		const item = gears.items[i];
-		if (Math.hypot(wx - item.x, wy - item.y) <= item.r) return item;
+		const dx = wx - item.x;
+		const dy = wy - item.y;
+		if (!item.contour) {
+			if (dx * dx + dy * dy <= item.r * item.r) return item;
+			continue;
+		}
+		if (dx * dx + dy * dy > item.outerR * item.outerR) continue;
+		const cosine = Math.cos(item.angle);
+		const sine = Math.sin(item.angle);
+		if (gears.containsLocal(item, dx * cosine + dy * sine, -dx * sine + dy * cosine)) return item;
 	}
 	return null;
 }

@@ -24,6 +24,12 @@ async function checkShare(browser, url) {
 	await page.waitForFunction(() => gears.items.length > 0);
 	const link = await page.evaluate(() => {
 		sim.timeScale = 0;
+		gears.configure('profile', 'teeth');
+		gears.configure('toothModule', 8);
+		gears.configure('toothAngle', 22);
+		gui.regenerate();
+		gears.configure('profile', 'sine');
+		gears.configure('toothModule', 10);
 		gears.randomizePositions();
 		gears.randomizeSpeeds();
 		gears.setSpeed(gears.groups[0].members[gears.groups[0].members.length - 1], 0.2);
@@ -44,9 +50,13 @@ async function checkShare(browser, url) {
 		return share.url();
 	});
 	const expected = await page.evaluate(() => share.snapshot());
+	assert.equal(expected.gears.profile, 'teeth');
+	assert.equal(expected.settings.gears.profile, 'sine');
 	assert.ok(link.includes('#s='));
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
+	assert.equal(await page.evaluate(() => gears.edges.every(edge => edge.kind !== 'connected' || Math.abs(gears.phaseError(edge.a, edge.b)) < 1e-8)), true);
+	assert.equal(await page.locator('#brush-swatches .brush-swatch').first().getAttribute('aria-label'), 'Paint element #123456');
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
@@ -63,12 +73,22 @@ async function checkShare(browser, url) {
 		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 	});
 	assert.equal(await page.evaluate(value => share.load(value), invalid), false);
+	const badPhase = await page.evaluate(() => {
+		const data = share.snapshot();
+		const connected = data.gears.items.find(item => item.kind === 'connected');
+		connected.angle += Math.PI / connected.teeth;
+		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	});
+	assert.equal(await page.evaluate(value => share.load(value), badPhase), false, 'slipped tooth phase is rejected');
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
-	await page.goto(link);
-	await page.waitForFunction(() => sim.timeScale === 0 && tools.sources.length === 2);
-	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected, 'boot restores the saved scene and camera');
-	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
+	const bootPage = await browser.newPage({viewport: {width: 1440, height: 960}});
+	bootPage.on('pageerror', error => errors.push(error.message));
+	await bootPage.goto(link);
+	await bootPage.waitForFunction(() => sim.timeScale === 0 && tools.sources.length === 2);
+	await bootPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	assert.deepEqual(await bootPage.evaluate(() => share.snapshot()), expected, 'cold boot restores the saved toothed scene and camera');
+	assert.equal(await bootPage.evaluate(() => ink.surfaces.size), 0);
+	await bootPage.close();
 	await page.locator('.share-panel summary').click();
 	await page.locator('#share-url').fill('invalid');
 	await page.getByRole('button', {name: 'Load link'}).click();
@@ -79,15 +99,19 @@ async function checkShare(browser, url) {
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
 	await page.getByRole('button', {name: 'Copy link'}).click();
 	assert.ok((await page.locator('#share-url').inputValue()).includes('#s='));
+	assert.ok((await page.evaluate(() => location.hash)).startsWith('#s='));
 	const emptyLink = await page.evaluate(() => {
 		for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) gears.configure(key, 0);
 		gui.regenerate();
 		return share.url();
 	});
-	await page.goto(emptyLink);
-	await page.waitForFunction(() => sim.timeScale === 0);
-	assert.equal(await page.evaluate(() => gears.items.length), 0, 'empty scenes round-trip');
-	assert.equal(await page.locator('#empty-scene').isVisible(), true);
+	const emptyPage = await browser.newPage({viewport: {width: 1440, height: 960}});
+	emptyPage.on('pageerror', error => errors.push(error.message));
+	await emptyPage.goto(emptyLink);
+	await emptyPage.waitForFunction(() => sim.timeScale === 0);
+	assert.equal(await emptyPage.evaluate(() => gears.items.length), 0, 'empty scenes round-trip');
+	assert.equal(await emptyPage.locator('#empty-scene').isVisible(), true);
+	await emptyPage.close();
 	assert.deepEqual(errors, []);
 	await page.close();
 }
@@ -112,6 +136,26 @@ async function checkPage(browser, url, mobile) {
 	const afterGrouping = await snapshot(page);
 	await page.getByRole('button', {name: 'Regenerate'}).click();
 	assert.deepEqual(await snapshot(page), afterGrouping, 'explicit regenerate with unchanged seed keeps the same scene');
+	assert.equal(await page.locator('#setting-toothModule').isDisabled(), true);
+	assert.equal(await page.locator('#setting-toothAngle').isDisabled(), true);
+	await page.evaluate(() => ink.fill(gears.items[0], tools.slots[0]));
+	await page.selectOption('#setting-profile', 'teeth');
+	assert.equal(await page.locator('#setting-toothModule').isDisabled(), false);
+	await range(page, 'toothModule', 8);
+	await range(page, 'toothAngle', 22);
+	assert.equal(await page.evaluate(() => gears.activeProfile), 'flat', 'selecting a profile stays pending until regenerate');
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 1, 'pending profile does not erase painted ink');
+	assert.match(await page.locator('#pending-status').textContent(), /Regenerate/);
+	await page.getByRole('button', {name: 'Regenerate'}).click();
+	assert.equal(await page.evaluate(() => gears.activeProfile), 'teeth');
+	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'explicit regenerate resets ink');
+	assert.equal(await page.locator('#pending-status').textContent(), 'Seed is repeatable');
+	if (!mobile) assert.match(await page.locator('#mode-label').textContent(), /TEETH/);
+	for (const profile of ['triangles', 'sine', 'flat']) {
+		await page.selectOption('#setting-profile', profile);
+		await page.getByRole('button', {name: 'Regenerate'}).click();
+		assert.equal(await page.evaluate(() => gears.activeProfile), profile);
+	}
 	const seed = await page.locator('#composition-seed').inputValue();
 	await page.locator('#new-seed').click();
 	assert.notEqual(await page.locator('#composition-seed').inputValue(), seed);

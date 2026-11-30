@@ -153,6 +153,7 @@ function brushEditorRefresh() {
 	Array.from($('brush-swatches').children).forEach((button, index) => {
 		const color = index === tools.palette.length ? null : index;
 		button.style.backgroundColor = color === null ? '' : tools.palette[index];
+		if (color !== null) button.setAttribute('aria-label', 'Paint element ' + tools.palette[index]);
 		button.setAttribute('aria-pressed', String(segments[brushGraph.selected].color === color));
 	});
 	brushPlotDraw();

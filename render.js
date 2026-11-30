@@ -1,4 +1,4 @@
-// owns: glass-circle rendering, connection overlays and hover/selection highlights
+// owns: gear body/contour rendering, connection overlays and hover/selection highlights
 // edit for: disc appearance, tone mapping, rotation aids, group colors and highlights
 const render = {
 	glass: true, notch: true, links: 'rims', context: null,
@@ -18,9 +18,51 @@ function renderRefresh() {
 	}
 }
 
-function renderCircle(ctx, item) {
+function renderTrace(ctx, item, fillStyle, strokeStyle, lineWidth) {
+	if (!item.contour) {
+		ctx.beginPath();
+		ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+		if (fillStyle) {
+			ctx.fillStyle = fillStyle;
+			ctx.fill();
+		}
+		if (strokeStyle) {
+			ctx.strokeStyle = strokeStyle;
+			ctx.lineWidth = lineWidth;
+			ctx.stroke();
+		}
+		return;
+	}
+	ctx.save();
+	ctx.translate(item.x, item.y);
+	ctx.rotate(item.angle);
+	if (item.path) {
+		if (fillStyle) {
+			ctx.fillStyle = fillStyle;
+			ctx.fill(item.path);
+		}
+		if (strokeStyle) {
+			ctx.strokeStyle = strokeStyle;
+			ctx.lineWidth = lineWidth;
+			ctx.stroke(item.path);
+		}
+		ctx.restore();
+		return;
+	}
 	ctx.beginPath();
-	ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+	ctx.moveTo(item.contour[0], item.contour[1]);
+	for (let i = 2; i < item.contour.length; i += 2) ctx.lineTo(item.contour[i], item.contour[i + 1]);
+	ctx.closePath();
+	if (fillStyle) {
+		ctx.fillStyle = fillStyle;
+		ctx.fill();
+	}
+	if (strokeStyle) {
+		ctx.strokeStyle = strokeStyle;
+		ctx.lineWidth = lineWidth;
+		ctx.stroke();
+	}
+	ctx.restore();
 }
 
 // hue keeps channel ratios so hot overlaps brighten without drifting to white;
@@ -48,18 +90,15 @@ function renderTone(r, g, b, mode, exposure, out) {
 }
 
 function renderDisc(ctx, item) {
-	renderCircle(ctx, item);
-	ctx.fillStyle = render.glass ? 'rgba(255,255,255,0.05)' : 'rgba(10,12,16,0.92)';
-	ctx.fill();
-	ctx.strokeStyle = 'rgba(255,255,255,0.30)';
-	ctx.lineWidth = 1.5 / camera.scale;
-	ctx.stroke();
+	const fill = render.glass ? 'rgba(255,255,255,0.05)' : 'rgba(10,12,16,0.92)';
+	renderTrace(ctx, item, fill, 'rgba(255,255,255,0.30)', 1.5 / camera.scale);
 	if (!render.notch) return;
 	const cosine = Math.cos(item.angle);
 	const sine = Math.sin(item.angle);
+	const notchR = item.rootR ?? item.r;
 	ctx.beginPath();
-	ctx.moveTo(item.x + cosine * item.r * 0.85, item.y + sine * item.r * 0.85);
-	ctx.lineTo(item.x + cosine * item.r * 0.97, item.y + sine * item.r * 0.97);
+	ctx.moveTo(item.x + cosine * notchR * 0.85, item.y + sine * notchR * 0.85);
+	ctx.lineTo(item.x + cosine * notchR * 0.97, item.y + sine * notchR * 0.97);
 	ctx.strokeStyle = 'rgba(255,255,255,0.65)';
 	ctx.lineWidth = 2 / camera.scale;
 	ctx.stroke();
@@ -72,25 +111,25 @@ function renderDisc(ctx, item) {
 function renderInk(ctx, item) {
 	const image = ink.image(item);
 	if (!image) return;
+	const radius = item.rootR ?? item.r;
 	ctx.save();
 	ctx.translate(item.x, item.y);
 	ctx.rotate(item.angle);
 	ctx.globalCompositeOperation = 'lighter';
-	ctx.drawImage(image, -item.r, -item.r, item.r * 2, item.r * 2);
+	ctx.drawImage(image, -radius, -radius, radius * 2, radius * 2);
 	ctx.restore();
 }
 
 function renderConnections(ctx) {
 	if (render.links === 'off') return;
-	ctx.lineWidth = 1 / camera.scale;
+	const width = 1 / camera.scale;
 	for (let i = 0; i < gears.items.length; i++) {
 		const item = gears.items[i];
 		if (!item.neighbors.length) continue;
-		renderCircle(ctx, item);
-		ctx.strokeStyle = render.colors[item.group];
-		ctx.stroke();
+		renderTrace(ctx, item, null, render.colors[item.group], width);
 	}
 	if (render.links !== 'rims+axes') return;
+	ctx.lineWidth = width;
 	ctx.globalAlpha = 0.4;
 	const golden = 2.399963229728653;
 	for (let i = 0; i < gears.edges.length; i++) {
@@ -100,8 +139,9 @@ function renderConnections(ctx) {
 		if (edge.kind === 'concentric') {
 			// centers coincide; a fixed golden-angle radius marks the child without spinning with it
 			const angle = edge.b.id * golden;
-			dx = Math.cos(angle) * edge.b.r;
-			dy = Math.sin(angle) * edge.b.r;
+			const radius = edge.b.rootR ?? edge.b.r;
+			dx = Math.cos(angle) * radius;
+			dy = Math.sin(angle) * radius;
 		} else {
 			dx = edge.b.x - edge.a.x;
 			dy = edge.b.y - edge.a.y;
@@ -124,18 +164,10 @@ function renderConnections(ctx) {
 // from hover (touch, wheel) keeps a quieter gold rim so the target stays readable
 function renderHighlights(ctx) {
 	if (input.selected && input.selected !== input.hovered) {
-		renderCircle(ctx, input.selected);
-		ctx.strokeStyle = 'rgba(213,189,139,0.62)';
-		ctx.lineWidth = 2 / camera.scale;
-		ctx.stroke();
+		renderTrace(ctx, input.selected, null, 'rgba(213,189,139,0.62)', 2 / camera.scale);
 	}
 	if (!input.hovered) return;
-	renderCircle(ctx, input.hovered);
-	ctx.fillStyle = 'rgba(255,255,255,0.04)';
-	ctx.fill();
-	ctx.strokeStyle = 'rgba(255,255,255,0.78)';
-	ctx.lineWidth = 2 / camera.scale;
-	ctx.stroke();
+	renderTrace(ctx, input.hovered, 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.78)', 2 / camera.scale);
 }
 
 function renderDraw() {

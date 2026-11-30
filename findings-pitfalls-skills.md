@@ -33,3 +33,12 @@ such as `sizeAt`. Version script/style URLs together in both prototype HTML entr
 that version when changing their runtime contract. The brush-shapes browser regression primes
 an aggressively cached model without `sizeAt`, then verifies startup and playback through the
 versioned URLs. Do not hide this mismatch with a constant-size fallback.
+
+## Preallocated contour buffers and fragment-only boot tests
+
+When preallocating a `Float32Array` for polar contour vertices, an over-counted vertex budget leaves
+trailing `(0, 0)` entries that draw radial spikes to the gear center without crossing a neighbor's
+outer contour; assert `rootR <= hypot(x, y) <= outerR` for every vertex in geometry tests.
+In Playwright, calling `page.goto(urlWithHash)` from a page already at the same document path only
+changes the URL fragment without re-running boot scripts — open a fresh `browser.newPage()` to test
+cold-boot hash restoration.

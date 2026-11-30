@@ -119,3 +119,26 @@ test('touch on empty space clears gear and Living selection without disabling pa
 	assert.equal(camera.x, -10);
 	handlers.pointerup(pointer(10.5, 10.5, 'touch'));
 });
+
+test('visible-contour hit-testing selects tooth tips and ignores tooth gaps', () => {
+	reset();
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'teeth', toothModule: 8, toothAngle: 20, countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 11});
+	realGears.regenerate();
+	const previousItems = gears.items;
+	gears.containsLocal = realGears.containsLocal;
+	const target = realGears.items[0];
+	target.x = 0;
+	target.y = 0;
+	target.angle = 0;
+	gears.items = [target];
+	const midRing = (target.rootR + target.outerR) * 0.5;
+	const gapAngle = Math.PI / target.teeth;
+	assert.equal(input.hitGear(midRing, 0), target, 'tooth crest hits the gear');
+	assert.equal(input.hitGear(Math.cos(gapAngle) * midRing, Math.sin(gapAngle) * midRing), null, 'tooth gap misses the gear');
+	assert.equal(input.hitGear(target.rootR * 0.9, 0), target, 'inner disc hits the gear');
+	gears.items = previousItems;
+	delete gears.containsLocal;
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});

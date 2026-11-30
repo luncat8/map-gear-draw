@@ -40,10 +40,11 @@ function cameraFit() {
 	let right = -Infinity;
 	let bottom = -Infinity;
 	for (const item of gears.items) {
-		left = Math.min(left, item.x - item.r);
-		top = Math.min(top, item.y - item.r);
-		right = Math.max(right, item.x + item.r);
-		bottom = Math.max(bottom, item.y + item.r);
+		const radius = item.outerR ?? item.r;
+		left = Math.min(left, item.x - radius);
+		top = Math.min(top, item.y - radius);
+		right = Math.max(right, item.x + radius);
+		bottom = Math.max(bottom, item.y + radius);
 	}
 	camera.x = (left + right) / 2;
 	camera.y = (top + bottom) / 2;

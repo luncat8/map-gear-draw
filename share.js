@@ -8,7 +8,7 @@ function shareBrush(brush) {
 }
 
 function shareSnapshot() {
-	const gearSettings = {};
+	const gearSettings = {profile: gears.profile};
 	for (const key of Object.keys(gearRanges)) gearSettings[key] = gears[key];
 	return {
 		v: 1,
@@ -25,12 +25,16 @@ function shareSnapshot() {
 	};
 }
 
+function shareBaseHref() {
+	return typeof location === 'undefined' ? 'http://localhost/' : location.href;
+}
+
 function shareUrl() {
 	const bytes = new TextEncoder().encode(JSON.stringify(shareSnapshot()));
 	let binary = '';
 	for (const byte of bytes) binary += String.fromCharCode(byte);
 	const encoded = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-	const url = new URL(location.href);
+	const url = new URL(shareBaseHref());
 	url.hash = `s=${encoded}`;
 	return url.href;
 }
@@ -38,7 +42,7 @@ function shareUrl() {
 function shareParse(value) {
 	try {
 		if (typeof value !== 'string' || value.length > 1000000) return null;
-		const url = new URL(value, location.href);
+		const url = new URL(value, shareBaseHref());
 		const encoded = new URLSearchParams(url.hash.slice(1)).get('s');
 		if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
 		const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
@@ -70,6 +74,7 @@ function shareBrushValid(brush, paletteSize) {
 function shareValid(data) {
 	const s = data.settings;
 	if (!s || !s.gears || !s.render || !s.ink || !s.sim || !s.tools || !data.camera || !data.gears) return false;
+	if (!gearProfiles.includes(s.gears.profile)) return false;
 	for (const [key, range] of Object.entries(gearRanges)) {
 		const value = s.gears[key];
 		if (!shareNumber(value, range[0], range[1]) || range[2] && !Number.isInteger(value)) return false;
@@ -88,14 +93,27 @@ function shareValid(data) {
 		shareBrushValid(source, t.palette.length) && shareNumber(source.x, -1e7, 1e7) && shareNumber(source.y, -1e7, 1e7) && (source.target === null || ids.has(source.target)));
 }
 
+function shareEdgeValid(parent, item, toothed) {
+	const distance = Math.hypot(item.x - parent.x, item.y - parent.y);
+	if (item.kind === 'concentric') return distance < 1 && Math.abs(item.omega - parent.omega) <= 1e-5;
+	if (Math.abs(distance - (parent.r + item.r)) > 0.5) return false;
+	const ratio = toothed ? parent.teeth / item.teeth : parent.r / item.r;
+	if (Math.abs(item.omega + parent.omega * ratio) > 1e-5) return false;
+	return !toothed || Math.abs(gears.phaseError(parent, item)) <= 1e-4;
+}
+
 function shareGearsValid(scene) {
 	const items = scene.items, drivers = scene.drivers, actual = scene.actual;
+	if (!gearProfiles.includes(scene.profile) || !shareNumber(scene.toothModule, 2, 12) || !shareNumber(scene.toothAngle, 15, 30)) return false;
 	if (!Array.isArray(items) || items.length > 100 || !Array.isArray(drivers) || drivers.length > items.length || !actual) return false;
 	if (!['connected', 'concentric', 'overlapped'].every(key => Number.isInteger(actual[key]) && actual[key] >= 0 && actual[key] <= 100)) return false;
+	const toothed = scene.profile !== 'flat';
+	const minTeeth = gears.minTeeth(scene.toothAngle);
 	const byId = new Map();
 	for (const item of items) {
 		if (!item || !Number.isInteger(item.id) || item.id <= 0 || byId.has(item.id)) return false;
 		if (!shareNumber(item.x, -1e7, 1e7) || !shareNumber(item.y, -1e7, 1e7) || !shareNumber(item.r, 0.001, 1e6) || !shareNumber(item.angle, -1e15, 1e15) || !shareNumber(item.omega, -8, 8)) return false;
+		if (!Number.isInteger(item.teeth) || (toothed ? item.teeth < minTeeth || item.teeth > 4000 || Math.abs(item.r - scene.toothModule * item.teeth / 2) > 1e-6 : item.teeth !== 0)) return false;
 		if (!Number.isInteger(item.group) || item.group < 0 || item.group >= drivers.length || !Number.isInteger(item.depth) || item.depth < 0 || item.depth > 100 || !shareNumber(item.speedFactor, -1, 1) || ![-1, 1].includes(item.speedSign)) return false;
 		if (!Number.isInteger(item.parent) || item.parent < 0 || (item.parent === 0 ? item.kind !== null : !['connected', 'concentric'].includes(item.kind))) return false;
 		byId.set(item.id, item);
@@ -103,6 +121,10 @@ function shareGearsValid(scene) {
 	const roots = new Array(drivers.length).fill(0);
 	for (const item of items) {
 		if (!item.parent) roots[item.group]++;
+		else {
+			const directParent = byId.get(item.parent);
+			if (!directParent || !shareEdgeValid(directParent, item, toothed)) return false;
+		}
 		const visited = new Set();
 		let current = item;
 		while (current.parent) {
@@ -120,7 +142,8 @@ function shareLoad(value) {
 	const data = shareParse(value);
 	if (!data) return false;
 	const settings = data.settings;
-	for (const [key, value] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, value);
+	gears.configure('profile', settings.gears.profile);
+	for (const [key, entry] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, entry);
 	for (const key of ['glass', 'notch', 'links', 'toneMap', 'exposure']) render[key] = settings.render[key];
 	for (const key of ['redistMode', 'transferRate', 'fadeHalfLife', 'brushMix', 'brushCap']) ink[key] = settings.ink[key];
 	sim.timeScale = settings.sim.timeScale;

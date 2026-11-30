@@ -268,3 +268,31 @@ test('fade reduces colored ink opacity and ends transparent in every tone map', 
 	render.toneMap = 'hue';
 	ink.fadeHalfLife = 0;
 });
+
+test('toothed material surfaces mask to root discs and exclude interlocking teeth from lens transfer', () => {
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 7});
+	realGears.regenerate();
+	const [a, b] = realGears.items;
+	assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < a.outerR + b.outerR, 'outer teeth interlock');
+	layout(a, b);
+	ink.redistMode = 'level';
+	ink.fill(a, {rgb: [1, 0, 0]});
+	ink.step(1 / 30);
+	assert.equal(ink.pairs.length, 0, 'meshing teeth are not treated as an overlap lens');
+	assert.equal(ink.surfaces.has(b), false, 'no ink transfers across tooth engagement');
+
+	const overlapA = {x: 0, y: 0, r: 60, rootR: 52.5, outerR: 66, angle: 0};
+	const overlapB = {x: 70, y: 0, r: 90, rootR: 82.5, outerR: 96, angle: 0.4};
+	layout(overlapA, overlapB);
+	ink.redistMode = 'empty';
+	ink.fill(overlapA, brush);
+	const conserved = sum(overlapA) * overlapA.rootR * overlapA.rootR;
+	ink.step(1 / 30);
+	assert.equal(ink.pairs.length, 1);
+	assert.ok(ink.surfaces.get(overlapB).total > 0);
+	const after = sum(overlapA) * overlapA.rootR * overlapA.rootR + sum(overlapB) * overlapB.rootR * overlapB.rootR;
+	close(after, conserved, 'rootR material disc conservation');
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});

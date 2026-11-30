@@ -9,4 +9,5 @@ input.init($('gear-canvas'));
 brushEditor.init();
 gui.init();
 if (!share.load(location.href)) gui.regenerate();
+window.addEventListener('hashchange', () => share.load(location.href));
 sim.start();

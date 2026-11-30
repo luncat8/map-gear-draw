@@ -2,14 +2,15 @@
 // edit for: layout invariants and motion tests
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {gears, gearRandom} = require('../gears');
+const {gears, gearRandom, gearProfiles} = require('../gears');
 global.gears = gears;
 const {camera} = require('../camera');
 
 function reset(overrides = {}) {
 	Object.assign(gears, {
 		seed: 34821, grouping: 0.8, countConnected: 3, countOverlapped: 4, countConcentric: 2,
-		radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8
+		radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
+		profile: 'flat', toothModule: 6, toothAngle: 20
 	}, overrides);
 	gears.regenerate();
 }
@@ -186,4 +187,188 @@ test('settings owner clamps ranges and rejects nonfinite or unknown writes', () 
 	assert.equal(gears.grouping, 0.8);
 	gears.configure('items', 5);
 	assert.ok(Array.isArray(gears.items));
+	gears.configure('profile', 'unknown');
+	assert.equal(gears.profile, 'flat');
+	gears.configure('toothModule', 99);
+	assert.equal(gears.toothModule, 12);
+	gears.configure('toothAngle', 5);
+	assert.equal(gears.toothAngle, 15);
+	gears.regenerate();
+	assert.equal(gears.activeProfile, 'flat');
+	assert.equal(gears.toothModule, 12, 'flat retains pending tooth settings');
+	assert.equal(gears.toothAngle, 15);
+});
+
+function worldContour(item) {
+	const pts = item.contour;
+	const out = new Float64Array(pts.length);
+	const co = Math.cos(item.angle);
+	const si = Math.sin(item.angle);
+	for (let i = 0; i < pts.length; i += 2) {
+		out[i] = item.x + pts[i] * co - pts[i + 1] * si;
+		out[i + 1] = item.y + pts[i] * si + pts[i + 1] * co;
+	}
+	return out;
+}
+
+function contoursCross(pa, pb) {
+	const cross = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+	for (let i = 0; i < pa.length; i += 2) {
+		const ax = pa[i], ay = pa[i + 1], bx = pa[(i + 2) % pa.length], by = pa[(i + 3) % pa.length];
+		for (let j = 0; j < pb.length; j += 2) {
+			const cx = pb[j], cy = pb[j + 1], dx = pb[(j + 2) % pb.length], dy = pb[(j + 3) % pb.length];
+			if (Math.max(ax, bx) < Math.min(cx, dx) || Math.min(ax, bx) > Math.max(cx, dx)) continue;
+			if (Math.max(ay, by) < Math.min(cy, dy) || Math.min(ay, by) > Math.max(cy, dy)) continue;
+			if (cross(ax, ay, bx, by, cx, cy) * cross(ax, ay, bx, by, dx, dy) < 0 &&
+				cross(cx, cy, dx, dy, ax, ay) * cross(cx, cy, dx, dy, bx, by) < 0) return true;
+		}
+	}
+	return false;
+}
+
+test('module 2/6/12 and angle 15/20/30 sweeps keep shared pitch, valid min counts and outer-bound fit', () => {
+	for (const profile of gearProfiles.slice(1)) {
+		for (const toothModule of [2, 6, 12]) {
+			for (const toothAngle of [15, 20, 30]) {
+				reset({profile, toothModule, toothAngle, countConnected: 5, countConcentric: 3, countOverlapped: 3});
+				assert.equal(gears.activeProfile, profile);
+				assert.equal(gears.activeModule, toothModule);
+				assert.equal(gears.activeAngle, toothAngle);
+				checkLayout();
+				const min = gears.minTeeth(toothAngle);
+				for (const item of gears.items) {
+					assert.ok(Number.isInteger(item.teeth) && item.teeth >= min);
+					close(item.r, toothModule * item.teeth / 2);
+					assert.equal(item.module, toothModule);
+					assert.ok(item.rootR > 0 && item.rootR < item.r && item.r < item.outerR);
+					assert.ok(item.contour instanceof Float32Array && item.contour.length >= item.teeth * 12);
+					for (let k = 0; k < item.contour.length; k += 2) {
+						const radius = Math.hypot(item.contour[k], item.contour[k + 1]);
+						assert.ok(radius >= item.rootR - 1e-3 && radius <= item.outerR + 1e-3);
+					}
+				}
+				for (const edge of gears.edges) {
+					if (edge.kind !== 'connected') continue;
+					close(edge.a.omega * edge.a.teeth, -edge.b.omega * edge.b.teeth);
+					close(gears.phaseError(edge.a, edge.b), 0);
+				}
+				camera.width = 480;
+				camera.height = 360;
+				camera.fit();
+				for (const item of gears.items) {
+					assert.ok(camera.screenX(item.x - item.outerR) > 0);
+					assert.ok(camera.screenX(item.x + item.outerR) < camera.width);
+					assert.ok(camera.screenY(item.y - item.outerR) > 0);
+					assert.ok(camera.screenY(item.y + item.outerR) < camera.height);
+				}
+			}
+		}
+	}
+});
+
+test('non-flat profiles mesh across full cycles without tooth intersection across small, equal and large ratios', () => {
+	for (const profile of ['teeth', 'triangles', 'sine']) {
+		for (const [toothModule, toothAngle] of [[2, 15], [6, 20], [12, 30]]) {
+			reset({profile, toothModule, toothAngle, countConnected: 0, countConcentric: 0, countOverlapped: 0});
+			const min = gears.minTeeth(toothAngle);
+			for (const [na, nb] of [[min, min], [min, min * 3], [min * 3, min]]) {
+				const ra = toothModule * na / 2;
+				const rb = toothModule * nb / 2;
+				gears.buildFrom({
+					profile, toothModule, toothAngle,
+					items: [
+						{id: 1, x: 0, y: 0, r: ra, teeth: na, angle: 0.37, omega: 1, parent: 0, group: 0, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+						{id: 2, x: ra + rb, y: 0, r: rb, teeth: nb, angle: 0, omega: 0, parent: 0, group: 1, depth: 0, speedFactor: 0, speedSign: 1, kind: null}
+					],
+					drivers: [1, 2],
+					actual: {connected: 0, concentric: 0, overlapped: 0}
+				});
+				assert.equal(gears.connect(gears.items[0], gears.items[1], 'connected'), true);
+				const [a, b] = gears.items;
+				assert.ok(a.outerR + b.outerR > a.r + b.r, 'tooth tips engage inside partner space');
+				const cycleDt = Math.PI * 2 / na / Math.abs(a.omega) / 36;
+				for (let step = 0; step < 36; step++) {
+					gears.step(cycleDt, 1);
+					close(gears.phaseError(a, b), 0);
+					assert.equal(contoursCross(worldContour(a), worldContour(b)), false, `${profile} m=${toothModule} a=${toothAngle} ${na}:${nb} step=${step}`);
+				}
+			}
+		}
+	}
+});
+
+test('driver speed edits, pauses, time-scale changes, long wraps and translations preserve contact phase and concentric coupling', () => {
+	reset({profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 5, countConcentric: 3, countOverlapped: 2});
+	const concentricOffsets = gears.edges.filter(edge => edge.kind === 'concentric').map(edge => edge.b.angle - edge.a.angle);
+	gears.step(0.4, 1);
+	gears.setSpeed(gears.groups[0].members[gears.groups[0].members.length - 1], -2.4);
+	gears.step(1, 0);
+	gears.step(0.3, 2.5);
+	gears.applySpeeds();
+	gears.randomizeSpeeds();
+	gears.randomizePositions();
+	gears.step(5000, 2);
+	checkMechanics();
+	for (const edge of gears.edges) {
+		if (edge.kind === 'connected') close(gears.phaseError(edge.a, edge.b), 0);
+	}
+	const afterOffsets = gears.edges.filter(edge => edge.kind === 'concentric').map(edge => edge.b.angle - edge.a.angle);
+	afterOffsets.forEach((offset, index) => close(Math.sin(offset - concentricOffsets[index]), 0));
+});
+
+test('cycle validation rejects odd-mesh slip and phase conflicts while admitting consistent four-gear loops', () => {
+	reset({profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 0, countConcentric: 0, countOverlapped: 0});
+	const teeth = 20;
+	const r = 6 * teeth / 2;
+	gears.buildFrom({
+		profile: 'teeth', toothModule: 6, toothAngle: 20,
+		items: [
+			{id: 1, x: 0, y: 0, r, teeth, angle: 0, omega: 1, parent: 0, group: 0, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 2, x: r * 2, y: 0, r, teeth, angle: 0, omega: 1, parent: 0, group: 1, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 3, x: r, y: r * Math.sqrt(3), r, teeth, angle: 0, omega: 1, parent: 0, group: 2, depth: 0, speedFactor: 0, speedSign: 1, kind: null}
+		],
+		drivers: [1, 2, 3],
+		actual: {connected: 0, concentric: 0, overlapped: 0}
+	});
+	assert.equal(gears.connect(gears.items[0], gears.items[1]), true);
+	assert.equal(gears.connect(gears.items[1], gears.items[2]), true);
+	assert.equal(gears.connect(gears.items[2], gears.items[0]), false, 'odd external-mesh cycle rejected');
+
+	const nOdd = 19;
+	const rOdd = 6 * nOdd / 2;
+	const tilt = 75 * Math.PI / 180;
+	gears.buildFrom({
+		profile: 'teeth', toothModule: 6, toothAngle: 20,
+		items: [
+			{id: 1, x: 0, y: 0, r: rOdd, teeth: nOdd, angle: 0, omega: 1, parent: 0, group: 0, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 2, x: rOdd * 2, y: 0, r: rOdd, teeth: nOdd, angle: 0, omega: 1, parent: 0, group: 1, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 3, x: rOdd * 2 + Math.cos(tilt) * rOdd * 2, y: Math.sin(tilt) * rOdd * 2, r: rOdd, teeth: nOdd, angle: 0, omega: 1, parent: 0, group: 2, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 4, x: Math.cos(tilt) * rOdd * 2, y: Math.sin(tilt) * rOdd * 2, r: rOdd, teeth: nOdd, angle: 0, omega: 1, parent: 0, group: 3, depth: 0, speedFactor: 0, speedSign: 1, kind: null}
+		],
+		drivers: [1, 2, 3, 4],
+		actual: {connected: 0, concentric: 0, overlapped: 0}
+	});
+	assert.equal(gears.connect(gears.items[0], gears.items[1]), true);
+	assert.equal(gears.connect(gears.items[1], gears.items[2]), true);
+	assert.equal(gears.connect(gears.items[2], gears.items[3]), true);
+	assert.equal(gears.connect(gears.items[3], gears.items[0]), false, 'phase-conflicting even cycle rejected');
+
+	gears.buildFrom({
+		profile: 'teeth', toothModule: 6, toothAngle: 20,
+		items: [
+			{id: 1, x: 0, y: 0, r, teeth, angle: 0.2, omega: 1, parent: 0, group: 0, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 2, x: r * 2, y: 0, r, teeth, angle: 0, omega: 1, parent: 0, group: 1, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 3, x: r * 2, y: r * 2, r, teeth, angle: 0, omega: 1, parent: 0, group: 2, depth: 0, speedFactor: 0, speedSign: 1, kind: null},
+			{id: 4, x: 0, y: r * 2, r, teeth, angle: 0, omega: 1, parent: 0, group: 3, depth: 0, speedFactor: 0, speedSign: 1, kind: null}
+		],
+		drivers: [1, 2, 3, 4],
+		actual: {connected: 0, concentric: 0, overlapped: 0}
+	});
+	assert.equal(gears.connect(gears.items[0], gears.items[1]), true);
+	assert.equal(gears.connect(gears.items[1], gears.items[2]), true);
+	assert.equal(gears.connect(gears.items[2], gears.items[3]), true);
+	assert.equal(gears.connect(gears.items[3], gears.items[0]), true, 'consistent square cycle admitted');
+	gears.step(0.5, 1);
+	for (const edge of gears.edges) close(gears.phaseError(edge.a, edge.b), 0);
+	reset();
 });

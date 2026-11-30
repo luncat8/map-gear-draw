@@ -95,7 +95,9 @@ function toolsReset() {
 }
 
 function toolsRestore(settings, sources, items) {
-	tools.reset();
+	tools.lastGear = null;
+	tools.selected = null;
+	tools.accumulator = 0;
 	tools.palette = settings.palette.slice();
 	tools.paletteRgb = tools.palette.map(hex => toolsHexRgb(hex, new Float32Array(3)));
 	tools.slots = settings.slots.map(toolsRestoreBrush);
@@ -105,6 +107,7 @@ function toolsRestore(settings, sources, items) {
 	tools.elapsed = settings.elapsed;
 	const byId = new Map(items.map(item => [item.id, item]));
 	tools.sources = sources.map(source => ({...toolsRestoreBrush(source), x: source.x, y: source.y, target: source.target === null ? null : byId.get(source.target)}));
+	toolsNotify();
 }
 
 function toolsRestoreBrush(brush) {
@@ -262,7 +265,7 @@ function toolsSourceStamp(source, x, y) {
 	const item = source.target || input.hitGear(x, y);
 	if (!item) return;
 	const distance = Math.hypot(x - item.x, y - item.y);
-	if (distance > item.r) return;
+	if (distance > (item.outerR ?? item.r)) return;
 	if (!tools.autoFlow) {
 		toolsStamp(item, x, y, source);
 		return;
@@ -312,7 +315,7 @@ function toolsAddRandom() {
 	if (!gears.items.length) return;
 	for (const item of toolsSampleGears()) {
 		const angle = Math.random() * Math.PI * 2;
-		const radius = item.r * (0.45 + Math.random() * 0.4);
+		const radius = (item.rootR ?? item.r) * (0.45 + Math.random() * 0.4);
 		toolsCreateSource(item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, item);
 	}
 	toolsNotify();
@@ -341,7 +344,7 @@ function toolsRandomizeSources() {
 	for (const source of tools.sources) {
 		const item = items[Math.floor(Math.random() * items.length)];
 		const angle = Math.random() * Math.PI * 2;
-		const radius = Math.sqrt(Math.random()) * item.r * 0.8;
+		const radius = Math.sqrt(Math.random()) * (item.rootR ?? item.r) * 0.8;
 		source.x = item.x + Math.cos(angle) * radius;
 		source.y = item.y + Math.sin(angle) * radius;
 		if (source.target) source.target = item;
@@ -407,7 +410,7 @@ function toolsPreview(ctx) {
 	if (!input.hovered || tools.active === 'move') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
-	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.r, 0, Math.PI * 2);
+	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.rootR ?? input.hovered.r, 0, Math.PI * 2);
 	else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
 	ctx.strokeStyle = editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;

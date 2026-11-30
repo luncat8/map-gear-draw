@@ -20,7 +20,7 @@
 <body>
 	<header class="masthead">
 		<div class="brand"><span class="brand-mark" aria-hidden="true">◎</span><h1>Map gears<span>COMPOSITION STUDY</span></h1></div>
-		<div class="header-actions"><span class="mode-label">FLAT / FRICTION</span><button id="fit-view" title="Fit all gears in view">Fit view ↗</button></div>
+		<div class="header-actions"><span id="mode-label" class="mode-label">FLAT / FRICTION</span><button id="fit-view" title="Fit all gears in view">Fit view ↗</button></div>
 	</header>
 	<main class="workspace">
 		<section class="stage" aria-label="Gear composition">
@@ -89,6 +89,7 @@
 				<p class="field-hint">Loose satellites <span>One main group</span></p>
 				<details open><summary>Relations <span>COUNTS</span></summary><div id="relation-controls"></div></details>
 				<details><summary>Size & rotation <span>GEOMETRY</span></summary><div id="geometry-controls"></div></details>
+				<details open><summary>Contact profile <span>TEETH</span></summary><div id="profile-controls"></div></details>
 				<div class="apply-row"><span id="pending-status" role="status">Seed is repeatable</span><button class="primary" type="submit">Regenerate ↗</button></div>
 			</form>
 			</details>

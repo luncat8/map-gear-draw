@@ -28,10 +28,11 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 		if (mode === 'regen') guiRegenerate();
 		else if (mode === 'speed') gearApplySpeeds();
 		else if (mode === 'motion') guiMotionStatus();
+		else if (mode === 'pending') guiSceneStatus();
 	});
 }
 
-function guiSelect(container, owner, key, label, options) {
+function guiSelect(container, owner, key, label, options, mode = '') {
 	const row = document.createElement('label');
 	row.className = 'select-row';
 	const caption = document.createElement('span');
@@ -47,10 +48,16 @@ function guiSelect(container, owner, key, label, options) {
 	select.value = owner[key];
 	row.append(caption, select);
 	$(container).append(row);
-	select.addEventListener('change', () => { owner[key] = select.value; guiSyncLive(); });
+	select.addEventListener('change', () => {
+		if (owner === gears) gears.configure(key, select.value);
+		else owner[key] = select.value;
+		guiSyncLive();
+		if (mode === 'pending') guiSceneStatus();
+	});
 }
 
 function guiInit() {
+	guiSelect('profile-controls', gears, 'profile', 'Contact profile', [['flat', 'Flat'], ['teeth', 'Teeth'], ['triangles', 'Triangles'], ['sine', 'Sine teeth']], 'pending');
 	const bindings = [
 		['layout-controls', gears, 'grouping', 'Grouping', 0, 1, 0.05, 'regen'],
 		['relation-controls', gears, 'countConnected', 'Connected', 0, 12, 1, 'regen'],
@@ -60,6 +67,8 @@ function guiInit() {
 		['geometry-controls', gears, 'radiusSpread', 'Size variation', 0, 1, 0.05, 'regen'],
 		['geometry-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['geometry-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed'],
+		['profile-controls', gears, 'toothModule', 'Tooth module · px', 2, 12, 0.5, 'pending'],
+		['profile-controls', gears, 'toothAngle', 'Tooth angle · deg', 15, 30, 1, 'pending'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
@@ -120,6 +129,9 @@ function guiInit() {
 
 // sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
 function guiSyncLive() {
+	const flat = gears.profile === 'flat';
+	$('setting-toothModule').disabled = flat;
+	$('setting-toothAngle').disabled = flat;
 	$('setting-transferRate').disabled = ink.redistMode !== 'level';
 	$('setting-exposure').disabled = render.toneMap === 'clamp';
 	const cover = ink.brushMix === 'cover';
@@ -174,17 +186,21 @@ function guiRegenerate() {
 }
 
 function guiSceneStatus() {
-	$('pending-status').textContent = 'Seed is repeatable';
+	const modeLabels = {flat: 'FLAT / FRICTION', teeth: 'TEETH / INVOLUTE', triangles: 'TRIANGLES / MESH', sine: 'SINE TEETH / MESH'};
+	$('mode-label').textContent = modeLabels[gears.activeProfile];
+	const pending = gears.profile !== gears.activeProfile || (gears.profile !== 'flat' && (gears.toothModule !== gears.activeModule || gears.toothAngle !== gears.activeAngle));
+	$('pending-status').textContent = pending ? 'Regenerate to apply profile' : 'Seed is repeatable';
 	$('empty-scene').hidden = gears.items.length !== 0;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }
 
 function guiRefresh() {
-	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread']) guiSetRange(key, gears[key]);
+	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
 	$('composition-seed').value = gears.seed;
+	$('setting-profile').value = gears.profile;
 	$('setting-toneMap').value = render.toneMap;
 	$('redist-mode').value = ink.redistMode;
 	$('brush-mix').value = ink.brushMix;
@@ -207,6 +223,7 @@ function guiSetRange(key, value) {
 async function guiShareCopy() {
 	const field = $('share-url');
 	field.value = share.url();
+	history.replaceState(null, '', field.value);
 	field.focus();
 	field.select();
 	try {

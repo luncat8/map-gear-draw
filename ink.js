@@ -39,18 +39,23 @@ function inkSurface(item) {
 	return surface;
 }
 
+function inkRadius(item) {
+	return item.rootR ?? item.r;
+}
+
 function inkPaint(item, x, y, brush) {
 	inkPaintSurface(inkSurface(item), item, x, y, brush);
 }
 
 function inkPaintSurface(surface, item, x, y, brush) {
+	const discR = inkRadius(item);
 	const dx = x - item.x;
 	const dy = y - item.y;
 	const cosine = Math.cos(item.angle);
 	const sine = Math.sin(item.angle);
-	const cx = (dx * cosine + dy * sine) / item.r;
-	const cy = (-dx * sine + dy * cosine) / item.r;
-	const radius = brush.size / 2 / item.r;
+	const cx = (dx * cosine + dy * sine) / discR;
+	const cy = (-dx * sine + dy * cosine) / discR;
+	const radius = brush.size / 2 / discR;
 	const tex = ink.tex;
 	const left = Math.max(0, Math.floor((cx - radius + 1) * tex / 2));
 	const right = Math.min(tex - 1, Math.ceil((cx + radius + 1) * tex / 2));
@@ -148,11 +153,13 @@ function inkRebuild() {
 	const items = gears.items;
 	for (let i = 0; i < items.length; i++) {
 		const a = items[i];
+		const ra = inkRadius(a);
 		for (let j = i + 1; j < items.length; j++) {
 			const b = items[j];
+			const rb = inkRadius(b);
 			const distance = Math.hypot(a.x - b.x, a.y - b.y);
-			if (distance < 1 || distance >= a.r + b.r - 1) continue;
-			ink.pairs.push(a.r <= b.r ? {source: null, receiver: null, fine: a, coarse: b} : {source: null, receiver: null, fine: b, coarse: a});
+			if (distance < 1 || distance >= ra + rb - 1) continue;
+			ink.pairs.push(ra <= rb ? {source: null, receiver: null, fine: a, coarse: b} : {source: null, receiver: null, fine: b, coarse: a});
 		}
 	}
 	ink.pairsDirty = false;
@@ -197,10 +204,12 @@ function inkFadeSurface(surface, factor = ink.fadeHalfLife > 0 ? Math.exp(-Math.
 // fills ink.mapFine/mapCoarse with texel index pairs for the lens, walking the finer (smaller) gear
 // so every coarse texel inside the lens is reached; returns the pair count.
 function inkLensMap(fine, coarse) {
-	const left = Math.max(fine.x - fine.r, coarse.x - coarse.r);
-	const right = Math.min(fine.x + fine.r, coarse.x + coarse.r);
-	const top = Math.max(fine.y - fine.r, coarse.y - coarse.r);
-	const bottom = Math.min(fine.y + fine.r, coarse.y + coarse.r);
+	const rf = inkRadius(fine);
+	const rc = inkRadius(coarse);
+	const left = Math.max(fine.x - rf, coarse.x - rc);
+	const right = Math.min(fine.x + rf, coarse.x + rc);
+	const top = Math.max(fine.y - rf, coarse.y - rc);
+	const bottom = Math.min(fine.y + rf, coarse.y + rc);
 	if (left >= right || top >= bottom) return 0;
 	const tex = ink.tex;
 	const half = tex / 2;
@@ -212,8 +221,8 @@ function inkLensMap(fine, coarse) {
 	for (let corner = 0; corner < 4; corner++) {
 		const dx = (corner & 1 ? right : left) - fine.x;
 		const dy = (corner & 2 ? bottom : top) - fine.y;
-		const lx = (dx * cosFine + dy * sinFine) / fine.r;
-		const ly = (-dx * sinFine + dy * cosFine) / fine.r;
+		const lx = (dx * cosFine + dy * sinFine) / rf;
+		const ly = (-dx * sinFine + dy * cosFine) / rf;
 		if (lx < minX) minX = lx;
 		if (lx > maxX) maxX = lx;
 		if (ly < minY) minY = ly;
@@ -229,10 +238,10 @@ function inkLensMap(fine, coarse) {
 		for (let px = x0; px <= x1; px++) {
 			const lx = ink.lx[px];
 			if (lx * lx + ly * ly > 1) continue;
-			const dx = fine.x + (lx * cosFine - ly * sinFine) * fine.r - coarse.x;
-			const dy = fine.y + (lx * sinFine + ly * cosFine) * fine.r - coarse.y;
-			const cx = (dx * cosCoarse + dy * sinCoarse) / coarse.r;
-			const cy = (-dx * sinCoarse + dy * cosCoarse) / coarse.r;
+			const dx = fine.x + (lx * cosFine - ly * sinFine) * rf - coarse.x;
+			const dy = fine.y + (lx * sinFine + ly * cosFine) * rf - coarse.y;
+			const cx = (dx * cosCoarse + dy * sinCoarse) / rc;
+			const cy = (-dx * sinCoarse + dy * cosCoarse) / rc;
 			if (cx * cx + cy * cy > 1) continue;
 			const ox = Math.min(tex - 1, Math.max(0, Math.floor((cx + 1) * half)));
 			const oy = Math.min(tex - 1, Math.max(0, Math.floor((cy + 1) * half)));
@@ -272,7 +281,8 @@ function inkEmpty(fine, coarse, pair) {
 	}
 	const count = inkLensMap(fine, coarse);
 	if (!count) return;
-	const k = (fine.r / coarse.r) * (fine.r / coarse.r);
+	const ratio = inkRadius(fine) / inkRadius(coarse);
+	const k = ratio * ratio;
 	if (pair.source === fine) inkMoveOut(sourceSurface, inkSurface(coarse), count, k);
 	else inkMoveIn(sourceSurface, inkSurface(fine), count, k);
 }
@@ -349,7 +359,8 @@ function inkLevel(fine, coarse) {
 	if ((!fineSurface || fineSurface.total === 0) && (!coarseSurface || coarseSurface.total === 0)) return;
 	const count = inkLensMap(fine, coarse);
 	if (!count) return;
-	const k = (fine.r / coarse.r) * (fine.r / coarse.r);
+	const ratio = inkRadius(fine) / inkRadius(coarse);
+	const k = ratio * ratio;
 	const fineBuffer = inkSurface(fine);
 	const coarseBuffer = inkSurface(coarse);
 	const a = fineBuffer.data;
