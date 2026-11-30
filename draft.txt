@@ -67,8 +67,10 @@ global time speed slider of simulation
 
 
 
-
 make tool should also move gears and stick magnetic to contact and to axis
+
+attach/unattach gears, match speed to gear according ratio, and to axis
+
 
 living brush random - random color
 
