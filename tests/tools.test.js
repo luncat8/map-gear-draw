@@ -2,6 +2,7 @@
 // edit for: independent settings, stamping and source lifecycle
 const test = require('node:test');
 const assert = require('node:assert/strict');
+global.document = {activeElement: null, addEventListener() {}};
 global.camera = {scale: 1, worldX: x => x, worldY: y => y};
 global.gears = {items: []};
 global.sim = {timeScale: 1};
@@ -13,7 +14,7 @@ const {input} = require('../input');
 global.tools = tools;
 global.input = input;
 const handlers = {};
-input.init({addEventListener(name, handler) { handlers[name] = handler; },
+input.init({style: {}, addEventListener(name, handler) { handlers[name] = handler; },
 	getBoundingClientRect() { return {left: 0, top: 0}; }, setPointerCapture() {}});
 let clock = 0;
 input.now = () => clock;
