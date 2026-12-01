@@ -1,21 +1,14 @@
 # AGENTS.md
 
+these are not strict rules, use best.
+
 ## style
 
 - use a single tab indentation. LF end.
 const $ = id => document.getElementById(id);
-
-- avoid deep nesting of braces { } and long if-else.
-- flatten with early returns, helper functions, or flat data tables.
-
+- avoid deep nesting of braces { } and long if-else; flatten with early returns, helper functions, or flat data tables.
 - avoid duplication of code.
-
-- avoid allocations in the hot path (per-frame loop, sim, render).
-- no new {}, [], object literals, closures, or string concat in the frame loop.
-- reuse preallocated buffers / typed arrays / scratch objects.
-- allocate once at setup, mutate in place per frame.
-- these are not strict rules, use best.
-
+- avoid allocations in the hot path (per-frame loop, sim, render): no new {}, [], object literals, closures, or string concat in the frame loop; reuse preallocated buffers / typed arrays / scratch objects; allocate once at setup, mutate in place per frame.
 - comments say why and decisions only. what-code-does belongs in names.
 - 0-2 comments per function is normal. 3+ usually means names or structure are wrong — rename or restructure, don't comment.
 - no banners, no commented-out code, no TODOs in code — that goes to plan or findings instead.
@@ -136,17 +129,18 @@ getObj().data().action()
 - record steps and validation in `archive/*-worklog.md` per `## worklogs`.
 - end the job with a next step suggestion.
 
+if something is not clear or you have better idea than draft - do not guess what user mean - ask user with few variants.
+
 ## sandbox
 
 - git push returns "Invalid username or token" is ok, no need to investigate or report - i will apply manually
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2 (transfer, fade, tone maps),
-ui.1 interaction (hover/selection, draw gating, pan/zoom, wheel freq), the tools.1 random-action
-ico row and the tools.4 brush shape editor with its brush slot library (six randomized universal
-brushes, immediate save, apply-on-select) are implemented.
-share.1 state URL and teeth.1 contact geometry are implemented. Next: particles.1 particle material modes.
+plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2, ui.1, tools.1/4, gui.1,
+share.1 and teeth.1 are implemented. Next: ui.2 (single/group Move, attach/detach, ratio & axis
+speed match) -> teeth.2 (contour ink, optional rim trickle) -> gui.2 (tooth-shape buttons, live
+in-place apply, usability, optional fill flash) -> particles.1.
 
 ## housekeeping
 

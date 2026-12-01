@@ -51,3 +51,15 @@ outer contour; assert `rootR <= hypot(x, y) <= outerR` for every vertex in geome
 In Playwright, calling `page.goto(urlWithHash)` from a page already at the same document path only
 changes the URL fragment without re-running boot scripts — open a fresh `browser.newPage()` to test
 cold-boot hash restoration.
+
+## Live graph edits, share tree invariants and paused UI feedback
+
+`gearSnapshot()` originally looked up each child's parent edge with `link.b === item`, which only
+holds while edges keep creation direction; re-rooting a merged tree in `gearConnect` flips existing
+edges so `gearSnapshot` must match `{item.id, item.parent}` unordered, and `gearConnect(a, b)` must
+re-root `b`'s component at `b` so `shareGearsValid` continues seeing `roots[group] === 1`.
+Transient UI feedback such as `fillFlash` must decay on unscaled wall-clock `dt` in `render` rather
+than `ink.step(dt * sim.timeScale)`, because Fill and random actions run while paused (`timeScale = 0`).
+Contour ink masks must stay inside `outerR` (`0` outside) so unclipped additive `drawImage` never
+bleeds a halo past the glass rim; optional rim-contact trickle couples boundary body texels across
+the contact clearance instead of storing ink in an outer `SIL_PAD` band.
