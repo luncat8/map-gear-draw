@@ -1,7 +1,7 @@
 // owns: gear-local material buffers and brush/fill operations
 // edit for: ink storage, stamps, fade, transfer and rim trickle
 // world px a rim pair may bridge, and the per-step drain fraction through that contact map
-const inkRimClearance = 2.5;
+const inkRimClearance = 3.75; // +50% over the plan's 2.5 px per user request
 const inkRimRate = 0.15;
 const ink = {
 	tex: 160, surfaces: new Map(),

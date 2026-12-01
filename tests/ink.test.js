@@ -400,7 +400,7 @@ test('rim trickle exchanges only through the contact zone, conserves, and stops 
 			received++;
 			const wx = b.x + (lx * Math.cos(b.angle) - ly * Math.sin(b.angle)) * b.outerR;
 			const wy = b.y + (lx * Math.sin(b.angle) + ly * Math.cos(b.angle)) * b.outerR;
-			assert.ok(Math.hypot(wx - a.x, wy - a.y) <= a.outerR + 2.5 + texelWorld, 'received ink stays in the contact zone');
+			assert.ok(Math.hypot(wx - a.x, wy - a.y) <= a.outerR + 3.75 + texelWorld, 'received ink stays in the contact zone');
 		}
 	}
 	assert.ok(received > 0);
