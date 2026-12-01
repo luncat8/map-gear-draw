@@ -360,3 +360,14 @@ test('empty canvas clears source and gear selection before choosing a new slot',
 	assert.equal(tools.selected, null);
 	assert.equal(input.selected, null);
 });
+
+test('random actions return counts for the tool hint', () => {
+	reset();
+	gears.items.push({id: 3, x: 500, y: 100, r: 80});
+	const added = tools.addRandom();
+	assert.ok(Number.isInteger(added) && added >= 1);
+	assert.equal(tools.sources.length, added);
+	assert.equal(tools.randomizeSources(), tools.sources.length, 'moved count matches the source count');
+	const painted = tools.randomFill();
+	assert.ok(Number.isInteger(painted) && painted >= 1 && painted <= gears.items.length);
+});
