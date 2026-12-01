@@ -2,6 +2,7 @@
 // edit for: selection delay, wheel speed and pan/zoom checks
 const test = require('node:test');
 const assert = require('node:assert/strict');
+global.document = {activeElement: null, addEventListener() {}};
 const {camera} = require('../camera');
 global.camera = camera;
 const speeds = [];
@@ -10,7 +11,10 @@ global.gears = {
 	items: [gear], groups: [{members: [gear]}],
 	setSpeed(target, omega) { speeds.push(omega); target.omega = omega; },
 	translateGroup(group, dx, dy) { for (const item of group.members) { item.x += dx; item.y += dy; } },
-	snapOffset() { return {dx: 0, dy: 0}; }
+	snapOffset() { return {dx: 0, dy: 0}; },
+	snapGroup() { return {dx: 0, dy: 0}; },
+	detach() { return false; },
+	relink() {}
 };
 const strokes = [];
 const placed = [];
@@ -27,7 +31,7 @@ global.tools = {
 global.ink = {fill() {}, rebuild() {}};
 const {input} = require('../input');
 const handlers = {};
-input.init({addEventListener(name, handler) { handlers[name] = handler; },
+input.init({style: {}, addEventListener(name, handler) { handlers[name] = handler; },
 	getBoundingClientRect() { return {left: 0, top: 0}; }, setPointerCapture() {}});
 let clock = 0;
 input.now = () => clock;
