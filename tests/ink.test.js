@@ -321,6 +321,18 @@ test('coverage masks follow the tooth silhouette and stay deterministic', () => 
 	const first = Float32Array.from(item.mask);
 	realGears.regenerate();
 	assert.deepEqual(Float32Array.from(realGears.items[0].mask), first, 'same seed, same mask');
+	// mask-gated material: fills and stamps never write outside the silhouette, crests take ink
+	item.angle = 0;
+	layout(item);
+	ink.fill(item, {rgb: [1, 0, 0]});
+	ink.paint(item, item.x + extent - extent / 80, item.y, {size: 8, flow: 0.5, falloff: 'flat', rgb: [0, 1, 0]});
+	const data = ink.surfaces.get(item).data;
+	const crestIndex = Math.floor((0 + 1) * tex / 2) * tex + Math.floor(((extent - 2 * extent / tex) / extent + 1) * tex / 2);
+	assert.ok(data[crestIndex * 3 + 1] > 0, 'a stamp lands on the crest');
+	for (let i = 0; i < item.mask.length; i++) {
+		if (item.mask[i] > 0) continue;
+		assert.equal(data[i * 3] + data[i * 3 + 1] + data[i * 3 + 2], 0, 'no ink outside the mask');
+	}
 	realGears.profile = 'flat';
 	realGears.regenerate();
 });
