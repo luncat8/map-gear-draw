@@ -116,6 +116,7 @@ function guiInit() {
 	guiToolStatus();
 	$('clear-ink').addEventListener('click', ink.reset);
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
+	$('ink-rim-trickle').addEventListener('change', event => { ink.rimTrickle = event.target.checked; ink.rebuild(); });
 	$('brush-mix').addEventListener('change', event => { ink.brushMix = event.target.value; guiSyncLive(); });
 	$('brush-cap').addEventListener('change', event => { ink.brushCap = event.target.checked; guiSyncLive(); });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
@@ -206,6 +207,7 @@ function guiRefresh() {
 	$('redist-mode').value = ink.redistMode;
 	$('brush-mix').value = ink.brushMix;
 	$('brush-cap').checked = ink.brushCap;
+	$('ink-rim-trickle').checked = ink.rimTrickle;
 	$('glass-surface').checked = render.glass;
 	$('rotation-marks').checked = render.notch;
 	$('connection-style').value = render.links;
