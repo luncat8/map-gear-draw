@@ -43,8 +43,13 @@ function toolsSelect(name) {
 }
 
 function toolsEditor() {
-	if ((tools.active === 'living' || tools.active === 'move') && tools.selected) return tools.selected;
+	if (toolsEditing() && tools.selected) return tools.selected;
 	return tools.slots[tools.slot];
+}
+
+// Move, Move group and Living all edit a selected Living source through the same panel
+function toolsEditing() {
+	return tools.active === 'living' || tools.active === 'move' || tools.active === 'move-group';
 }
 
 // slot presets: one brush per palette color with randomized size, flow, edge and envelope
@@ -80,7 +85,7 @@ function toolsApplyBrush(from, to) {
 // selecting a slot switches the manual brush; with a Living brush selected the slot is
 // applied onto it, so re-clicking the active slot doubles as revert-to-preset
 function toolsSelectSlot(index) {
-	const editing = (tools.active === 'living' || tools.active === 'move') && tools.selected;
+	const editing = toolsEditing() && tools.selected;
 	if (index === tools.slot && !editing) return;
 	tools.slot = index;
 	tools.lastGear = null;
@@ -430,7 +435,7 @@ function toolsPreview(ctx) {
 		ctx.lineWidth = 1.5 / camera.scale;
 		ctx.stroke();
 	}
-	if (!input.hovered || tools.active === 'move') return;
+	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
 	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.rootR ?? input.hovered.r, 0, Math.PI * 2);
