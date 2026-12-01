@@ -15,9 +15,9 @@ const gears = {
 	profile: 'flat', toothModule: 6, toothAngle: 20,
 	activeProfile: 'flat', activeModule: 6, activeAngle: 20,
 	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
-	onGroupMoved: null, onGroupsChanged: null,
+	onGroupMoved: null, onGroupsChanged: null, onProfileShift: null, applyPending: false,
 	configure: gearConfigure, regenerate: gearRegenerate, buildFrom: gearBuildFrom, snapshot: gearSnapshot, step: gearStep,
-	attachGeometry: gearAttachGeometry,
+	attachGeometry: gearAttachGeometry, applyProfile: gearApplyProfile,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds,
 	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,
@@ -524,6 +524,7 @@ function gearRegenerate() {
 	for (const key of Object.keys(gearRanges)) gearConfigure(key, gears[key]);
 	gearConfigure('profile', gears.profile);
 	gears.activeProfile = gears.profile;
+	gears.applyPending = false;
 	if (gears.profile !== 'flat') {
 		gears.activeModule = gears.toothModule;
 		gears.activeAngle = gears.toothAngle;
@@ -571,6 +572,7 @@ function gearBuildFrom(data) {
 	gears.activeProfile = data.profile;
 	gears.activeModule = data.toothModule;
 	gears.activeAngle = data.toothAngle;
+	gears.applyPending = false;
 	gears.items = data.items.map(({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign}) =>
 		gearAttachGeometry({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, neighbors: []}));
 	gears.edges = [];
@@ -629,6 +631,169 @@ function gearApplySpeeds() {
 	}
 }
 
+function gearGeometrySnapshot() {
+	return {
+		activeProfile: gears.activeProfile,
+		activeModule: gears.activeModule,
+		activeAngle: gears.activeAngle,
+		items: gears.items.map(item => ({item, x: item.x, y: item.y, r: item.r, teeth: item.teeth, angle: item.angle, omega: item.omega}))
+	};
+}
+
+function gearGeometryRestore(snapshot) {
+	gears.activeProfile = snapshot.activeProfile;
+	gears.activeModule = snapshot.activeModule;
+	gears.activeAngle = snapshot.activeAngle;
+	for (const entry of snapshot.items) {
+		const item = entry.item;
+		item.x = entry.x;
+		item.y = entry.y;
+		item.r = entry.r;
+		item.teeth = entry.teeth;
+		item.angle = entry.angle;
+		item.omega = entry.omega;
+		gearAttachGeometry(item);
+	}
+}
+
+// global interleave-band scan for pairs with no edge between them
+function gearBandScan() {
+	return gearBandHit(gears.items, gearBandScratchSet);
+}
+
+const gearBandScratchSet = new Set();
+
+// every group must re-admit its speed ratios and tooth phases with the staged geometry
+function gearGroupsValid(applyAngles) {
+	for (const group of gears.groups) {
+		const ratios = gearGroupRatios(group.driver);
+		if (!ratios) return false;
+		if (gears.activeProfile === 'flat') continue;
+		const angles = gearPropagatePhases(group.driver, group.driver.angle);
+		if (!angles) return false;
+		if (applyAngles) for (const [member, angle] of angles) member.angle = angle;
+	}
+	return true;
+}
+
+// live profile apply (gui.2): keep IDs, ink and Living sources in place whenever the staged
+// geometry re-embeds. Exact pitch path moves nothing; the quantization path re-seats each group
+// from its stationary driver. On any cycle/phase rejection the active geometry stays untouched
+// and the caller reports the pending conflict.
+function gearApplyProfile() {
+	const target = gears.profile;
+	const toothed = target !== 'flat';
+	const minTeeth = toothed ? gearMinTeeth(gears.toothAngle) : 0;
+	const moduleSize = gears.toothModule;
+	let quantize = false;
+	for (const item of gears.items) {
+		if (!toothed) break;
+		if (!item.teeth) {
+			const teeth = Math.round(2 * item.r / moduleSize);
+			if (teeth < minTeeth || Math.abs(item.r - moduleSize * teeth / 2) > 1e-6) quantize = true;
+		} else if (item.teeth < minTeeth || Math.abs(item.r - moduleSize * item.teeth / 2) > 1e-6) quantize = true;
+	}
+	const snapshot = gearGeometrySnapshot();
+	const oldExtents = new Map(snapshot.items.map(entry => [entry.item, entry.item.outerR ?? entry.item.r]));
+	const commit = () => {
+		gears.activeProfile = target;
+		if (toothed) {
+			gears.activeModule = moduleSize;
+			gears.activeAngle = gears.toothAngle;
+		}
+		for (const item of gears.items) gearAttachGeometry(item);
+	};
+	const reframe = () => {
+		for (const item of gears.items) {
+			const oldExtent = oldExtents.get(item);
+			const newExtent = item.outerR ?? item.r;
+			if (oldExtent !== newExtent && typeof ink !== 'undefined' && ink.reframe) ink.reframe(item, oldExtent, newExtent);
+		}
+		if (typeof ink !== 'undefined' && ink.rebuild) ink.rebuild();
+	};
+	const fail = () => {
+		gearGeometryRestore(snapshot);
+		gears.applyPending = 'cycle';
+		return {applied: false, pending: 'cycle'};
+	};
+	if (!quantize) {
+		// exact pitch: assign missing teeth without moving anything, then rebuild contours in place
+		commit();
+		if (toothed) for (const item of gears.items) if (!item.teeth) item.teeth = Math.round(2 * item.r / moduleSize);
+		for (const item of gears.items) gearAttachGeometry(item);
+		if (!gearGroupsValid(true)) return fail();
+		reframe();
+		gears.applyPending = false;
+		return {applied: true, moves: []};
+	}
+	// in-place tree quantization: teeth = max(minTeeth, round(2r / module)), r follows, children
+	// re-seat along their existing axis angles from the stationary driver
+	commit();
+	for (const item of gears.items) {
+		item.teeth = Math.max(minTeeth, Math.round(2 * item.r / moduleSize));
+		item.r = moduleSize * item.teeth / 2;
+	}
+	for (const edge of gears.edges) {
+		if (edge.kind !== 'concentric') continue;
+		const ratio = Math.min(edge.a.r, edge.b.r) / Math.max(edge.a.r, edge.b.r);
+		if (ratio > 0.65) return fail();
+	}
+	for (const item of gears.items) gearAttachGeometry(item);
+	const oldAngles = new Map(snapshot.items.map(entry => [entry.item, entry.angle]));
+	for (const group of gears.groups) {
+		const driver = group.driver;
+		const queue = [driver];
+		const visited = new Set([driver]);
+		for (let index = 0; index < queue.length; index++) {
+			const item = queue[index];
+			for (const edge of item.neighbors) {
+				const other = edge.a === item ? edge.b : edge.a;
+				if (visited.has(other)) continue;
+				visited.add(other);
+				if (edge.kind === 'concentric') {
+					other.x = item.x;
+					other.y = item.y;
+					other.angle = gearWrapAngle(oldAngles.get(other) + (item.angle - oldAngles.get(item)));
+				} else {
+					const axis = Math.atan2(other.y - item.y, other.x - item.x);
+					const distance = item.r + other.r;
+					other.x = item.x + Math.cos(axis) * distance;
+					other.y = item.y + Math.sin(axis) * distance;
+					other.angle = gearMeshAngle(item, other);
+				}
+				queue.push(other);
+			}
+		}
+	}
+	// nudge unlinked interleave-band pairs by rigid group translation; a same-group band pair
+	// or a push that never clears falls back to the pending state
+	for (let pass = 0; pass < 8; pass++) {
+		const hit = gearBandScan();
+		if (!hit) break;
+		if (gears.groups[hit.gear.group] === gears.groups[hit.other.group]) return fail();
+		let dx = hit.gear.x - hit.other.x;
+		let dy = hit.gear.y - hit.other.y;
+		const length = Math.hypot(dx, dy) || 1;
+		dx /= length;
+		dy /= length;
+		gearBandClear(gears.groups[hit.gear.group].members, dx, dy);
+	}
+	if (gearBandScan()) return fail();
+	if (!gearGroupsValid(true)) return fail();
+	const moves = [];
+	for (const entry of snapshot.items) {
+		const dx = entry.item.x - entry.x;
+		const dy = entry.item.y - entry.y;
+		if (dx || dy) moves.push({item: entry.item, dx, dy});
+	}
+	for (const group of gears.groups) gearSetSpeed(group.driver, group.driver.omega);
+	for (const edge of gears.edges) if (edge.kind === 'concentric') gearOrderStack(edge.a.x, edge.a.y);
+	reframe();
+	gears.applyPending = false;
+	if (moves.length && gears.onProfileShift) gears.onProfileShift(moves);
+	return {applied: true, moves};
+}
+
 function gearRandomizeSpeeds() {
 	for (const group of gears.groups) {
 		const driver = group.driver;
@@ -636,6 +801,7 @@ function gearRandomizeSpeeds() {
 		driver.speedSign = Math.random() < 0.5 ? -1 : 1;
 		gearSetSpeed(driver, gears.speedAvg * (1 + gears.speedSpread * driver.speedFactor) * driver.speedSign);
 	}
+	return gears.groups.length;
 }
 
 function gearTranslationValid(group, dx, dy) {
@@ -654,15 +820,18 @@ function gearTranslationValid(group, dx, dy) {
 function gearRandomizePositions() {
 	let extent = gears.radiusAvg * 3;
 	for (const item of gears.items) extent = Math.max(extent, Math.hypot(item.x, item.y) + item.outerR);
+	let moved = 0;
 	for (const group of gears.groups) {
 		for (let attempt = 0; attempt < 80; attempt++) {
 			const dx = (Math.random() - 0.5) * extent;
 			const dy = (Math.random() - 0.5) * extent;
 			if (!gearTranslationValid(group, dx, dy)) continue;
 			gearTranslateGroup(group, dx, dy);
+			moved++;
 			break;
 		}
 	}
+	return moved;
 }
 
 // moves every member of a mechanical group and notifies a registered side-effect hook
@@ -883,7 +1052,8 @@ function gearBandHit(moved, set) {
 			const distance = Math.hypot(gear.x - other.x, gear.y - other.y);
 			const low = (gear.rootR ?? gear.r) + (other.rootR ?? other.r) - 1;
 			const high = (gear.outerR ?? gear.r) + (other.outerR ?? other.r) + 2;
-			if (distance >= low && distance < high) return {gear, other, distance, high};
+			// the 1e-6 slack keeps a push that lands on `high` from re-hitting forever in fp
+			if (distance >= low && distance < high - 1e-6) return {gear, other, distance, high};
 		}
 	}
 	return null;
