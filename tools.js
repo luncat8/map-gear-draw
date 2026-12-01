@@ -151,6 +151,7 @@ function toolsPlaceSource(x, y) {
 
 function toolsFillGear(gear) {
 	ink.fill(gear, toolsEditor());
+	if (typeof render !== 'undefined' && render.flash) render.flash(gear.id);
 }
 
 function toolsCreateSource(x, y, target) {
@@ -326,7 +327,8 @@ function toolsStep(dt) {
 }
 
 function toolsAddRandom() {
-	if (!gears.items.length) return;
+	if (!gears.items.length) return 0;
+	let added = 0;
 	for (const item of toolsSampleGears()) {
 		const angle = Math.random() * Math.PI * 2;
 		const radius = (item.rootR ?? item.r) * (0.45 + Math.random() * 0.4);
@@ -337,8 +339,10 @@ function toolsAddRandom() {
 			toolsHexRgb(source.color, source.rgb);
 			for (const segment of source.timeline.segments) if (segment.color !== null) segment.color = color;
 		}
+		added++;
 	}
 	toolsNotify();
+	return added;
 }
 
 // ceil(n/2) distinct gears, resampled fresh on every call — shared by the Living and Fill random actions
@@ -360,7 +364,7 @@ function toolsSampleGears() {
 
 function toolsRandomizeSources() {
 	const items = gears.items;
-	if (!items.length) return;
+	if (!items.length) return 0;
 	for (const source of tools.sources) {
 		const item = items[Math.floor(Math.random() * items.length)];
 		const angle = Math.random() * Math.PI * 2;
@@ -370,15 +374,20 @@ function toolsRandomizeSources() {
 		if (source.target) source.target = item;
 	}
 	toolsNotify();
+	return tools.sources.length;
 }
 
 function toolsRandomFill() {
-	if (!gears.items.length || !tools.palette.length) return;
+	if (!gears.items.length || !tools.palette.length) return 0;
+	let painted = 0;
 	for (const item of toolsSampleGears()) {
 		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
 		toolsHexRgb(hex, toolsFillBrush.rgb);
 		ink.fill(item, toolsFillBrush, true);
+		if (typeof render !== 'undefined' && render.flash) render.flash(item.id);
+		painted++;
 	}
+	return painted;
 }
 
 function toolsHexRgb(hex, out) {
