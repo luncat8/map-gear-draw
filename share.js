@@ -15,7 +15,7 @@ function shareSnapshot() {
 		settings: {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, toneMap: render.toneMap, exposure: render.exposure},
-			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle},
+			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
 			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
 		},
