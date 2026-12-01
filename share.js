@@ -85,7 +85,7 @@ function shareValid(data) {
 	if (!shareNumber(simSettings.timeScale, 0, 8) || !shareNumber(simSettings.resumeScale, 0.01, 8)) return false;
 	if (!Array.isArray(t.palette) || t.palette.length !== 6 || !t.palette.every(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) return false;
 	if (!Array.isArray(t.slots) || t.slots.length !== t.palette.length || !t.slots.every(brush => shareBrushValid(brush, t.palette.length))) return false;
-	if (!['move', 'brush', 'living', 'fill'].includes(t.active) || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= t.slots.length || typeof t.autoFlow !== 'boolean' || !shareNumber(t.elapsed, 0, 1e15)) return false;
+	if (!['move', 'move-group', 'brush', 'living', 'fill'].includes(t.active) || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= t.slots.length || typeof t.autoFlow !== 'boolean' || !shareNumber(t.elapsed, 0, 1e15)) return false;
 	if (!shareNumber(data.camera.x, -1e7, 1e7) || !shareNumber(data.camera.y, -1e7, 1e7) || !shareNumber(data.camera.scale, 1e-8, 1e5)) return false;
 	if (!shareGearsValid(data.gears)) return false;
 	const ids = new Set(data.gears.items.map(item => item.id));
@@ -135,7 +135,20 @@ function shareGearsValid(scene) {
 			current = parent;
 		}
 	}
-	return drivers.every((id, group) => roots[group] === 1 && byId.has(id) && byId.get(id).group === group);
+	if (!drivers.every((id, group) => roots[group] === 1 && byId.has(id) && byId.get(id).group === group)) return false;
+	// cycle-closing edges beyond the spanning tree: same group, mechanically valid, never a parent edge
+	if (scene.cycles === undefined) return true;
+	if (!Array.isArray(scene.cycles) || scene.cycles.length > 100) return false;
+	const seenKeys = new Set();
+	return scene.cycles.every(cycle => {
+		if (!cycle || !['connected', 'concentric'].includes(cycle.kind)) return false;
+		const a = byId.get(cycle.a), b = byId.get(cycle.b);
+		if (!a || !b || a.group !== b.group || a.parent === b.id || b.parent === a.id) return false;
+		const key = cycle.a < cycle.b ? `${cycle.a}:${cycle.b}` : `${cycle.b}:${cycle.a}`;
+		if (seenKeys.has(key)) return false;
+		seenKeys.add(key);
+		return shareEdgeValid(a, b, toothed);
+	});
 }
 
 function shareLoad(value) {
