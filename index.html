@@ -27,7 +27,7 @@
 			<canvas id="gear-canvas" aria-label="Animated gears. Press and drag on a gear to paint; drag the background to pan; wheel to zoom or to change a gear's speed."></canvas>
 			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — PAINT & MOTION</span></div>
 			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
-			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span>RIM CONTACT · SHARED MOTION</span></div>
+			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span id="gear-status"></span><span>RIM CONTACT · SHARED MOTION</span></div>
 		</section>
 		<aside class="panel" aria-label="Settings">
 			<div class="panel-heading"><h2>Paint the gears</h2><span class="section-number">01</span></div>
@@ -66,12 +66,14 @@
 				<div id="brush-controls"></div>
 				<div class="edge-row"><div class="segmented" role="group" aria-label="Brush edge"><button id="edge-soft" type="button" aria-pressed="true">Soft</button><button id="edge-firm" type="button" aria-pressed="false">Firm</button></div></div>
 				<label class="check-row">Animate<input id="brush-animate" type="checkbox" checked></label>
+				<details class="timeline-panel" open><summary>Envelope editor</summary>
 				<canvas id="brush-preview" aria-label="Brush painting a rotating circle"></canvas>
 				<svg id="brush-plot" viewBox="0 0 360 320" role="group" aria-label="Brush size over time. Drag the points; arrow keys adjust."></svg>
 				<div class="plot-tools"><button id="snap-mode" type="button" aria-pressed="true">Snap</button><button id="undo-shape" type="button">Undo</button><button id="reset-shape" type="button">Reset</button><button id="add-shape" type="button">+ Split</button><button id="delete-shape" type="button">Remove</button></div>
 				<div id="brush-swatches" role="group" aria-label="Element color"></div>
 				<div class="plot-readout" id="plot-readout" role="status"></div>
 				<div class="plot-phase" id="plot-phase" role="status"></div>
+				</details>
 				<div class="source-actions"><button id="remove-source" type="button" disabled>Remove selected</button><button id="clear-sources" type="button" disabled>Remove all sources</button></div>
 				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear all ink</button>
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
@@ -82,6 +84,15 @@
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
 				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
 			</details>
+			<details open><summary>Teeth <span>LIVE</span></summary>
+				<div class="profile-buttons" role="group" aria-label="Tooth shape">
+					<button type="button" id="profile-flat" aria-pressed="true" title="Flat contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 15.5 L20 15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Flat</span></button>
+					<button type="button" id="profile-teeth" aria-pressed="false" title="Toothed contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 16 L6 9 L9 16 L12 9 L15 16 L18 9 L21 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Teeth</span></button>
+					<button type="button" id="profile-triangles" aria-pressed="false" title="Triangular contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 17 L7 8 L11 17 L15 8 L19 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Triangles</span></button>
+					<button type="button" id="profile-sine" aria-pressed="false" title="Sine contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 13 C6 5 9 5 12 13 C15 21 18 21 21 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Sine</span></button>
+				</div>
+				<div id="profile-controls"></div>
+			</details>
 			<details open><summary>Composition <span>LAYOUT</span></summary>
 			<p class="composition-hint">Changing the layout clears ink and Living sources.</p>
 			<form id="composition-form">
@@ -91,13 +102,13 @@
 				<p class="field-hint">Loose satellites <span>One main group</span></p>
 				<details open><summary>Relations <span>COUNTS</span></summary><div id="relation-controls"></div></details>
 				<details><summary>Size & rotation <span>GEOMETRY</span></summary><div id="geometry-controls"></div></details>
-				<details open><summary>Contact profile <span>TEETH</span></summary><div id="profile-controls"></div></details>
 				<div class="apply-row"><span id="pending-status" role="status">Seed is repeatable</span><button class="primary" type="submit">Regenerate ↗</button></div>
 			</form>
 			</details>
 			<details open><summary>Appearance <span>LIVE</span></summary>
 				<label class="check-row">Glass surface<input id="glass-surface" type="checkbox" checked></label>
 				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
+				<label class="check-row" title="Expanding ring pulse when a gear is filled">Fill flash<input id="fill-flash" type="checkbox" checked></label>
 				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
 				<div id="tone-controls"></div>
 			</details>
