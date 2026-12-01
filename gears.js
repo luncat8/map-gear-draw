@@ -1,5 +1,5 @@
-// owns: gear model, contact profile geometry, seeded composition and mechanical groups
-// edit for: profiles, pitch/outer bounds, phase propagation, cycle checks and layout generation
+// owns: gear model, contact profile geometry, seeded composition, mechanical groups and attach/detach
+// edit for: profiles, pitch/outer bounds, phase propagation, relinking, cycle checks and layout generation
 const gearProfiles = ['flat', 'teeth', 'triangles', 'sine'];
 const gearRanges = {
 	seed: [0, 4294967295, true], grouping: [0, 1],
@@ -14,11 +14,13 @@ const gears = {
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	profile: 'flat', toothModule: 6, toothAngle: 20,
 	activeProfile: 'flat', activeModule: 6, activeAngle: 20,
-	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0}, onGroupMoved: null,
+	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
+	onGroupMoved: null, onGroupsChanged: null,
 	configure: gearConfigure, regenerate: gearRegenerate, buildFrom: gearBuildFrom, snapshot: gearSnapshot, step: gearStep,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds,
-	snapOffset: gearSnapOffset, translateGroup: gearTranslateGroup,
+	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,
+	detach: gearDetach, relink: gearRelink,
 	minTeeth: gearMinTeeth, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
 };
 
@@ -291,6 +293,7 @@ function gearConnect(a, b, kind = 'connected') {
 		gears.edges.push(edge);
 		a.neighbors.push(edge);
 		b.neighbors.push(edge);
+		if (kind === 'concentric') gearOrderStack(a.x, a.y);
 		return true;
 	}
 	if (kind === 'connected' && toothed) {
@@ -300,19 +303,39 @@ function gearConnect(a, b, kind = 'connected') {
 	}
 	const fromIndex = b.group;
 	const targetGroup = gears.groups[a.group];
-	const moved = gears.groups[fromIndex].members;
+	const movedGroup = gears.groups[fromIndex];
+	const moved = movedGroup.members;
+	const anchorDriver = targetGroup.driver;
+	const movingDriver = movedGroup.driver;
+	// re-root b's component at b before merging so the combined group keeps exactly one root
+	gearTreeFrom(b, moved, kind === 'concentric' ? a.depth + 1 : 0);
+	b.parent = a.id;
 	for (const member of moved) targetGroup.members.push(member);
 	gears.groups.splice(fromIndex, 1);
 	gears.groups.forEach((group, index) => {
 		for (const member of group.members) member.group = index;
 	});
-	if (!b.parent) b.parent = a.id;
 	const edge = {a, b, kind};
 	gears.edges.push(edge);
 	a.neighbors.push(edge);
 	b.neighbors.push(edge);
-	gearSetSpeed(targetGroup.driver, targetGroup.driver.omega);
+	// a stopped anchor yields to a turning driver so attaching never freezes a running train
+	if (anchorDriver.omega === 0 && movingDriver.omega !== 0) gearSetSpeed(movingDriver, movingDriver.omega);
+	else gearSetSpeed(targetGroup.driver, targetGroup.driver.omega);
+	if (kind === 'concentric') gearOrderStack(a.x, a.y);
+	if (gears.onGroupsChanged) gears.onGroupsChanged();
 	return true;
+}
+
+// concentric stacks render and hit-test largest-first so smaller gears stay on top and pickable
+function gearOrderStack(x, y) {
+	const stack = gears.items.filter(item => Math.hypot(item.x - x, item.y - y) < 1);
+	if (stack.length < 2) return;
+	stack.sort((a, b) => b.r - a.r);
+	let index = gears.items.length;
+	for (const item of stack) index = Math.min(index, gears.items.indexOf(item));
+	for (const item of stack) gears.items.splice(gears.items.indexOf(item), 1);
+	gears.items.splice(index, 0, ...stack);
 }
 
 function gearCreate(x, y, shape, random, parent = null, kind = null) {
@@ -464,17 +487,25 @@ function gearRegenerate() {
 }
 
 function gearSnapshot() {
+	const used = new Set();
+	const items = gears.items.map(item => {
+		const edge = item.parent ? item.neighbors.find(link =>
+			link.a.id === item.parent && link.b === item || link.b.id === item.parent && link.a === item) : null;
+		if (edge) used.add(edge);
+		const {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign} = item;
+		return {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, kind: edge ? edge.kind : null};
+	});
+	// edges outside the spanning tree close cycles; they ride along so a relinked scene round-trips
+	const cycles = [];
+	for (const edge of gears.edges) if (!used.has(edge)) cycles.push({a: edge.a.id, b: edge.b.id, kind: edge.kind});
 	return {
 		profile: gears.activeProfile,
 		toothModule: gears.activeModule,
 		toothAngle: gears.activeAngle,
-		items: gears.items.map(item => {
-			const edge = item.parent ? item.neighbors.find(link => link.b === item) : null;
-			const {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign} = item;
-			return {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, kind: edge ? edge.kind : null};
-		}),
+		items,
 		drivers: gears.groups.map(group => group.driver.id),
-		actual: {...gears.actual}
+		actual: {...gears.actual},
+		...(cycles.length ? {cycles} : {})
 	};
 }
 
@@ -497,6 +528,12 @@ function gearBuildFrom(data) {
 		gears.edges.push(edge);
 		parent.neighbors.push(edge);
 		item.neighbors.push(edge);
+	}
+	for (const cycle of data.cycles || []) {
+		const edge = {a: byId.get(cycle.a), b: byId.get(cycle.b), kind: cycle.kind};
+		gears.edges.push(edge);
+		edge.a.neighbors.push(edge);
+		edge.b.neighbors.push(edge);
 	}
 	gears.actual = {...data.actual};
 }
@@ -580,27 +617,327 @@ function gearTranslateGroup(group, dx, dy) {
 	}
 }
 
-// Magnetic alignment is positional; it does not create a mechanical edge.
-function gearSnapOffset(gear, tx, ty, threshold = 24) {
-	let axis = null, axisDist = Infinity;
-	let contact = null, contactErr = Infinity;
-	const contactThreshold = threshold;
-	const axisThreshold = threshold;
-	for (const other of gears.items) {
-		if (other === gear || other.group === gear.group) continue;
-		const dist = Math.hypot(tx - other.x, ty - other.y);
-		if (dist < axisThreshold && dist < axisDist) { axis = other; axisDist = dist; }
-		if (dist > 1) {
-			const err = Math.abs(dist - gear.r - other.r);
-			if (err < contactThreshold && err < contactErr) { contact = {other, target: gear.r + other.r}; contactErr = err; }
+function gearRemoveEdge(edge) {
+	const at = gears.edges.indexOf(edge);
+	if (at >= 0) gears.edges.splice(at, 1);
+	const fromA = edge.a.neighbors.indexOf(edge);
+	if (fromA >= 0) edge.a.neighbors.splice(fromA, 1);
+	const fromB = edge.b.neighbors.indexOf(edge);
+	if (fromB >= 0) edge.b.neighbors.splice(fromB, 1);
+}
+
+// tears every edge of `gear` whose contact geometry no longer holds within 2 world px while the
+// gear is still being dragged, so components re-form live instead of waiting for release
+function gearDetach(gear) {
+	let torn = false;
+	for (let i = gear.neighbors.length - 1; i >= 0; i--) {
+		const edge = gear.neighbors[i];
+		const other = edge.a === gear ? edge.b : edge.a;
+		const distance = Math.hypot(gear.x - other.x, gear.y - other.y);
+		const loose = edge.kind === 'concentric' ? distance > 2 : Math.abs(distance - (gear.r + other.r)) > 2;
+		if (!loose) continue;
+		gearRemoveEdge(edge);
+		torn = true;
+	}
+	if (torn) gearRebuildGroups();
+	return torn;
+}
+
+// spans one known component from `root`, assigning parent pointers and concentric depth; `members`
+// bounds the walk so a merge never re-parents nodes across the old split
+function gearTreeFrom(root, members, rootDepth = 0) {
+	const inside = members ? new Set(members) : null;
+	root.parent = 0;
+	root.depth = rootDepth;
+	const seen = new Set([root]);
+	const queue = [root];
+	for (let i = 0; i < queue.length; i++) {
+		const item = queue[i];
+		for (const edge of item.neighbors) {
+			const other = edge.a === item ? edge.b : edge.a;
+			if (seen.has(other) || inside && !inside.has(other)) continue;
+			seen.add(other);
+			other.parent = item.id;
+			other.depth = edge.kind === 'concentric' ? item.depth + 1 : 0;
+			queue.push(other);
 		}
 	}
-	if (axis) return {dx: axis.x - tx, dy: axis.y - ty};
-	if (contact) {
-		const angle = Math.atan2(ty - contact.other.y, tx - contact.other.x);
-		return {dx: contact.other.x + Math.cos(angle) * contact.target - tx, dy: contact.other.y + Math.sin(angle) * contact.target - ty};
+}
+
+function gearComponentRoot(list) {
+	for (const item of list) {
+		if (!item.parent) return item;
+		const linked = item.neighbors.some(edge => edge.a.id === item.parent || edge.b.id === item.parent);
+		if (!linked) return item;
 	}
-	return {dx: 0, dy: 0};
+	return list[0];
+}
+
+// a promoted driver keeps its live omega as its random identity, so later speed edits restart
+// from the speed it is actually turning at instead of jumping back to the generator's value
+function gearAdoptDriver(driver) {
+	const sign = driver.omega < 0 ? -1 : 1;
+	const spread = gears.speedSpread;
+	driver.speedSign = sign;
+	driver.speedFactor = spread > 0 ? Math.max(-1, Math.min(1, (Math.abs(driver.omega) / gears.speedAvg - 1) / spread)) : 0;
+}
+
+// splits the graph into connected components after edges tear: a component that keeps the old
+// driver keeps it, every other component promotes its root with omegas continuing unchanged
+function gearRebuildGroups() {
+	const lists = [];
+	const seen = new Set();
+	for (const item of gears.items) {
+		if (seen.has(item)) continue;
+		const list = [];
+		const queue = [item];
+		seen.add(item);
+		list.push(item);
+		for (let i = 0; i < queue.length; i++) {
+			for (const edge of queue[i].neighbors) {
+				const other = edge.a === queue[i] ? edge.b : edge.a;
+				if (seen.has(other)) continue;
+				seen.add(other);
+				list.push(other);
+				queue.push(other);
+			}
+		}
+		lists.push(list);
+	}
+	const previous = gears.groups;
+	const groups = [];
+	for (const list of lists) {
+		const before = previous[list[0].group];
+		let driver = before && list.includes(before.driver) ? before.driver : null;
+		const root = gearComponentRoot(list);
+		gearTreeFrom(root, list);
+		if (!driver) {
+			driver = root;
+			gearAdoptDriver(driver);
+		}
+		groups.push({members: list, driver});
+	}
+	gears.groups = groups;
+	groups.forEach((group, index) => {
+		for (const item of group.members) item.group = index;
+	});
+	if (gears.onGroupsChanged) gears.onGroupsChanged();
+}
+
+// release pass over the moved side: edges still inside 2 px survive re-seated to exact contact,
+// looser ones tear and the groups rebuild around them
+function gearResolve(moved) {
+	const set = new Set(moved);
+	for (let pass = 0; pass < 3; pass++) {
+		let changed = false;
+		let torn = false;
+		for (const gear of moved) {
+			for (let i = gear.neighbors.length - 1; i >= 0; i--) {
+				const edge = gear.neighbors[i];
+				const other = edge.a === gear ? edge.b : edge.a;
+				if (set.has(other)) continue;
+				const distance = Math.hypot(gear.x - other.x, gear.y - other.y);
+				if (edge.kind === 'concentric') {
+					if (distance > 2) {
+						gearRemoveEdge(edge);
+						torn = true;
+						continue;
+					}
+					if (distance > 1e-9) {
+						gear.x = other.x;
+						gear.y = other.y;
+						changed = true;
+					}
+					continue;
+				}
+				if (Math.abs(distance - (gear.r + other.r)) > 2) {
+					gearRemoveEdge(edge);
+					torn = true;
+					continue;
+				}
+				const angle = Math.atan2(gear.y - other.y, gear.x - other.x);
+				const target = gear.r + other.r;
+				const x = other.x + Math.cos(angle) * target;
+				const y = other.y + Math.sin(angle) * target;
+				if (Math.abs(x - gear.x) > 1e-9 || Math.abs(y - gear.y) > 1e-9) {
+					gear.x = x;
+					gear.y = y;
+					changed = true;
+				}
+			}
+		}
+		if (torn) gearRebuildGroups();
+		if (!changed) return;
+	}
+}
+
+// concentric stacking needs symmetric size separation against every gear already on the axis and
+// a stack depth that still leaves room for one more level
+function gearConcentricReady(gear, near) {
+	let maxDepth = -1;
+	for (const other of gears.items) {
+		if (other === gear || Math.hypot(other.x - near.x, other.y - near.y) >= 1) continue;
+		if (Math.min(gear.r, other.r) / Math.max(gear.r, other.r) > 0.65) return false;
+		maxDepth = Math.max(maxDepth, other.depth);
+	}
+	return maxDepth + 1 <= 2;
+}
+
+// release-time attach: concentric candidates (tightest first) then rim candidates, each validated
+// by gearConnect so failed contacts are skipped instead of half-applied
+function gearAttach(moved) {
+	const set = new Set(moved);
+	const axes = [];
+	const rims = [];
+	for (const gear of moved) {
+		for (const other of gears.items) {
+			if (set.has(other)) continue;
+			const distance = Math.hypot(gear.x - other.x, gear.y - other.y);
+			if (distance < 1) {
+				if (gearConcentricReady(gear, other)) axes.push({gear, anchor: other, err: distance});
+			} else {
+				const err = Math.abs(distance - gear.r - other.r);
+				if (err <= 0.5) rims.push({gear, anchor: other, err});
+			}
+		}
+	}
+	axes.sort((a, b) => a.err - b.err);
+	rims.sort((a, b) => a.err - b.err);
+	for (const candidate of axes) {
+		let anchor = candidate.anchor;
+		for (const other of gears.items) {
+			if (other === candidate.gear || Math.hypot(other.x - anchor.x, other.y - anchor.y) >= 1) continue;
+			if (other.depth > anchor.depth) anchor = other;
+		}
+		gears.connect(anchor, candidate.gear, 'concentric');
+	}
+	for (const candidate of rims) gears.connect(candidate.anchor, candidate.gear, 'connected');
+}
+
+function gearEdgeBetween(a, b) {
+	return a.neighbors.some(edge => edge.a === b || edge.b === b);
+}
+
+function gearBandHit(moved, set) {
+	for (const gear of moved) {
+		for (const other of gears.items) {
+			if (set.has(other) || gearEdgeBetween(gear, other)) continue;
+			const distance = Math.hypot(gear.x - other.x, gear.y - other.y);
+			const low = (gear.rootR ?? gear.r) + (other.rootR ?? other.r) - 1;
+			const high = (gear.outerR ?? gear.r) + (other.outerR ?? other.r) + 2;
+			if (distance >= low && distance < high) return {gear, other, distance, high};
+		}
+	}
+	return null;
+}
+
+// t along unit (dx, dy) that lifts the pair from inside the band out to `high`; negative when the
+// direction never clears (perpendicular miss)
+function gearBandPush(gear, other, distance, dx, dy, high) {
+	const vx = gear.x - other.x;
+	const vy = gear.y - other.y;
+	const along = vx * dx + vy * dy;
+	const perpendicular = vx * vx + vy * vy - along * along;
+	const disc = high * high - perpendicular;
+	if (disc < 0) return -1;
+	return -along + Math.sqrt(disc);
+}
+
+// an unconnected toothed pair inside the interleave band would grind through each other's teeth;
+// push the moved set along its release offset (or straight away from the offender) until clear.
+// returns how many pushes ran so the caller can re-resolve contacts the push disturbed.
+function gearBandClear(moved, offX, offY) {
+	if (gears.activeProfile === 'flat') return 0;
+	const set = new Set(moved);
+	let pushes = 0;
+	for (let pass = 0; pass < 8; pass++) {
+		const hit = gearBandHit(moved, set);
+		if (!hit) return pushes;
+		const {gear, other, distance, high} = hit;
+		let dx = offX;
+		let dy = offY;
+		const length = Math.hypot(dx, dy);
+		if (length < 1e-6) {
+			dx = gear.x - other.x;
+			dy = gear.y - other.y;
+		} else {
+			dx /= length;
+			dy /= length;
+		}
+		let push = gearBandPush(gear, other, distance, dx, dy, high);
+		if (!(push > 0)) {
+			dx = (gear.x - other.x) / distance;
+			dy = (gear.y - other.y) / distance;
+			push = gearBandPush(gear, other, distance, dx, dy, high);
+			if (!(push > 0)) return pushes;
+		}
+		for (const member of moved) {
+			member.x += dx * push;
+			member.y += dy * push;
+		}
+		pushes++;
+	}
+	return pushes || 1;
+}
+
+// release resolution for both Move flavours: re-seat or tear existing contacts, attach candidates
+// by axis or rim, then push any unconnected interleave-band pair clear along the release offset;
+// each nudge re-runs the pass so a pushed contact is never left loose
+function gearRelink(moved, offX = 0, offY = 0) {
+	for (let pass = 0; pass < 8; pass++) {
+		gearResolve(moved);
+		gearAttach(moved);
+		if (gearBandClear(moved, offX, offY) === 0) return;
+	}
+	gearResolve(moved);
+}
+
+const gearSnapOut = {dx: 0, dy: 0, err: 0};
+
+// Magnetic alignment is positional; it does not create a mechanical edge. `includeGroup` lets a
+// single-gear Move test its former train partners, while group drags only probe outside members.
+function gearSnapProbe(gear, tx, ty, threshold, includeGroup, out) {
+	let axis = null, axisDist = Infinity;
+	let contact = null, contactTarget = 0, contactErr = Infinity;
+	for (const other of gears.items) {
+		if (other === gear || !includeGroup && other.group === gear.group) continue;
+		const dist = Math.hypot(tx - other.x, ty - other.y);
+		if (dist < threshold && dist < axisDist) { axis = other; axisDist = dist; }
+		if (dist > 1) {
+			const err = Math.abs(dist - gear.r - other.r);
+			if (err < threshold && err < contactErr) { contact = other; contactTarget = gear.r + other.r; contactErr = err; }
+		}
+	}
+	out.dx = 0;
+	out.dy = 0;
+	out.err = Infinity;
+	if (axis) {
+		out.dx = axis.x - tx;
+		out.dy = axis.y - ty;
+		out.err = axisDist;
+	} else if (contact) {
+		const angle = Math.atan2(ty - contact.y, tx - contact.x);
+		out.dx = contact.x + Math.cos(angle) * contactTarget - tx;
+		out.dy = contact.y + Math.sin(angle) * contactTarget - ty;
+		out.err = contactErr;
+	}
+	return out;
+}
+
+function gearSnapOffset(gear, tx, ty, threshold = 24, includeGroup = false) {
+	const out = gearSnapProbe(gear, tx, ty, threshold, includeGroup, gearSnapOut);
+	return {dx: out.dx, dy: out.dy};
+}
+
+// whole-group magnet: every member probes against gears outside the group and the tightest
+// correction wins, so the dragged assembly seats on the first contact any member finds
+function gearSnapGroup(group, dx, dy, threshold) {
+	let bestX = 0, bestY = 0, bestErr = Infinity;
+	for (const member of group.members) {
+		const out = gearSnapProbe(member, member.x + dx, member.y + dy, threshold, false, gearSnapOut);
+		if (out.err < bestErr) { bestErr = out.err; bestX = out.dx; bestY = out.dy; }
+	}
+	return {dx: bestX, dy: bestY};
 }
 
 function gearStep(dt, timeScale) {
