@@ -438,7 +438,7 @@ function toolsPreview(ctx) {
 	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
-	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.rootR ?? input.hovered.r, 0, Math.PI * 2);
+	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.outerR ?? input.hovered.r, 0, Math.PI * 2);
 	else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
 	ctx.strokeStyle = editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;
