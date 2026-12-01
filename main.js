@@ -7,6 +7,7 @@ camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
 gears.onGroupMoved = tools.moveWithGroup;
+gears.onGroupsChanged = render.refresh;
 brushEditor.init();
 gui.init();
 if (!share.load(location.href)) gui.regenerate();
