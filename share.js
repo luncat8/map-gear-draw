@@ -14,7 +14,7 @@ function shareSnapshot() {
 		v: 1,
 		settings: {
 			gears: gearSettings,
-			render: {glass: render.glass, notch: render.notch, links: render.links, toneMap: render.toneMap, exposure: render.exposure},
+			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
 			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
 			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
@@ -80,7 +80,7 @@ function shareValid(data) {
 		if (!shareNumber(value, range[0], range[1]) || range[2] && !Number.isInteger(value)) return false;
 	}
 	const r = s.render, i = s.ink, simSettings = s.sim, t = s.tools;
-	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
+	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || (r.fillFlash !== undefined && typeof r.fillFlash !== 'boolean') || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
 	if (!['empty', 'level'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 4) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
 	if (!(i.rimTrickle === undefined || typeof i.rimTrickle === 'boolean')) return false;
 	if (!shareNumber(simSettings.timeScale, 0, 8) || !shareNumber(simSettings.resumeScale, 0.01, 8)) return false;
@@ -159,6 +159,7 @@ function shareLoad(value) {
 	gears.configure('profile', settings.gears.profile);
 	for (const [key, entry] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, entry);
 	for (const key of ['glass', 'notch', 'links', 'toneMap', 'exposure']) render[key] = settings.render[key];
+	render.fillFlash = settings.render.fillFlash === true;
 	for (const key of ['redistMode', 'transferRate', 'fadeHalfLife', 'brushMix', 'brushCap']) ink[key] = settings.ink[key];
 	ink.rimTrickle = settings.ink.rimTrickle === true;
 	sim.timeScale = settings.sim.timeScale;
