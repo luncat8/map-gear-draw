@@ -170,7 +170,62 @@ function gearBuildPath(contour) {
 	return path;
 }
 
+// coverage mask over [-extent, +extent]: 1 deep inside the contour, anti-aliased across ~1 texel
+// at the outline, hard 0 past the extent circle so ink never halos past the glass rim. The tex
+// size matches ink.tex (160) so mask indices line up with material texels.
+function gearRasterMask(item, extent, tex) {
+	const mask = new Float32Array(tex * tex);
+	const texel = 2 * extent / tex;
+	const root = item.rootR ?? extent;
+	const contour = item.contour;
+	for (let py = 0; py < tex; py++) {
+		const ly = (py + 0.5) * 2 / tex - 1;
+		for (let px = 0; px < tex; px++) {
+			const lx = (px + 0.5) * 2 / tex - 1;
+			const x = lx * extent;
+			const y = ly * extent;
+			const r2 = x * x + y * y;
+			if (r2 > extent * extent) continue;
+			let cover;
+			if (!contour) {
+				cover = 0.5 + (extent - Math.sqrt(r2)) / texel;
+			} else if (r2 <= (root - texel * 0.5) * (root - texel * 0.5)) {
+				cover = 1;
+			} else {
+				const inside = gearContainsLocal(item, x, y);
+				let best = Infinity;
+				const points = contour.length / 2;
+				let x1 = contour[contour.length - 2];
+				let y1 = contour[contour.length - 1];
+				for (let i = 0, j = 0; i < points; i++) {
+					const x2 = contour[i * 2];
+					const y2 = contour[i * 2 + 1];
+					const ex = x2 - x1;
+					const ey = y2 - y1;
+					const len2 = ex * ex + ey * ey;
+					let t = len2 > 0 ? ((x - x1) * ex + (y - y1) * ey) / len2 : 0;
+					if (t < 0) t = 0;
+					else if (t > 1) t = 1;
+					const dx = x - (x1 + ex * t);
+					const dy = y - (y1 + ey * t);
+					const distance = dx * dx + dy * dy;
+					if (distance < best) best = distance;
+					x1 = x2;
+					y1 = y2;
+				}
+				cover = 0.5 + (inside ? Math.sqrt(best) : -Math.sqrt(best)) / texel;
+			}
+			if (cover > 1) cover = 1;
+			else if (cover < 0.02) cover = 0;
+			mask[py * tex + px] = cover;
+		}
+	}
+	return mask;
+}
+
 function gearAttachGeometry(item) {
+	// ink.tex and this raster must agree on resolution so mask indices match material texels
+	const tex = (typeof ink !== 'undefined' && ink.tex) || 160;
 	if (gears.activeProfile === 'flat' || !item.teeth) {
 		item.teeth = 0;
 		item.module = 0;
@@ -178,6 +233,7 @@ function gearAttachGeometry(item) {
 		item.outerR = item.r;
 		item.contour = null;
 		item.path = null;
+		item.mask = gearRasterMask(item, item.r, tex);
 		return item;
 	}
 	item.module = gears.activeModule;
@@ -186,6 +242,7 @@ function gearAttachGeometry(item) {
 	item.outerR = outerR;
 	item.contour = gearBuildContour(gears.activeProfile, item.teeth, item.module, gears.activeAngle);
 	item.path = gearBuildPath(item.contour);
+	item.mask = gearRasterMask(item, outerR, tex);
 	return item;
 }
 
