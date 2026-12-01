@@ -77,7 +77,7 @@ select { max-width: 135px; padding: 5px 7px; font-size: 11px; }
 }
 
 .tool-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
-.tool-cluster { display: flex; gap: 6px; align-items: center; }
+.tool-cluster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tool-button { min-height: 40px; background: transparent; }
 .tool-button[aria-pressed="true"] { background: #284338; border-color: #86c9a4; color: #c9f6d9; }
 .tool-icon { min-width: 40px; min-height: 40px; padding: 4px 8px; background: transparent; font-size: 15px; line-height: 1; }
