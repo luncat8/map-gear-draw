@@ -129,7 +129,7 @@ getObj().data().action()
 - record steps and validation in `archive/*-worklog.md` per `## worklogs`.
 - end the job with a next step suggestion.
 
-if something is not clear or you have better idea than draft - do not guess what user mean - ask user with few variants.
+if something is not clear or you have better idea than draft - ask user with few variants, do not guess what user mean.
 
 ## sandbox
 
