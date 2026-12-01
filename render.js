@@ -1,10 +1,73 @@
 // owns: gear body/contour rendering, connection overlays and hover/selection highlights
 // edit for: disc appearance, tone mapping, rotation aids, group colors and highlights
 const render = {
-	glass: true, notch: true, links: 'rims', context: null,
+	glass: true, notch: true, links: 'rims', context: null, fillFlash: false,
 	toneMap: 'hue', exposure: 1.6, toneOut: new Float32Array(3),
-	colors: [], init: renderInit, refresh: renderRefresh, draw: renderDraw
+	colors: [], init: renderInit, refresh: renderRefresh, draw: renderDraw,
+	flash: renderFlash, flashStep: renderFlashStep, flashCount: renderFlashCount
 };
+
+// preallocated fill-flash slots (id + age): zero per-frame object or string allocations
+const renderFlashMax = 64;
+const renderFlashIds = new Int32Array(renderFlashMax);
+const renderFlashAges = new Float32Array(renderFlashMax);
+const renderFlashDuration = 0.3;
+
+function renderFlash(id) {
+	if (!render.fillFlash || !id) return;
+	let slot = -1;
+	let oldest = 0;
+	for (let i = 0; i < renderFlashMax; i++) {
+		if (renderFlashIds[i] === id) { slot = i; break; }
+		if (renderFlashAges[i] > renderFlashAges[oldest]) oldest = i;
+	}
+	if (slot < 0) {
+		for (let i = 0; i < renderFlashMax; i++) if (!renderFlashIds[i]) { slot = i; break; }
+		if (slot < 0) slot = oldest;
+	}
+	renderFlashIds[slot] = id;
+	renderFlashAges[slot] = 0;
+}
+
+function renderFlashCount() {
+	let count = 0;
+	for (let i = 0; i < renderFlashMax; i++) if (renderFlashIds[i]) count++;
+	return count;
+}
+
+// wall-clock decay so rings clear even while the simulation is paused
+function renderFlashStep(dt) {
+	if (!(dt > 0)) return;
+	for (let i = 0; i < renderFlashMax; i++) {
+		if (!renderFlashIds[i]) continue;
+		renderFlashAges[i] += dt;
+		if (renderFlashAges[i] >= renderFlashDuration) {
+			renderFlashIds[i] = 0;
+			renderFlashAges[i] = 0;
+		}
+	}
+}
+
+function renderFlashRings(ctx) {
+	for (let i = 0; i < renderFlashMax; i++) {
+		const id = renderFlashIds[i];
+		if (!id) continue;
+		const progress = Math.min(1, renderFlashAges[i] / renderFlashDuration);
+		for (let itemIndex = 0; itemIndex < gears.items.length; itemIndex++) {
+			const item = gears.items[itemIndex];
+			if (item.id !== id) continue;
+			const extent = item.outerR ?? item.r;
+			ctx.beginPath();
+			ctx.arc(item.x, item.y, extent * (1 + 0.45 * progress), 0, Math.PI * 2);
+			ctx.globalAlpha = (1 - progress) * 0.8;
+			ctx.lineWidth = 2.5 / camera.scale;
+			ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+			ctx.stroke();
+			break;
+		}
+	}
+	ctx.globalAlpha = 1;
+}
 
 function renderInit(canvas) {
 	render.context = canvas.getContext('2d');
@@ -183,6 +246,7 @@ function renderDraw() {
 	for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
 	renderConnections(ctx);
 	renderHighlights(ctx);
+	renderFlashRings(ctx);
 	tools.preview(ctx);
 }
 
