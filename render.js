@@ -111,12 +111,13 @@ function renderDisc(ctx, item) {
 function renderInk(ctx, item) {
 	const image = ink.image(item);
 	if (!image) return;
-	const radius = item.rootR ?? item.r;
+	// the mask is hard zero past the rim, so drawing the full extent needs no clip and leaves no halo
+	const extent = item.outerR ?? item.r;
 	ctx.save();
 	ctx.translate(item.x, item.y);
 	ctx.rotate(item.angle);
 	ctx.globalCompositeOperation = 'lighter';
-	ctx.drawImage(image, -radius, -radius, radius * 2, radius * 2);
+	ctx.drawImage(image, -extent, -extent, extent * 2, extent * 2);
 	ctx.restore();
 }
 
