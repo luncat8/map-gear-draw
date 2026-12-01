@@ -1,18 +1,22 @@
-// owns: canvas pointer/touch/wheel dispatch, gear hover/selection and draw gating
-// edit for: selection rules, 180 ms draw delay, wheel speed and pan/zoom gestures
+// owns: canvas pointer/touch/wheel dispatch, gear hover/selection, cursors, shortcuts and draw gating
+// edit for: selection rules, 180 ms draw delay, move dispatch, wheel speed and pan/zoom gestures
 const INPUT_DELAY = 180;
 const INPUT_OMEGA_MIN = 0.05;
 const INPUT_OMEGA_MAX = 4;
 const INPUT_PINCH_MIN = 8;
+const INPUT_SNAP_MIN = 12;
+const INPUT_SNAP_PX = 18;
+const INPUT_KEYS_IGNORED = ['INPUT', 'SELECT', 'TEXTAREA'];
 
 const inputTouches = [{id: -1, x: 0, y: 0}, {id: -1, x: 0, y: 0}];
 
 const input = {
 	canvas: null,
 	hovered: null, selected: null, gateUntil: 0,
-	mode: 'idle', pointerId: -1,
+	mode: 'idle', pointerId: -1, cursor: '', onSelect: null,
 	screenX: 0, screenY: 0, worldX: 0, worldY: 0,
-	lastX: 0, lastY: 0, dragDX: 0, dragDY: 0, stamped: false, dragGear: null,
+	lastX: 0, lastY: 0, dragDX: 0, dragDY: 0, dragOX: 0, dragOY: 0,
+	stamped: false, dragGear: null,
 	pinchDist: INPUT_PINCH_MIN, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep,
@@ -29,6 +33,7 @@ function inputInit(canvas) {
 	canvas.addEventListener('pointerleave', inputLeave);
 	canvas.addEventListener('wheel', inputWheel, {passive: false});
 	canvas.addEventListener('contextmenu', event => event.preventDefault());
+	document.addEventListener('keydown', inputKeydown);
 }
 
 function inputReset() {
@@ -37,6 +42,7 @@ function inputReset() {
 	input.gateUntil = 0;
 	input.mode = 'idle';
 	input.pointerId = -1;
+	input.cursor = '';
 	input.stamped = false;
 	input.dragGear = null;
 	input.pinchGear = null;
@@ -77,6 +83,7 @@ function inputSelect(gear, now) {
 	input.gateUntil = gear ? now + INPUT_DELAY : 0;
 	input.stamped = false;
 	tools.strokeEnd();
+	if (input.onSelect) input.onSelect();
 }
 
 function inputDrawOpen() {
@@ -88,6 +95,35 @@ function inputScaleSpeed(gear, factor) {
 	const base = Math.max(INPUT_OMEGA_MIN, Math.abs(gear.omega));
 	const next = Math.max(INPUT_OMEGA_MIN, Math.min(INPUT_OMEGA_MAX, base * factor));
 	gears.setSpeed(gear, sign * next);
+	if (input.onSelect) input.onSelect();
+}
+
+// Delete/Backspace drops the selected Living source, Escape clears source and gear selection;
+// typing focus and the brush plot keep their own keyboard behaviour
+function inputKeydown(event) {
+	const focus = document.activeElement;
+	if (focus && (INPUT_KEYS_IGNORED.includes(focus.tagName) || focus.id === 'brush-plot' || focus.closest && focus.closest('#brush-plot'))) return;
+	if (event.key === 'Delete' || event.key === 'Backspace') {
+		tools.removeSelected();
+		return;
+	}
+	if (event.key === 'Escape') {
+		tools.selectSource(null);
+		inputSelect(null, input.now());
+	}
+}
+
+// written only on change: grabbing while panning or dragging, grab over markers, gears and
+// background, crosshair over a paint target
+function inputCursor() {
+	let next;
+	if (input.mode === 'pan' || input.mode === 'drag' || input.mode === 'drag-gear') next = 'grabbing';
+	else if (tools.active === 'move' || tools.active === 'move-group') next = 'grab';
+	else if (tools.active === 'living') next = tools.hitSource(input.worldX, input.worldY) || !input.hovered ? 'grab' : 'crosshair';
+	else next = input.hovered ? 'crosshair' : 'grab';
+	if (next === input.cursor) return;
+	input.cursor = next;
+	input.canvas.style.cursor = next;
 }
 
 function inputStamp(now) {
@@ -183,6 +219,18 @@ function inputUpdatePinch() {
 }
 
 function inputDown(event) {
+	if (event.pointerType === 'mouse' && event.button === 1) {
+		// the middle button pans anywhere on the canvas, in every tool
+		event.preventDefault();
+		inputLocate(event);
+		input.canvas.setPointerCapture(event.pointerId);
+		input.pointerId = event.pointerId;
+		input.mode = 'pan';
+		input.lastX = input.screenX;
+		input.lastY = input.screenY;
+		inputCursor();
+		return;
+	}
 	if (event.pointerType === 'mouse' && event.button !== 0) return;
 	event.preventDefault();
 	inputLocate(event);
@@ -201,32 +249,37 @@ function inputDown(event) {
 	input.pointerId = event.pointerId;
 	input.stamped = false;
 	// marker hits precede gear hits: Move drags a marker, Living selects it
-	const source = tools.active === 'move' || tools.active === 'living' ? tools.hitSource(input.worldX, input.worldY) : null;
+	const moveTool = tools.active === 'move' || tools.active === 'move-group';
+	const source = moveTool || tools.active === 'living' ? tools.hitSource(input.worldX, input.worldY) : null;
 	if (source) {
 		tools.selectSource(source);
-		if (tools.active === 'move') {
+		if (moveTool) {
 			input.mode = 'drag';
 			input.dragDX = source.x - input.worldX;
 			input.dragDY = source.y - input.worldY;
 		} else input.mode = 'idle';
+		inputCursor();
 		return;
 	}
 	if (!hit) {
 		tools.selectSource(null);
 		inputSelect(null, now);
 	}
-	if (tools.active === 'move') {
-		const gear = inputHitGear(input.worldX, input.worldY);
-		if (gear) {
+	if (moveTool) {
+		if (hit) {
 			input.mode = 'drag-gear';
-			input.dragGear = gear;
-			input.dragDX = gear.x - input.worldX;
-			input.dragDY = gear.y - input.worldY;
+			input.dragGear = hit;
+			input.dragDX = hit.x - input.worldX;
+			input.dragDY = hit.y - input.worldY;
+			input.dragOX = hit.x;
+			input.dragOY = hit.y;
+			inputCursor();
 			return;
 		}
 		input.mode = 'pan';
 		input.lastX = input.screenX;
 		input.lastY = input.screenY;
+		inputCursor();
 		return;
 	}
 	inputSelect(hit, now);
@@ -234,10 +287,12 @@ function inputDown(event) {
 		input.mode = 'pan';
 		input.lastX = input.screenX;
 		input.lastY = input.screenY;
+		inputCursor();
 		return;
 	}
 	input.mode = 'draw';
 	inputStamp(now);
+	inputCursor();
 }
 
 function inputMove(event) {
@@ -255,6 +310,7 @@ function inputMove(event) {
 		input.hovered = hit;
 		inputSelect(hit, now);
 	} else if (input.mode === 'draw') inputSelect(hit, now);
+	inputCursor(); // hover feedback must run even when no pointer is captured
 	if (event.pointerId !== input.pointerId) return;
 	if (input.mode === 'pan') {
 		camera.pan(input.screenX - input.lastX, input.screenY - input.lastY);
@@ -264,17 +320,29 @@ function inputMove(event) {
 		tools.dragSource(tools.selected, input.worldX + input.dragDX, input.worldY + input.dragDY);
 	} else if (input.mode === 'drag-gear') {
 		const gear = input.dragGear;
-		const group = gears.groups[gear.group];
 		let tx = input.worldX + input.dragDX;
 		let ty = input.worldY + input.dragDY;
-		const snap = gears.snapOffset(gear, tx, ty, 18 / camera.scale);
-		tx += snap.dx;
-		ty += snap.dy;
-		const dx = tx - gear.x;
-		const dy = ty - gear.y;
-		if (dx || dy) {
-			gears.translateGroup(group, dx, dy);
-			ink.rebuild();
+		const threshold = Math.max(INPUT_SNAP_MIN, INPUT_SNAP_PX / camera.scale);
+		if (tools.active === 'move-group') {
+			const group = gears.groups[gear.group];
+			const snap = gears.snapGroup(group, tx - gear.x, ty - gear.y, threshold);
+			tx += snap.dx;
+			ty += snap.dy;
+			const dx = tx - gear.x;
+			const dy = ty - gear.y;
+			if (dx || dy) {
+				gears.translateGroup(group, dx, dy);
+				ink.rebuild();
+			}
+		} else {
+			const snap = gears.snapOffset(gear, tx, ty, threshold, true);
+			tx += snap.dx;
+			ty += snap.dy;
+			if (tx !== gear.x || ty !== gear.y) {
+				gear.x = tx;
+				gear.y = ty;
+				if (gears.detach(gear)) ink.rebuild();
+			}
 		}
 	} else if (input.mode === 'draw') inputStamp(now);
 }
@@ -288,17 +356,25 @@ function inputUp(event) {
 		}
 	}
 	if (event.pointerId !== input.pointerId) return;
+	const released = input.mode === 'drag-gear' ? input.dragGear : null;
 	input.mode = 'idle';
 	input.pointerId = -1;
 	input.stamped = false;
 	input.dragGear = null;
+	if (released) {
+		const moved = tools.active === 'move-group' ? gears.groups[released.group].members.slice() : [released];
+		gears.relink(moved, released.x - input.dragOX, released.y - input.dragOY);
+		ink.rebuild();
+	}
 	tools.strokeEnd();
+	inputCursor();
 }
 
 function inputLeave(event) {
 	if (event.pointerType !== 'mouse' || input.mode !== 'idle') return;
 	input.hovered = null;
 	inputSelect(null, input.now());
+	inputCursor();
 }
 
 function inputWheel(event) {
