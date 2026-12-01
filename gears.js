@@ -17,6 +17,7 @@ const gears = {
 	items: [], edges: [], groups: [], actual: {connected: 0, overlapped: 0, concentric: 0},
 	onGroupMoved: null, onGroupsChanged: null,
 	configure: gearConfigure, regenerate: gearRegenerate, buildFrom: gearBuildFrom, snapshot: gearSnapshot, step: gearStep,
+	attachGeometry: gearAttachGeometry,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds,
 	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,

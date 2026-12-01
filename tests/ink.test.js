@@ -269,13 +269,14 @@ test('fade reduces colored ink opacity and ends transparent in every tone map', 
 	ink.fadeHalfLife = 0;
 });
 
-test('toothed material surfaces mask to root discs and exclude interlocking teeth from lens transfer', () => {
+test('toothed material surfaces mask to tooth silhouettes and exclude interlocking teeth from lens transfer', () => {
 	const {gears: realGears} = require('../gears');
 	Object.assign(realGears, {profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 7});
 	realGears.regenerate();
 	const [a, b] = realGears.items;
 	assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < a.outerR + b.outerR, 'outer teeth interlock');
 	layout(a, b);
+	gears.edges = realGears.edges;
 	ink.redistMode = 'level';
 	ink.fill(a, {rgb: [1, 0, 0]});
 	ink.step(1 / 30);
@@ -287,12 +288,168 @@ test('toothed material surfaces mask to root discs and exclude interlocking teet
 	layout(overlapA, overlapB);
 	ink.redistMode = 'empty';
 	ink.fill(overlapA, brush);
-	const conserved = sum(overlapA) * overlapA.rootR * overlapA.rootR;
+	const conserved = sum(overlapA) * overlapA.outerR * overlapA.outerR;
 	ink.step(1 / 30);
 	assert.equal(ink.pairs.length, 1);
 	assert.ok(ink.surfaces.get(overlapB).total > 0);
-	const after = sum(overlapA) * overlapA.rootR * overlapA.rootR + sum(overlapB) * overlapB.rootR * overlapB.rootR;
-	close(after, conserved, 'rootR material disc conservation');
+	const after = sum(overlapA) * overlapA.outerR * overlapA.outerR + sum(overlapB) * overlapB.outerR * overlapB.outerR;
+	close(after, conserved, 'outerR material disc conservation');
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});
+
+test('coverage masks follow the tooth silhouette and stay deterministic', () => {
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 0, countConcentric: 0, countOverlapped: 1, seed: 11});
+	realGears.regenerate();
+	const item = realGears.items[0];
+	const tex = ink.tex;
+	const extent = item.outerR;
+	const at = (wx, wy) => {
+		const px = Math.floor((wx / extent + 1) * tex / 2);
+		const py = Math.floor((wy / extent + 1) * tex / 2);
+		if (px < 0 || px >= tex || py < 0 || py >= tex) return 0;
+		return item.mask[py * tex + px];
+	};
+	assert.equal(at(0, 0), 1, 'deep inside the root disc is fully covered');
+	assert.equal(at(item.rootR * 0.5, 0), 1, 'well inside rootR is fully covered');
+	let crest = 0;
+	for (let r = item.rootR; r <= extent; r += extent / 320) crest = Math.max(crest, at(r, 0));
+	assert.ok(crest > 0, 'the tooth crest at angle 0 carries coverage');
+	assert.equal(at(extent * 1.02, 0), 0, 'beyond outerR is hard zero');
+	assert.equal(at(extent * 0.72, extent * 0.72), 0, 'square corners outside the rim stay zero');
+	const first = Float32Array.from(item.mask);
+	realGears.regenerate();
+	assert.deepEqual(Float32Array.from(realGears.items[0].mask), first, 'same seed, same mask');
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});
+
+test('with rim trickle off (default) a painted meshed pair bleeds nothing across a full revolution', () => {
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 7});
+	realGears.regenerate();
+	const [a, b] = realGears.items;
+	layout(a, b);
+	gears.edges = realGears.edges;
+	ink.redistMode = 'level';
+	ink.rimTrickle = false;
+	ink.fill(a, {rgb: [1, 0, 0]});
+	ink.step(1 / 30);
+	assert.equal(ink.pairs.length, 0, 'no pairs while trickle is off');
+	assert.equal(ink.rimTrickle, false, 'trickle is disabled by default');
+	const stepAngle = 0.05;
+	for (let i = 0; i < Math.ceil(Math.PI * 2 / stepAngle); i++) {
+		a.angle += stepAngle;
+		b.angle -= stepAngle * a.teeth / b.teeth;
+		ink.step(1 / 30);
+	}
+	assert.equal(ink.surfaces.has(b), false, 'zero cross-gear bleed across a full revolution');
+	assert.ok(ink.surfaces.get(a).total > 0, 'the painted gear keeps its ink');
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});
+
+test('rim trickle exchanges only through the contact zone, conserves, and stops when toggled off', () => {
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'teeth', toothModule: 6, toothAngle: 20, countConnected: 1, countConcentric: 0, countOverlapped: 0, seed: 7});
+	realGears.regenerate();
+	const [a, b] = realGears.items;
+	layout(a, b);
+	gears.edges = realGears.edges;
+	ink.redistMode = 'level';
+	ink.transferRate = 0.5;
+	ink.rimTrickle = true;
+	ink.rebuild();
+	assert.equal(ink.pairs.length, 1, 'the meshed edge joins as a rim pair');
+	assert.equal(ink.pairs[0].kind, 'rim');
+	ink.fill(a, {rgb: [1, 0, 0]});
+	const area = item => sum(item) * item.outerR * item.outerR;
+	const before = area(a);
+	// a texel on a's far side, opposite the contact toward b, must never move in level mode
+	const toB = Math.atan2(b.y - a.y, b.x - a.x) - a.angle;
+	const farLx = -Math.cos(toB) * 0.5;
+	const farLy = -Math.sin(toB) * 0.5;
+	const farIndex = (Math.floor((farLy + 1) * ink.tex / 2) * ink.tex + Math.floor((farLx + 1) * ink.tex / 2)) * 3;
+	const farBefore = ink.surfaces.get(a).data[farIndex];
+	for (let i = 0; i < 10; i++) ink.step(1 / 30);
+	assert.ok(ink.surfaces.get(b).total > 0, 'the contact zone exchanges ink');
+	close(area(a) + area(b), before, 'rim level conserves area-weighted ink');
+	assert.equal(ink.surfaces.get(a).data[farIndex], farBefore, 'ink away from the contact zone does not move');
+	// every texel the partner received sits near a's body: within a's extent plus the clearance
+	const texelWorld = 2 * b.outerR / ink.tex;
+	const dataB = ink.surfaces.get(b).data;
+	let received = 0;
+	for (let py = 0; py < ink.tex; py++) {
+		const ly = (py + 0.5) * 2 / ink.tex - 1;
+		for (let px = 0; px < ink.tex; px++) {
+			const lx = (px + 0.5) * 2 / ink.tex - 1;
+			if (dataB[(py * ink.tex + px) * 3] <= 0) continue;
+			received++;
+			const wx = b.x + (lx * Math.cos(b.angle) - ly * Math.sin(b.angle)) * b.outerR;
+			const wy = b.y + (lx * Math.sin(b.angle) + ly * Math.cos(b.angle)) * b.outerR;
+			assert.ok(Math.hypot(wx - a.x, wy - a.y) <= a.outerR + 2.5 + texelWorld, 'received ink stays in the contact zone');
+		}
+	}
+	assert.ok(received > 0);
+	// toggling off stops transfer immediately and leaves buffers untouched
+	ink.rimTrickle = false;
+	ink.rebuild();
+	assert.equal(ink.pairs.length, 0);
+	const frozenA = Float32Array.from(ink.surfaces.get(a).data);
+	const frozenB = Float32Array.from(ink.surfaces.get(b).data);
+	for (let i = 0; i < 5; i++) ink.step(1 / 30);
+	assert.deepEqual(ink.surfaces.get(a).data, frozenA, 'buffers untouched after the toggle');
+	assert.deepEqual(ink.surfaces.get(b).data, frozenB, 'no further transfer after the toggle');
+	realGears.profile = 'flat';
+	realGears.regenerate();
+});
+
+test('reframe keeps strokes at their world radii across flat -> teeth -> sine', () => {
+	const {gears: realGears} = require('../gears');
+	Object.assign(realGears, {profile: 'flat', toothModule: 6, toothAngle: 20, countConnected: 0, countConcentric: 0, countOverlapped: 1, seed: 5});
+	realGears.regenerate();
+	const item = realGears.items[0];
+	item.angle = 0;
+	layout(item);
+	const tex = ink.tex;
+	const extentFlat = item.outerR;
+	const radius = extentFlat * 0.6;
+	for (let t = 0; t < 64; t++) {
+		const angle = t / 64 * Math.PI * 2;
+		ink.paint(item, item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, {size: 4, flow: 0.5, falloff: 'flat', rgb: [1, 0, 0]});
+	}
+	const surface = ink.surfaces.get(item);
+	const ringRadius = () => {
+		let weight = 0;
+		let total = 0;
+		for (let py = 0; py < tex; py++) {
+			const ly = (py + 0.5) * 2 / tex - 1;
+			for (let px = 0; px < tex; px++) {
+				const value = surface.data[(py * tex + px) * 3];
+				if (value < 0.05) continue;
+				const lx = (px + 0.5) * 2 / tex - 1;
+				weight += value;
+				total += value * Math.hypot(lx, ly) * item.outerR;
+			}
+		}
+		return weight > 0 ? total / weight : 0;
+	};
+	const tolerance = () => extentFlat * 0.05;
+	assert.ok(Math.abs(ringRadius() - radius) < tolerance(), 'flat ring sits at its world radius');
+	for (const profile of ['teeth', 'sine']) {
+		const oldExtent = item.outerR;
+		realGears.profile = profile;
+		realGears.activeProfile = profile;
+		realGears.activeModule = 6;
+		realGears.activeAngle = 20;
+		const teeth = Math.max(realGears.minTeeth(20), Math.round(item.r * 2 / 6));
+		item.teeth = teeth;
+		item.r = 6 * teeth / 2;
+		realGears.attachGeometry(item);
+		ink.reframe(item, oldExtent, item.outerR);
+		assert.ok(Math.abs(ringRadius() - radius) < tolerance(), profile + ' keeps the world radius');
+	}
 	realGears.profile = 'flat';
 	realGears.regenerate();
 });
