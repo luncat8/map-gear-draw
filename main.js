@@ -10,6 +10,7 @@ gears.onGroupMoved = tools.moveWithGroup;
 gears.onGroupsChanged = render.refresh;
 brushEditor.init();
 gui.init();
+input.onSelect = guiGearStatus;
 if (!share.load(location.href)) gui.regenerate();
 window.addEventListener('hashchange', () => share.load(location.href));
 sim.start();
