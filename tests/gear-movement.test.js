@@ -66,8 +66,8 @@ test('high-angle scene links validate and round-trip', () => {
 	global.gearRanges = gearRanges;
 	global.gearProfiles = gearProfiles;
 	global.tools = tools;
-	global.render = {glass: true, notch: true, links: 'off', toneMap: 'hue', exposure: 1};
-	global.ink = {redistMode: 'empty', transferRate: 0.1, fadeHalfLife: 1, brushMix: 'add', brushCap: true};
+	global.render = {glass: true, notch: true, links: 'off', fillFlash: false, toneMap: 'hue', exposure: 1, refresh() {}};
+	global.ink = {redistMode: 'empty', transferRate: 0.1, fadeHalfLife: 1, brushMix: 'add', brushCap: true, reset() {}};
 	global.sim = {timeScale: 1};
 	global.gui = {resumeScale: 1};
 	Object.assign(camera, {x: 0, y: 0, scale: 1});
@@ -75,8 +75,29 @@ test('high-angle scene links validate and round-trip', () => {
 	gears.regenerate();
 	tools.reset();
 	const {share, shareValid} = require('../share');
+	render.fillFlash = true;
 	const scene = share.snapshot();
 	assert.equal(scene.gears.toothAngle, 55);
+	assert.equal(scene.settings.render.fillFlash, true, 'the flash flag rides the link');
 	assert.equal(shareValid(scene), true);
-	assert.deepEqual(share.parse(share.url()), scene);
+	const url = share.url();
+	assert.deepEqual(share.parse(url), scene);
+	const parsed = share.parse(url);
+	// legacy links without the flag load with the flash off
+	const legacy = JSON.parse(JSON.stringify(parsed));
+	delete legacy.settings.render.fillFlash;
+	assert.equal(shareValid(legacy), true, 'links from before gui.2 still validate');
+	// a non-boolean flag is rejected
+	const bad = JSON.parse(JSON.stringify(parsed));
+	bad.settings.render.fillFlash = 'yes';
+	assert.equal(shareValid(bad), false);
+	// load applies the flag back onto the render settings
+	input.reset = () => {};
+	camera.fit = () => {};
+	gui.refresh = () => {};
+	assert.equal(share.load(url), true);
+	assert.equal(render.fillFlash, true, 'load restores the flash setting');
+	render.fillFlash = false;
+	assert.equal(share.load(share.url()), true);
+	assert.equal(render.fillFlash, false, 'a link with the flash off restores off');
 });
