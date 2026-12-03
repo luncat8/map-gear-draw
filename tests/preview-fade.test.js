@@ -13,7 +13,7 @@ test('preview follows scene fade settings, including off, changing rate and paus
 		putImageData() {}
 	}; }}; }};
 	const sandbox = vm.createContext({document, console});
-	for (const file of ['ink.js', 'render.js', 'tools.js', 'brush-editor.js']) {
+	for (const file of ['ink.js', 'particles.js', 'render.js', 'tools.js', 'brush-editor.js']) {
 		vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), sandbox, {filename: file});
 	}
 	vm.runInContext(`
