@@ -29,6 +29,7 @@ global.tools = {
 	dragSource() {}
 };
 global.ink = {fill() {}, rebuild() {}};
+global.particles = {followGear() {}, followGroup() {}, followMoves() {}};
 const {input} = require('../input');
 const handlers = {};
 input.init({style: {}, addEventListener(name, handler) { handlers[name] = handler; },
