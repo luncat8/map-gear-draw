@@ -1,0 +1,12 @@
+# particles.1 worklog
+
+plan id: particles.1 (plan-particles.1.md).
+changed: particles.js — new module: typed-array particle store (cap 20000, swap-remove, Int16 color registry, 64 slots), spatial hash (3 px cells, counting sort, cell-list pair scan), fixed 1/30 accumulator step, free tick (exact co-rotation + exp slip decay, mass centrifugal kick, cross-gear handoff via leave/stick bands), gravity tick (integrate -> contain -> collide -> contain), particlesWall (rim clamp, inelastic normal, surface-relax friction), fill/stamp/clear/follow API.
+changed: tools.js — particle branches in toolsStamp/toolsSourceStamp/toolsFillGear/random fill (scale = min(1, flow * PARTICLE_FLOW_RATE)); ink.js — inkStep early-return while particles active; simulation.js — particles.step after ink.step; input.js/main.js — followGear/followGroup/followMoves wiring.
+changed: render.js — renderParticles counting-sort color buckets ('lighter'), renderRim hollow rim + axle tick for side view, renderDraw mode branch, plain-param trace/connections/highlights; gui.js/index.html — Particles section (mode select, countPerStamp, friction/mass), guiSyncLive material gating, clear-ink + regenerate clear particles; share.js — settings.particles {mode, friction, mass, countPerStamp} validated + restored, arrays stay out of URLs.
+changed: tests/particles.test.js — new 12-test suite; stubs updated in preview-fade/tools/input/gear-movement/attach-detach/ink/fill-flash tests; experiments/particles-cost.js + experiments/particles-browser-check.js probes.
+validation: node --check all; npm test 98/98; particles browser probe passes (fill pour, settle, mode-switch despawn, share round-trip, ink gating, no page errors).
+decisions: gravity contain runs before AND after collide — wall rest velocity must precede contacts or piles simmer at gravity*dt (settled mean speed 14 px/s vs 20 threshold); collide stride above 6000 particles caps worst-case ticks; cell-list scan replaces per-particle 9-cell probing (5 hash lookups each).
+pitfalls: test stub gears need angle:0 (Math.cos(undefined) = NaN mask indices accept everything); wall velocity must store per-branch or free-fall velocity wipes each tick; rim containment is gap<32 clamp — move-derived reach bands cannot catch collision pushes.
+measurements: 20000 cap — free 0.6 ms/tick; gravity 9-10 ms/tick realistic vessels, 30-42 over-packed (stride valve active); collide share <=13%.
+next: sound.1 (simple synth for connected gears).
