@@ -150,7 +150,8 @@ function toolsPlaceSource(x, y) {
 }
 
 function toolsFillGear(gear) {
-	ink.fill(gear, toolsEditor());
+	if (particles.mode !== 'off') particles.fill(gear, toolsEditor());
+	else ink.fill(gear, toolsEditor());
 	if (typeof render !== 'undefined' && render.flash) render.flash(gear.id);
 }
 
@@ -252,7 +253,8 @@ function toolsStampFor(brush, elapsed = tools.elapsed) {
 function toolsStamp(item, x, y, brush) {
 	const stamp = toolsStampFor(brush);
 	if (!stamp) return;
-	ink.paint(item, x, y, stamp);
+	if (particles.mode !== 'off') particles.stamp(item, x, y, stamp);
+	else ink.paint(item, x, y, stamp);
 }
 
 // stroke interpolates from the previous stamp so fast drags leave no gaps; a
@@ -290,6 +292,10 @@ function toolsSourceStamp(source, x, y) {
 	// Normalize to one brush-width of surface travel per simulation second.
 	const flow = Math.min(1, stamp.flow * Math.abs(item.omega) * distance / stamp.size);
 	if (!(flow > 0)) return;
+	if (particles.mode !== 'off') {
+		particles.stamp(item, x, y, stamp, Math.min(1, flow * PARTICLE_FLOW_RATE));
+		return;
+	}
 	toolsAutoStampBrush.size = stamp.size;
 	toolsAutoStampBrush.flow = flow;
 	toolsAutoStampBrush.falloff = stamp.falloff;
@@ -383,7 +389,8 @@ function toolsRandomFill() {
 	for (const item of toolsSampleGears()) {
 		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
 		toolsHexRgb(hex, toolsFillBrush.rgb);
-		ink.fill(item, toolsFillBrush, true);
+		if (particles.mode !== 'off') particles.fill(item, toolsFillBrush);
+		else ink.fill(item, toolsFillBrush, true);
 		if (typeof render !== 'undefined' && render.flash) render.flash(item.id);
 		painted++;
 	}
