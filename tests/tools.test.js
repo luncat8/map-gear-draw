@@ -8,6 +8,7 @@ global.gears = {items: []};
 global.sim = {timeScale: 1};
 const stamps = [];
 global.ink = {paint: (item, x, y, brush) => stamps.push({item, x, y, brush}), fill() {}};
+global.particles = {mode: 'off'};
 const {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsBrushDuration, toolsBrushColor, toolsBrushSize,
 	toolsBrushBoundary, toolsBrushResize, toolsBrushPoint, toolsBrushSplit, toolsBrushRemove, toolsApplyBrush} = require('../tools');
 const {input} = require('../input');
