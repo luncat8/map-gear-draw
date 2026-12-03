@@ -6,7 +6,11 @@ const $ = id => root.getElementById(id);
 camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
-gears.onGroupMoved = tools.moveWithGroup;
+gears.onGroupMoved = (group, dx, dy) => {
+	tools.moveWithGroup(group, dx, dy);
+	particles.followGroup(group, dx, dy);
+};
+gears.onProfileShift = particles.followMoves;
 gears.onGroupsChanged = render.refresh;
 brushEditor.init();
 gui.init();
