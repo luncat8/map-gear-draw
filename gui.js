@@ -75,6 +75,7 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 	$(container).append(row);
 	select.addEventListener('change', () => {
 		if (owner === gears) gears.configure(key, select.value);
+		else if (owner === particles) particles.setMode(select.value);
 		else owner[key] = select.value;
 		guiSyncLive();
 	});
@@ -108,6 +109,7 @@ function guiInit() {
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
+		['particles-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 256, 1, ''],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion'],
 		['simulation-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['simulation-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed']
@@ -151,11 +153,17 @@ function guiInit() {
 	$('auto-flow').addEventListener('click', tools.toggleAutoFlow);
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
-	$('clear-ink').addEventListener('click', ink.reset);
+	$('clear-ink').addEventListener('click', () => {
+		ink.reset();
+		particles.clear();
+	});
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
 	$('ink-rim-trickle').addEventListener('change', event => { ink.rimTrickle = event.target.checked; ink.rebuild(); });
 	$('brush-mix').addEventListener('change', event => { ink.brushMix = event.target.value; guiSyncLive(); });
 	$('brush-cap').addEventListener('change', event => { ink.brushCap = event.target.checked; guiSyncLive(); });
+	$('particles-mode').addEventListener('change', event => { particles.setMode(event.target.value); guiSyncLive(); });
+	$('particles-friction').addEventListener('change', event => { particles.friction = event.target.checked; });
+	$('particles-mass').addEventListener('change', event => { particles.mass = event.target.checked; });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
@@ -178,9 +186,12 @@ function guiInit() {
 // sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
 function guiSyncLive() {
 	const flat = gears.profile === 'flat';
+	const material = particles.mode !== 'off';
 	$('setting-toothModule').disabled = flat;
 	$('setting-toothAngle').disabled = flat;
-	$('setting-transferRate').disabled = ink.redistMode !== 'level';
+	$('redist-mode').disabled = material;
+	$('setting-transferRate').disabled = material || ink.redistMode !== 'level';
+	$('ink-rim-trickle').disabled = material;
 	$('setting-exposure').disabled = render.toneMap === 'clamp';
 	const cover = ink.brushMix === 'cover';
 	$('brush-cap').disabled = cover;
@@ -231,6 +242,7 @@ function guiRegenerate() {
 	field.value = gears.seed;
 	gears.regenerate();
 	ink.reset();
+	particles.clear();
 	tools.reset();
 	input.reset();
 	render.refresh();
@@ -281,6 +293,7 @@ function guiRefresh() {
 	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
+	guiSetRange('countPerStamp', particles.countPerStamp);
 	guiSetRange('timeScale', sim.timeScale);
 	$('composition-seed').value = gears.seed;
 	$('setting-toneMap').value = render.toneMap;
@@ -288,6 +301,9 @@ function guiRefresh() {
 	$('brush-mix').value = ink.brushMix;
 	$('brush-cap').checked = ink.brushCap;
 	$('ink-rim-trickle').checked = ink.rimTrickle;
+	$('particles-mode').value = particles.mode;
+	$('particles-friction').checked = particles.friction;
+	$('particles-mass').checked = particles.mass;
 	$('glass-surface').checked = render.glass;
 	$('rotation-marks').checked = render.notch;
 	$('connection-style').value = render.links;
