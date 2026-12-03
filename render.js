@@ -81,8 +81,8 @@ function renderRefresh() {
 	}
 }
 
-function renderTrace(ctx, item, fillStyle, strokeStyle, lineWidth) {
-	if (!item.contour) {
+function renderTrace(ctx, item, fillStyle, strokeStyle, lineWidth, plain = false) {
+	if (!item.contour || plain) {
 		ctx.beginPath();
 		ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
 		if (fillStyle) {
@@ -184,13 +184,13 @@ function renderInk(ctx, item) {
 	ctx.restore();
 }
 
-function renderConnections(ctx) {
+function renderConnections(ctx, plain = false) {
 	if (render.links === 'off') return;
 	const width = 1 / camera.scale;
 	for (let i = 0; i < gears.items.length; i++) {
 		const item = gears.items[i];
 		if (!item.neighbors.length) continue;
-		renderTrace(ctx, item, null, render.colors[item.group], width);
+		renderTrace(ctx, item, null, render.colors[item.group], width, plain);
 	}
 	if (render.links !== 'rims+axes') return;
 	ctx.lineWidth = width;
@@ -226,12 +226,68 @@ function renderConnections(ctx) {
 
 // the hovered gear gets a brighter rim and faint fill; a selection that differs
 // from hover (touch, wheel) keeps a quieter gold rim so the target stays readable
-function renderHighlights(ctx) {
+function renderHighlights(ctx, plain = false) {
 	if (input.selected && input.selected !== input.hovered) {
-		renderTrace(ctx, input.selected, null, 'rgba(213,189,139,0.62)', 2 / camera.scale);
+		renderTrace(ctx, input.selected, null, 'rgba(213,189,139,0.62)', 2 / camera.scale, plain);
 	}
 	if (!input.hovered) return;
-	renderTrace(ctx, input.hovered, 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.78)', 2 / camera.scale);
+	renderTrace(ctx, input.hovered, plain ? null : 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.78)', 2 / camera.scale, plain);
+}
+
+// gravity mode projects the scene from the side: hollow rims (no teeth, no glass) with an
+// axle tick for rotation, particles drawn as additive dots
+function renderRim(ctx, item) {
+	ctx.beginPath();
+	ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+	ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+	ctx.lineWidth = 1.5 / camera.scale;
+	ctx.stroke();
+	const cosine = Math.cos(item.angle);
+	const sine = Math.sin(item.angle);
+	ctx.beginPath();
+	ctx.moveTo(item.x + cosine * item.r * 0.12, item.y + sine * item.r * 0.12);
+	ctx.lineTo(item.x + cosine * item.r * 0.32, item.y + sine * item.r * 0.32);
+	ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+	ctx.lineWidth = 2 / camera.scale;
+	ctx.stroke();
+}
+
+// dots batch through a counting sort by color key so each color costs one fill call;
+// the sort buffers allocate on first use so render.js also loads standalone in node tests
+let renderParticleBuckets = null;
+let renderParticleCursor = null;
+let renderParticleOrder = null;
+
+function renderParticles(ctx) {
+	const n = particles.count;
+	if (!n) return;
+	if (!renderParticleBuckets) {
+		renderParticleBuckets = new Int32Array(PARTICLE_COLORS + 1);
+		renderParticleCursor = new Int32Array(PARTICLE_COLORS);
+		renderParticleOrder = new Int32Array(PARTICLE_CAP);
+	}
+	renderParticleBuckets.fill(0);
+	for (let i = 0; i < n; i++) renderParticleBuckets[particles.key[i] + 1]++;
+	for (let b = 0; b < PARTICLE_COLORS; b++) {
+		renderParticleBuckets[b + 1] += renderParticleBuckets[b];
+		renderParticleCursor[b] = renderParticleBuckets[b];
+	}
+	for (let i = 0; i < n; i++) renderParticleOrder[renderParticleCursor[particles.key[i]]++] = i;
+	const size = 3 / camera.scale;
+	const half = size * 0.5;
+	ctx.globalCompositeOperation = 'lighter';
+	for (let b = 0; b < particles.colors.length; b++) {
+		const start = renderParticleBuckets[b];
+		if (start === renderParticleBuckets[b + 1]) continue;
+		ctx.fillStyle = particles.colors[b];
+		ctx.beginPath();
+		for (let k = start; k < renderParticleBuckets[b + 1]; k++) {
+			const i = renderParticleOrder[k];
+			ctx.rect(particles.px[i] - half, particles.py[i] - half, size, size);
+		}
+		ctx.fill();
+	}
+	ctx.globalCompositeOperation = 'source-over';
 }
 
 function renderDraw() {
@@ -242,17 +298,29 @@ function renderDraw() {
 	ctx.translate(camera.width / 2, camera.height / 2);
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
-	if (render.glass) {
-		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
-		for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
-	} else {
-		for (let i = 0; i < gears.items.length; i++) {
-			renderDisc(ctx, gears.items[i]);
-			renderInk(ctx, gears.items[i]);
+	if (particles.mode === 'gravity') {
+		for (let i = 0; i < gears.items.length; i++) renderRim(ctx, gears.items[i]);
+		renderParticles(ctx);
+		renderConnections(ctx, true);
+		renderHighlights(ctx, true);
+	} else if (particles.mode === 'off') {
+		if (render.glass) {
+			for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+			for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
+		} else {
+			for (let i = 0; i < gears.items.length; i++) {
+				renderDisc(ctx, gears.items[i]);
+				renderInk(ctx, gears.items[i]);
+			}
 		}
+		renderConnections(ctx);
+		renderHighlights(ctx);
+	} else {
+		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+		renderParticles(ctx);
+		renderConnections(ctx);
+		renderHighlights(ctx);
 	}
-	renderConnections(ctx);
-	renderHighlights(ctx);
 	renderFlashRings(ctx);
 	tools.preview(ctx);
 }
