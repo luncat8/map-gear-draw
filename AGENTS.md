@@ -138,9 +138,8 @@ if something is not clear or you have better idea than draft - ask user with few
 ## current workstream
 
 plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2, ui.1, tools.1/4, gui.1,
-share.1 and teeth.1 are implemented. Next: ui.2 (single/group Move, attach/detach, ratio & axis
-speed match) -> teeth.2 (contour ink, optional rim trickle) -> gui.2 (tooth-shape buttons, live
-in-place apply, usability, optional fill flash) -> particles.1.
+share.1, teeth.1, ui.2, teeth.2, gui.2 and particles.1 are implemented. Next: sound.1 (simple
+synth for connected gears) -> sound.2 (color-driven synth).
 
 ## housekeeping
 
