@@ -15,6 +15,7 @@ const {render} = require('../render');
 global.render = render;
 const {tools} = require('../tools');
 global.tools = tools;
+global.particles = {mode: 'off'};
 
 const item = {id: 7, x: 0, y: 0, r: 50, angle: 0};
 
