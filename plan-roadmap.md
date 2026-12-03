@@ -6,6 +6,9 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 
 - paint is gear-local: ink is stored in each gear's rotating local frame, strokes travel with the surface.
 - material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
+- particle material modes ('off' | 'free' | 'gravity') are an alternative to ink buffers and never run
+\tsimultaneously: free rides surfaces top-down, gravity is a side view of hollow rims; particle settings
+\tride shared URLs, particle arrays never do.
 - render is additive ('lighter') with per-gear tone mapping until gpu.1 brings true HDR.
 - redistribution: empty-gear rule default (latched full-side drain through the lens — additive display unchanged at the swap), continuous leveling as a setting. optional rim-contact trickle (`ink.rimTrickle = false`, off by default) lets connected rims exchange a subtle trickle across mesh clearance.
 - contact profiles: flat / teeth / triangles / sine teeth. 4-button switcher applies profile, module and angle changes in place without rebuilding whenever mechanically compatible; explicit Regenerate handles conflicting closed cycles and fresh compositions.
@@ -28,14 +31,14 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - paint.2 — plan-paint.2-living.md — persistent selectable Living brushes and random placement — implemented
 - 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — implemented (local buffers, additive display, latched overlap drain, fade, hue/reinhard/clamp tone maps)
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — implemented
-- ui.2 — plan-ui.2-attach-detach.md — two Move buttons (single gear vs. connected group + Living brushes), release-time attach/detach, ratio & axis speed matching, cursors, middle-drag pan — planned
+- ui.2 — plan-ui.2-attach-detach.md — two Move buttons (single gear vs. connected group + Living brushes), release-time attach/detach, ratio & axis speed matching, cursors, middle-drag pan — implemented
 - tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — implemented (with tools.4 universal brush slots and timelines)
 - gui.1 — plan-gui.1-settings.md — settings panel, tool row, adjacent random icon buttons, regenerate — implemented
-- gui.2 — plan-gui.2-feedback.md — 4 tooth-shape buttons, live in-place profile/module/angle apply without rebuild, panel usability & live/layout separation, regen debounce, optional fill flash (off by default), action/selection readouts — planned
+- gui.2 — plan-gui.2-feedback.md — 4 tooth-shape buttons, live in-place profile/module/angle apply without rebuild, panel usability & live/layout separation, regen debounce, optional fill flash (off by default), action/selection readouts — implemented
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — implemented
 - teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — implemented
-- teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — planned
-- particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned
+- teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — implemented
+- particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — implemented
 - sound.1 — plan-sound.1.md — simple synth for connected gears — planned
 - sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
 
@@ -44,10 +47,6 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> ui.2 -> teeth.2 -> gui.2 -> particles.1 -> sound.1 -> sound.2
 
 - 0.2 needs 0.1. ui.1 needs 0.1 (selection) and 0.2 (gated painting). tools.1 needs 0.2.
-- follow-up subjects ui.2, teeth.2 and gui.2 slot in after teeth.1 without reopening implemented plans:
-	ui.2 lands single/group Move and live graph relinking, teeth.2 adds contour masks, ink reframing and
-	optional rim trickle, and gui.2 wires live tooth-shape buttons, in-place profile apply, layout polish and
-	optional fill flash before particles.1 and sound.1.
 
 ## deferred
 
