@@ -12,6 +12,8 @@ const {ink} = require('../ink');
 const {render, renderTone} = require('../render');
 global.render = render;
 global.renderTone = renderTone;
+global.particles = {mode: 'off'};
+global.ink = ink;
 const brush = {size: 24, flow: 0.5, falloff: 'cone', rgb: [1, 0.5, 0]};
 const gear = () => ({x: 10, y: 20, r: 100, angle: 0});
 
