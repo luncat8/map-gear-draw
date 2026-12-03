@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {gears} = require('../gears');
 global.gears = gears;
 global.camera = {scale: 1};
+global.particles = require('../particles').particles;
 global.input = {hitGear(x, y) {
 	return [...gears.items].reverse().find(item => Math.hypot(x - item.x, y - item.y) <= item.r) || null;
 }};
