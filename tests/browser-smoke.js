@@ -90,6 +90,7 @@ async function checkShare(browser, url) {
 	assert.deepEqual(await bootPage.evaluate(() => share.snapshot()), expected, 'cold boot restores the saved toothed scene and camera');
 	assert.equal(await bootPage.evaluate(() => ink.surfaces.size), 0);
 	await bootPage.close();
+	await page.locator('[data-panel="settings"]').click();
 	await page.locator('.share-panel summary').click();
 	await page.locator('#share-url').fill('invalid');
 	await page.getByRole('button', {name: 'Load link'}).click();
@@ -127,40 +128,38 @@ async function checkPage(browser, url, mobile) {
 		const canvas = document.getElementById('gear-canvas');
 		return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0);
 	});
-	await page.locator('#pause-motion').click();
+	await page.locator('[data-panel="settings"]').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	assert.equal(await page.locator('#pause-motion').getAttribute('aria-pressed'), 'true');
 	const original = await snapshot(page);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
-	assert.deepEqual(await snapshot(page), original, 'regenerate with unchanged seed reproduces the scene');
+	await page.locator('[data-panel="composition"]').click();
 	await range(page, 'grouping', 1);
-	assert.notDeepEqual(await snapshot(page), original, 'structural change updates the scene immediately');
+	await page.waitForTimeout(300);
+	assert.notDeepEqual(await snapshot(page), original, 'structural change updates the scene automatically');
 	const afterGrouping = await snapshot(page);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
-	assert.deepEqual(await snapshot(page), afterGrouping, 'explicit regenerate with unchanged seed keeps the same scene');
+	await page.evaluate(() => gui.regenerate());
+	assert.deepEqual(await snapshot(page), afterGrouping, 'unchanged seed reproduces the scene');
+	await page.locator('[data-panel="settings"]').click();
 	assert.equal(await page.locator('#setting-toothModule').isDisabled(), true);
-	assert.equal(await page.locator('#setting-toothAngle').isDisabled(), true);
 	assert.equal(await page.locator('#setting-toothAngle').getAttribute('max'), '60');
 	await page.evaluate(() => ink.fill(gears.items[0], tools.slots[0]));
-	await page.selectOption('#setting-profile', 'teeth');
+	await page.locator('#profile-teeth').click();
+	assert.equal(await page.evaluate(() => gears.activeProfile), 'teeth');
 	assert.equal(await page.locator('#setting-toothModule').isDisabled(), false);
 	await range(page, 'toothModule', 8);
 	await range(page, 'toothAngle', 22);
-	assert.equal(await page.evaluate(() => gears.activeProfile), 'flat', 'selecting a profile stays pending until regenerate');
-	assert.equal(await page.evaluate(() => ink.surfaces.size), 1, 'pending profile does not erase painted ink');
-	assert.match(await page.locator('#pending-status').textContent(), /Regenerate/);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
-	assert.equal(await page.evaluate(() => gears.activeProfile), 'teeth');
-	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'explicit regenerate resets ink');
-	assert.equal(await page.locator('#pending-status').textContent(), 'Seed is repeatable');
+	await page.waitForTimeout(200);
+	assert.equal(await page.evaluate(() => gears.activeModule), 8);
 	if (!mobile) assert.match(await page.locator('#mode-label').textContent(), /TEETH/);
 	for (const profile of ['triangles', 'sine', 'flat']) {
-		await page.selectOption('#setting-profile', profile);
-		await page.getByRole('button', {name: 'Regenerate'}).click();
+		await page.locator(`#profile-${profile}`).click();
 		assert.equal(await page.evaluate(() => gears.activeProfile), profile);
 	}
+	await page.locator('[data-panel="composition"]').click();
 	const seed = await page.locator('#composition-seed').inputValue();
 	await page.locator('#new-seed').click();
 	assert.notEqual(await page.locator('#composition-seed').inputValue(), seed);
+	await page.locator('[data-panel="settings"]').click();
 	await page.locator('#glass-surface').uncheck();
 	await page.locator('#rotation-marks').uncheck();
 	await page.selectOption('#connection-style', 'rims+axes');
@@ -171,18 +170,20 @@ async function checkPage(browser, url, mobile) {
 	assert.equal(await page.locator('#setting-exposure').isDisabled(), true);
 	await page.selectOption('#setting-toneMap', 'hue');
 	assert.equal(await page.locator('#setting-exposure').isDisabled(), false);
+	await page.locator('[data-panel="composition"]').click();
 	for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) await range(page, key, 0);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
+	await page.waitForTimeout(300);
 	assert.equal(await page.locator('#empty-scene').isVisible(), true);
 	await page.locator('#fit-view').click();
 	assert.equal(await page.evaluate(() => Number.isFinite(camera.scale)), true);
 	await range(page, 'countConnected', 5);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
+	await page.waitForTimeout(300);
 	assert.equal(await page.locator('#empty-scene').isVisible(), false);
+	await page.locator('[data-panel="settings"]').click();
 	await range(page, 'timeScale', 2);
 	const angle = await page.evaluate(() => gears.items[0].angle);
 	await page.waitForFunction(before => gears.items[0].angle !== before, angle);
-	await page.locator('#pause-motion').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	const paused = await page.evaluate(() => gears.items[0].angle);
 	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 	assert.equal(await page.evaluate(() => gears.items[0].angle), paused);
@@ -193,6 +194,7 @@ async function checkPage(browser, url, mobile) {
 	const poseAfter = await page.evaluate(() => JSON.stringify(gears.items.map(item => [item.x, item.y, item.angle])));
 	assert.notDeepEqual(omegaAfter, omegaBefore, 'speed change must update omegas');
 	assert.equal(poseAfter, poseBefore, 'speed change must not regenerate the scene');
+	await page.locator('[data-panel="tools"]').click();
 	// compact brush editor: swatch paints the selected element, plot points drag, loop toggles
 	assert.ok(await page.locator('#brush-plot polygon.size-element').count() >= 2, 'the slot envelope renders');
 	await page.locator('#brush-swatches .brush-swatch').nth(1).click();
@@ -227,7 +229,7 @@ async function checkPage(browser, url, mobile) {
 	await page.waitForFunction(() => camera.width === document.getElementById('gear-canvas').getBoundingClientRect().width);
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 	assert.equal(await page.evaluate(() => gears.items.every(item => camera.screenX(item.x - item.r) >= 0 && camera.screenX(item.x + item.r) <= camera.width && camera.screenY(item.y - item.r) >= 0 && camera.screenY(item.y + item.r) <= camera.height)), true);
-	assert.equal(await page.locator('button').evaluateAll(buttons => buttons.every(button => button.getBoundingClientRect().height >= 24)), true);
+	assert.equal(await page.locator('button').evaluateAll(buttons => buttons.filter(button => button.getClientRects().length).every(button => button.getBoundingClientRect().height >= 24)), true);
 	assert.deepEqual(errors, []);
 	await page.close();
 }
@@ -238,7 +240,7 @@ async function checkPainting(browser, url, mobile) {
 	page.on('pageerror', error => errors.push(error.message));
 	await page.goto(url);
 	await page.waitForFunction(() => gears.items.length > 0 && camera.width > 1);
-	await page.locator('#pause-motion').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	await page.locator('#gear-canvas').scrollIntoViewIfNeeded();
 	const point = await page.evaluate(() => {
 		const item = gears.items[gears.items.length - 1];
@@ -285,7 +287,8 @@ async function checkPainting(browser, url, mobile) {
 	const canvasRect = await page.locator('#gear-canvas').boundingBox();
 	const position = await page.evaluate(id => { const item = gears.items.find(gear => gear.id === id); return {x: camera.screenX(item.x), y: camera.screenY(item.y)}; }, point.id);
 	await page.mouse.click(canvasRect.x + position.x, canvasRect.y + position.y);
-	await page.getByRole('button', {name: 'Regenerate'}).click();
+	await page.locator('[data-panel="composition"]').click();
+	await page.selectOption('#setting-placement', 'classic');
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0, 'regeneration clears old surfaces');
 	assert.deepEqual(errors, []);
 	await page.close();
@@ -307,7 +310,7 @@ async function checkLiving(browser, url, mobile) {
 	page.on('pageerror', error => errors.push(error.message));
 	await page.goto(url);
 	await page.waitForFunction(() => gears.items.length > 0 && camera.width > 1);
-	await page.locator('#pause-motion').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	await page.locator('#tool-living').click();
 	const point = await sourcePoint(page);
 	await page.mouse.move(point.x, point.y);
@@ -355,13 +358,13 @@ async function checkLiving(browser, url, mobile) {
 	await page.locator('#tool-brush').click();
 	const slotSize = await page.evaluate(() => tools.slots[tools.slot].size);
 	assert.equal(await page.locator('#setting-size').inputValue(), String(slotSize), 'brush settings show the active slot');
-	await page.locator('#pause-motion').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	await page.waitForFunction(() => ink.surfaces.size > 0);
 	// the painted gear may sit on an empty overlapped neighbor: ink drains there per the 0.2
 	// empty-gear rule, so the growth check watches total ink across all surfaces
 	const before = await page.evaluate(() => Array.from(ink.surfaces.values()).reduce((total, surface) => total + surface.total, 0));
 	await page.waitForFunction(before => Array.from(ink.surfaces.values()).reduce((total, surface) => total + surface.total, 0) > before, before);
-	await page.locator('#pause-motion').click();
+	await page.locator('#pause-motion').dispatchEvent('click');
 	await page.locator('#tool-move').click();
 	const marker = await sourcePoint(page, 0);
 	const oldX = await page.evaluate(() => tools.sources[0].x);

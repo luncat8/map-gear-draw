@@ -157,3 +157,44 @@ button:disabled { opacity: 0.4; cursor: default; }
 .timeline-panel { border-top: 0; padding-top: 4px; }
 .timeline-panel > summary { color: #8b9d99; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
 #gear-status { flex: 1; text-align: center; color: #9fb3ad; }
+
+/* Keep the canvas tools close at hand while separating scene and app settings. */
+.panel-nav { display: flex; gap: 4px; margin: 18px 0; padding: 4px; background: #0c1519; border: 1px solid #2a363a; border-radius: 7px; }
+.panel-nav button { flex: 1; padding: 7px 3px; border: 0; background: transparent; font-size: 10px; }
+.panel-nav button[aria-pressed="true"] { background: #284338; color: #c9f6d9; }
+.panel section[hidden] { display: none; }
+.composition-section h3 { font-size: 13px; font-weight: 500; margin: 22px 0 0; }
+.gear-list-panel { margin-top: 14px; }
+#gear-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; max-height: 150px; overflow-y: auto; }
+#gear-list button { padding: 6px 8px; font: 10px ui-monospace, monospace; background: transparent; }
+#gear-list button[aria-pressed="true"] { background: #284338; border-color: #86c9a4; color: #c9f6d9; }
+.stage .tool-row { position: absolute; bottom: 55px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); justify-content: center; gap: 4px 10px; padding: 6px; border: 1px solid #394b49; border-radius: 9px; background: #111b1fee; box-shadow: 0 8px 24px #0007; }
+.stage .tool-cluster { gap: 3px; }
+.stage .tool-button, .stage .tool-icon { min-height: 32px; }
+.stage .tool-button { padding: 5px 8px; font-size: 11px; }
+.stage .tool-icon { min-width: 32px; }
+@media (max-width: 760px) {
+	.stage .tool-row { bottom: 48px; width: calc(100% - 24px); }
+	.stage-footer { bottom: 8px; }
+}
+@media (max-width: 540px) {
+	.stage .tool-row { bottom: 42px; }
+	.stage-caption { top: 12px; }
+}
+
+@media (max-width: 540px) {
+	.stage { height: auto; min-height: 0; }
+	.stage > canvas { height: 54dvh; min-height: 300px; }
+	.stage .tool-row { position: static; transform: none; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+	.stage-footer { display: none; }
+}
+@media (min-width: 761px) {
+	.stage > canvas { height: calc(100% - 58px); }
+	.stage .tool-row { bottom: 6px; }
+	.stage-footer { bottom: 69px; }
+}
+@media (min-width: 541px) and (max-width: 760px) {
+	.stage > canvas { height: calc(100% - 104px); }
+	.stage .tool-row { bottom: 5px; }
+	.stage-footer { bottom: 108px; }
+}

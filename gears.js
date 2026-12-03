@@ -9,7 +9,7 @@ const gearRanges = {
 };
 
 const gears = {
-	seed: 34821, grouping: 0.8,
+	seed: 34821, grouping: 0.8, placement: 'dense',
 	countConnected: 9, countOverlapped: 12, countConcentric: 8,
 	radiusAvg: 110, radiusSpread: 0.55, speedAvg: 0.35, speedSpread: 0.8,
 	profile: 'flat', toothModule: 6, toothAngle: 20,
@@ -26,6 +26,10 @@ const gears = {
 };
 
 function gearConfigure(key, value) {
+	if (key === 'placement') {
+		if (['dense', 'classic'].includes(value)) gears.placement = value;
+		return;
+	}
 	if (key === 'profile') {
 		if (gearProfiles.includes(value)) gears.profile = value;
 		return;
@@ -439,7 +443,7 @@ function gearRoot(random) {
 	let extent = 0;
 	for (const item of gears.items) extent = Math.max(extent, Math.hypot(item.x, item.y) + item.outerR);
 	const angle = random() * Math.PI * 2;
-	const distance = extent + shape.outerR + gears.radiusAvg * 0.65;
+	const distance = extent + shape.outerR + gears.radiusAvg * (gears.placement === 'dense' ? 0.08 : 0.65);
 	return gearCreate(Math.cos(angle) * distance, Math.sin(angle) * distance, shape, random);
 }
 
@@ -458,7 +462,8 @@ function gearParent(random, allowRoot, concentric) {
 function gearAddConnected(random) {
 	const initial = gearParent(random, true, false);
 	const members = gears.groups[initial.group].members;
-	for (let attempt = 0; attempt < 80; attempt++) {
+	let best = null;
+	for (let attempt = 0; attempt < (gears.placement === 'dense' ? 160 : 80); attempt++) {
 		const parent = members[Math.floor(random() * members.length)];
 		const desired = Math.max(18, gearSample(gears.radiusAvg, gears.radiusSpread, random));
 		const shape = gearQuantize(Math.max(parent.r * 0.4, Math.min(parent.r, desired)));
@@ -466,9 +471,17 @@ function gearAddConnected(random) {
 		const x = parent.x + Math.cos(angle) * (parent.r + shape.r);
 		const y = parent.y + Math.sin(angle) * (parent.r + shape.r);
 		if (!gearClearAt(x, y, shape.outerR, parent, false)) continue;
-		gearCreate(x, y, shape, random, parent, 'connected');
+		if (gears.placement === 'classic') {
+			gearCreate(x, y, shape, random, parent, 'connected');
+			gears.actual.connected++;
+			return;
+		}
+		const score = Math.hypot(x, y) + shape.outerR;
+		if (!best || score < best.score) best = {x, y, shape, parent, score};
+	}
+	if (best) {
+		gearCreate(best.x, best.y, best.shape, random, best.parent, 'connected');
 		gears.actual.connected++;
-		return;
 	}
 }
 

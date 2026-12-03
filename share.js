@@ -8,7 +8,7 @@ function shareBrush(brush) {
 }
 
 function shareSnapshot() {
-	const gearSettings = {profile: gears.profile};
+	const gearSettings = {profile: gears.profile, placement: gears.placement};
 	for (const key of Object.keys(gearRanges)) gearSettings[key] = gears[key];
 	return {
 		v: 1,
@@ -74,7 +74,7 @@ function shareBrushValid(brush, paletteSize) {
 function shareValid(data) {
 	const s = data.settings;
 	if (!s || !s.gears || !s.render || !s.ink || !s.sim || !s.tools || !data.camera || !data.gears) return false;
-	if (!gearProfiles.includes(s.gears.profile)) return false;
+	if (!gearProfiles.includes(s.gears.profile) || (s.gears.placement !== undefined && !['dense', 'classic'].includes(s.gears.placement))) return false;
 	for (const [key, range] of Object.entries(gearRanges)) {
 		const value = s.gears[key];
 		if (!shareNumber(value, range[0], range[1]) || range[2] && !Number.isInteger(value)) return false;
@@ -157,6 +157,7 @@ function shareLoad(value) {
 	if (!data) return false;
 	const settings = data.settings;
 	gears.configure('profile', settings.gears.profile);
+	gears.configure('placement', settings.gears.placement || 'classic');
 	for (const [key, entry] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, entry);
 	for (const key of ['glass', 'notch', 'links', 'toneMap', 'exposure']) render[key] = settings.render[key];
 	render.fillFlash = settings.render.fillFlash === true;

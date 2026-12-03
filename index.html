@@ -26,17 +26,8 @@
 		<section class="stage" aria-label="Gear composition">
 			<canvas id="gear-canvas" aria-label="Animated gears. Press and drag on a gear to paint; drag the background to pan; wheel to zoom or to change a gear's speed."></canvas>
 			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — PAINT & MOTION</span></div>
-			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count, then regenerate.</span></div>
+			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count to create gears.</span></div>
 			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span id="gear-status"></span><span>RIM CONTACT · SHARED MOTION</span></div>
-		</section>
-		<aside class="panel" aria-label="Settings">
-			<div class="panel-heading"><h2>Paint the gears</h2><span class="section-number">01</span></div>
-			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
-			<details class="share-panel"><summary>Share scene <span>LINK</span></summary>
-				<p class="field-hint">Links include settings and Living brushes, but not ink.</p>
-				<form id="share-form"><label for="share-url">Scene link</label><input id="share-url" type="text" placeholder="Paste a scene link" autocomplete="off" spellcheck="false"><div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div></form>
-				<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
-			</details>
 			<div class="tool-row" role="group" aria-label="Drawing tools">
 				<span class="tool-cluster"><button id="tool-move" class="tool-button" type="button" aria-pressed="false" title="Drag one gear alone; partners and Living brushes stay put">✥ Move</button>
 				<button id="tool-move-group" class="tool-button" type="button" aria-pressed="false" title="Drag a gear together with every connected and concentric gear and their Living brushes">❖ Move group</button>
@@ -49,10 +40,19 @@
 				<span class="tool-cluster"><button id="tool-fill" class="tool-button" type="button" aria-pressed="false">◉ Fill</button>
 				<button id="random-fill" class="tool-icon" type="button" title="Fill half of the gears with random palette colors" aria-label="Random palette fill">◫</button></span>
 			</div>
+		</section>
+		<aside class="panel" aria-label="Settings">
+			<div class="panel-heading"><h2>Workspace</h2><span class="section-number">CONTROL / 01</span></div>
+			<nav class="panel-nav" aria-label="Workspace panels"><button type="button" data-panel="tools" aria-pressed="true">Tools</button><button type="button" data-panel="composition" aria-pressed="false">Composition</button><button type="button" data-panel="settings" aria-pressed="false">Settings</button></nav>
+			<section id="panel-tools" aria-label="Tools">
+			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
+
+
 			<p id="tool-hint" class="tool-hint">Click or drag on a gear to paint.</p>
 			<div class="living-actions">
 				<span id="source-count" role="status" aria-live="polite">0 sources</span>
 			</div>
+			<details class="gear-list-panel" open><summary>Gears <span>SELECT</span></summary><div id="gear-list" role="group" aria-label="Select a gear"></div></details>
 			<div class="paint-controls">
 				<p class="editor-label">ALL BRUSHES</p>
 				<button id="auto-flow" type="button" class="wide" aria-pressed="true" title="Scale every Living brush's flow by surface speed; at the center or zero rotation it stops painting">Auto flow: on</button>
@@ -78,6 +78,28 @@
 				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear all ink</button>
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
 			</div>
+			</section>
+			<section id="panel-composition" aria-label="Composition" hidden>
+			<div class="composition-section"><h3>Composition</h3>
+			<p class="composition-hint">Layout changes apply automatically and clear ink and Living sources.</p>
+			<form id="composition-form">
+				<label class="seed-label" for="composition-seed">Layout seed</label>
+				<div class="seed-row"><input id="composition-seed" type="number" min="0" max="4294967295" step="1" value="34821"><button id="new-seed" type="button" title="Choose a new seed and regenerate">New seed ↻</button></div>
+				<label class="select-row" for="setting-placement">Placement<select id="setting-placement"><option value="dense">Dense</option><option value="classic">Classic</option></select></label>
+				<div id="layout-controls"></div>
+				<p class="field-hint">Loose satellites <span>One main group</span></p>
+				<details open><summary>Relations <span>COUNTS</span></summary><div id="relation-controls"></div></details>
+				<details><summary>Size & rotation <span>GEOMETRY</span></summary><div id="geometry-controls"></div></details>
+				<p id="pending-status" role="status">Seed is repeatable</p>
+			</form>
+			</div>
+			</section>
+			<section id="panel-settings" aria-label="Settings" hidden>
+			<details class="share-panel"><summary>Share scene <span>LINK</span></summary>
+				<p class="field-hint">Links include settings and Living brushes, but not ink.</p>
+				<form id="share-form"><label for="share-url">Scene link</label><input id="share-url" type="text" placeholder="Paste a scene link" autocomplete="off" spellcheck="false"><div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div></form>
+				<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
+			</details>
 			<details open><summary>Ink <span>MATERIAL</span></summary>
 				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option></select></label>
 				<div id="ink-controls"></div>
@@ -85,6 +107,7 @@
 				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
+				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
 				<div class="profile-buttons" role="group" aria-label="Tooth shape">
 					<button type="button" id="profile-flat" aria-pressed="true" title="Flat contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 15.5 L20 15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Flat</span></button>
 					<button type="button" id="profile-teeth" aria-pressed="false" title="Toothed contact"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 16 L6 9 L9 16 L12 9 L15 16 L18 9 L21 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Teeth</span></button>
@@ -93,26 +116,16 @@
 				</div>
 				<div id="profile-controls"></div>
 			</details>
-			<details open><summary>Composition <span>LAYOUT</span></summary>
-			<p class="composition-hint">Changing the layout clears ink and Living sources.</p>
-			<form id="composition-form">
-				<label class="seed-label" for="composition-seed">Layout seed</label>
-				<div class="seed-row"><input id="composition-seed" type="number" min="0" max="4294967295" step="1" value="34821"><button id="new-seed" type="button" title="Choose a new seed and regenerate">New seed ↻</button></div>
-				<div id="layout-controls"></div>
-				<p class="field-hint">Loose satellites <span>One main group</span></p>
-				<details open><summary>Relations <span>COUNTS</span></summary><div id="relation-controls"></div></details>
-				<details><summary>Size & rotation <span>GEOMETRY</span></summary><div id="geometry-controls"></div></details>
-				<div class="apply-row"><span id="pending-status" role="status">Seed is repeatable</span><button class="primary" type="submit">Regenerate ↗</button></div>
-			</form>
-			</details>
+
 			<details open><summary>Appearance <span>LIVE</span></summary>
-				<label class="check-row">Glass surface<input id="glass-surface" type="checkbox" checked></label>
+				<label class="check-row">Glass surface <span class="field-hint">Off = solid</span><input id="glass-surface" type="checkbox" checked></label>
 				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
 				<label class="check-row" title="Expanding ring pulse when a gear is filled">Fill flash<input id="fill-flash" type="checkbox" checked></label>
 				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
 				<div id="tone-controls"></div>
 			</details>
 			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
+			</section>
 			<p class="panel-note">Matching rims share a mechanical group.<br>Overlapping layers rotate independently.</p>
 		</aside>
 	</main>

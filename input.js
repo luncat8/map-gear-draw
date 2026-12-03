@@ -20,7 +20,7 @@ const input = {
 	pinchDist: INPUT_PINCH_MIN, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep,
-	hitGear: inputHitGear, drawOpen: inputDrawOpen
+	hitGear: inputHitGear, drawOpen: inputDrawOpen, select: gear => inputSelect(gear, input.now())
 };
 
 function inputInit(canvas) {

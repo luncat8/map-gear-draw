@@ -21,6 +21,7 @@ function guiProfileSoon() {
 	clearTimeout(guiProfileTimer);
 	guiProfileTimer = setTimeout(() => {
 		gears.applyProfile();
+		if (gears.applyPending) guiRegenerate();
 		guiSyncLive();
 		guiSceneStatus();
 	}, 120);
@@ -80,6 +81,19 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 }
 
 function guiInit() {
+	for (const button of document.querySelectorAll('[data-panel]')) {
+		button.addEventListener('click', () => {
+			for (const tab of document.querySelectorAll('[data-panel]')) {
+				const active = tab === button;
+				tab.setAttribute('aria-pressed', String(active));
+				$(`panel-${tab.dataset.panel}`).hidden = !active;
+			}
+		});
+	}
+	$('setting-placement').addEventListener('change', event => {
+		gears.configure('placement', event.target.value);
+		guiRegenerate();
+	});
 	const bindings = [
 		['layout-controls', gears, 'grouping', 'Grouping', 0, 1, 0.05, 'regen'],
 		['relation-controls', gears, 'countConnected', 'Connected', 0, 12, 1, 'regen'],
@@ -153,6 +167,7 @@ function guiInit() {
 		$(`profile-${profile}`).addEventListener('click', () => {
 			gears.configure('profile', profile);
 			gears.applyProfile();
+			if (gears.applyPending) guiRegenerate();
 			guiSyncLive();
 			guiSceneStatus();
 		});
@@ -226,18 +241,30 @@ function guiRegenerate() {
 function guiSceneStatus() {
 	const modeLabels = {flat: 'FLAT / FRICTION', teeth: 'TEETH / INVOLUTE', triangles: 'TRIANGLES / MESH', sine: 'SINE TEETH / MESH'};
 	$('mode-label').textContent = modeLabels[gears.activeProfile];
-	const pending = gears.profile !== gears.activeProfile || (gears.profile !== 'flat' && (gears.toothModule !== gears.activeModule || gears.toothAngle !== gears.activeAngle));
-	$('pending-status').textContent = !pending ? 'Seed is repeatable'
-		: gears.applyPending === 'cycle' ? 'Cycle conflict — Regenerate to apply'
-		: 'Regenerate to apply profile';
+	$('pending-status').textContent = 'Seed is repeatable';
+	guiGearList();
 	guiGearStatus();
 	$('empty-scene').hidden = gears.items.length !== 0;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }
 
+function guiGearList() {
+	const list = $('gear-list');
+	list.replaceChildren();
+	for (const gear of gears.items) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.dataset.gearId = gear.id;
+		button.textContent = `#${gear.id} · r ${Math.round(gear.r)}`;
+		button.addEventListener('click', () => input.select(gear));
+		list.append(button);
+	}
+}
+
 // stage-footer gear readout; driven by input.onSelect and scene status, never per-frame
 function guiGearStatus() {
 	const gear = input.selected || input.hovered;
+	for (const button of $('gear-list').children) button.setAttribute('aria-pressed', String(!!input.selected && Number(button.dataset.gearId) === input.selected.id));
 	const field = $('gear-status');
 	if (!gear) {
 		field.textContent = '';
@@ -248,6 +275,9 @@ function guiGearStatus() {
 }
 
 function guiRefresh() {
+	clearTimeout(guiRegenTimer);
+	clearTimeout(guiProfileTimer);
+	$('setting-placement').value = gears.placement;
 	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);

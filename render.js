@@ -153,7 +153,7 @@ function renderTone(r, g, b, mode, exposure, out) {
 }
 
 function renderDisc(ctx, item) {
-	const fill = render.glass ? 'rgba(255,255,255,0.05)' : 'rgba(10,12,16,0.92)';
+	const fill = render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
 	renderTrace(ctx, item, fill, 'rgba(255,255,255,0.30)', 1.5 / camera.scale);
 	if (!render.notch) return;
 	const cosine = Math.cos(item.angle);
@@ -242,8 +242,15 @@ function renderDraw() {
 	ctx.translate(camera.width / 2, camera.height / 2);
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
-	for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
-	for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
+	if (render.glass) {
+		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+		for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
+	} else {
+		for (let i = 0; i < gears.items.length; i++) {
+			renderDisc(ctx, gears.items[i]);
+			renderInk(ctx, gears.items[i]);
+		}
+	}
 	renderConnections(ctx);
 	renderHighlights(ctx);
 	renderFlashRings(ctx);

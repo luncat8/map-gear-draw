@@ -374,3 +374,28 @@ test('cycle validation rejects odd-mesh slip and phase conflicts while admitting
 	for (const edge of gears.edges) close(gears.phaseError(edge.a, edge.b), 0);
 	reset();
 });
+
+
+test('dense and classic layouts are seeded and dense placement clusters the main group', () => {
+	const area = () => {
+		const xs = gears.items.map(item => item.x);
+		const ys = gears.items.map(item => item.y);
+		return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+	};
+	let dense = 0, classic = 0;
+	for (let seed = 0; seed < 30; seed++) {
+		for (const placement of ['dense', 'classic']) {
+			reset({seed, placement, grouping: 1, countConnected: 9, countConcentric: 8, countOverlapped: 12});
+			checkLayout();
+			const first = snapshot();
+			gears.regenerate();
+			assert.deepEqual(snapshot(), first);
+			if (placement === 'dense') dense += area();
+			else classic += area();
+		}
+	}
+	assert.ok(dense < classic * 0.75, `dense=${dense} classic=${classic}`);
+	gears.configure('placement', 'invalid');
+	assert.equal(gears.placement, 'classic');
+	gears.configure('placement', 'dense');
+});

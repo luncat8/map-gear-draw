@@ -1,0 +1,87 @@
+// owns: responsive workspace and automatic composition regression checks
+// edit for: panels, gear selection, appearance and layout controls
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const path = require('node:path');
+
+async function check(browser, viewport) {
+	const page = await browser.newPage({viewport});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
+	await page.waitForFunction(() => gears.items.length && camera.width > 1);
+	assert.equal(await page.evaluate(() => gears.placement), 'dense');
+	assert.equal(await page.locator('#gear-list button').count(), await page.evaluate(() => gears.items.length));
+	await page.locator('#gear-list button').last().click();
+	assert.equal(await page.locator('#gear-list button').last().getAttribute('aria-pressed'), 'true');
+	assert.equal(await page.evaluate(() => input.selected.id), Number(await page.locator('#gear-list button').last().getAttribute('data-gear-id')));
+	await page.locator('[data-panel="composition"]').click();
+	await page.evaluate(() => { ink.fill(gears.items[0], tools.slots[0]); tools.addRandom(); });
+	await page.selectOption('#setting-placement', 'classic');
+	assert.deepEqual(await page.evaluate(() => [gears.placement, ink.surfaces.size, tools.sources.length, input.selected]), ['classic', 0, 0, null]);
+	const first = await page.evaluate(() => gears.items.map(g => [g.x, g.y, g.r]));
+	await page.selectOption('#setting-placement', 'dense');
+	assert.notDeepEqual(await page.evaluate(() => gears.items.map(g => [g.x, g.y, g.r])), first);
+	await page.locator('#setting-grouping').evaluate(el => { el.value = '1'; el.dispatchEvent(new Event('input', {bubbles: true})); });
+	await page.waitForFunction(() => gears.grouping === 1 && gears.groups[0].members.length > 1);
+	const link = await page.evaluate(() => share.url());
+	assert.equal(await page.evaluate(link => share.load(link), link), true);
+	assert.equal(await page.locator('#setting-placement').inputValue(), 'dense');
+	const oldLink = await page.evaluate(() => {
+		const data = share.snapshot();
+		delete data.settings.gears.placement;
+		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	});
+	assert.equal(await page.evaluate(link => share.load(link), oldLink), true);
+	assert.equal(await page.locator('#setting-placement').inputValue(), 'classic');
+	await page.locator('[data-panel="settings"]').click();
+	await page.locator('#glass-surface').uncheck();
+	assert.equal(await page.evaluate(() => render.glass), false);
+	await page.locator('#glass-surface').check();
+	assert.equal(await page.evaluate(() => render.glass), true);
+	await page.locator('#profile-teeth').click();
+	assert.equal(await page.evaluate(() => gears.activeProfile), 'teeth');
+	await page.evaluate(() => {
+		ink.fill(gears.items[0], tools.slots[0]);
+		window.savedApplyProfile = gears.applyProfile;
+		gears.applyProfile = () => { gears.applyPending = 'cycle'; };
+	});
+	await page.locator('#profile-sine').click();
+	assert.deepEqual(await page.evaluate(() => [gears.activeProfile, gears.applyPending, ink.surfaces.size]), ['sine', false, 0]);
+	await page.evaluate(() => { gears.applyProfile = window.savedApplyProfile; delete window.savedApplyProfile; });
+	assert.equal(await page.getByRole('button', {name: 'Regenerate', exact: true}).count(), 0);
+	await page.locator('#tool-fill').click();
+	assert.equal(await page.evaluate(() => tools.active), 'fill');
+	const colors = await page.evaluate(() => {
+		sim.timeScale = 0;
+		ink.reset();
+		const bottom = gears.items[0], top = gears.items[1];
+		bottom.x = top.x = 0; bottom.y = top.y = 0;
+		gears.items = [bottom, top];
+		camera.x = camera.y = 0;
+		camera.scale = 1;
+		input.selected = input.hovered = null;
+		render.links = 'off'; render.notch = false;
+		ink.fill(bottom, {rgb: [1, 0, 0]});
+		const sample = glass => {
+			render.glass = glass;
+			render.draw();
+			return render.context.getImageData(Math.round(camera.width * camera.pixelRatio / 2), Math.round(camera.height * camera.pixelRatio / 2), 1, 1).data[0];
+		};
+		return [sample(true), sample(false)];
+	});
+	assert.ok(colors[0] > colors[1] + 20, `solid surface hides lower ink: ${colors}`);
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
+(async () => {
+	const executablePath = process.env.CHROMIUM_PATH || undefined;
+	const browser = await chromium.launch({headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage']});
+	try {
+		await check(browser, {width: 1440, height: 960});
+		await check(browser, {width: 390, height: 844});
+		console.log('workspace_desktop=pass workspace_mobile=pass');
+	} finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
