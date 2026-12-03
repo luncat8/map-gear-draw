@@ -18,6 +18,7 @@ function simulationFrame(now) {
 	input.step(sim.timeScale === 0);
 	tools.step(dt * sim.timeScale);
 	ink.step(dt * sim.timeScale);
+	particles.step(dt * sim.timeScale);
 	render.flashStep(dt);
 	render.draw();
 	brushEditor.tick();
