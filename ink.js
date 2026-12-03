@@ -212,6 +212,7 @@ function inkRebuild() {
 }
 
 function inkStep(dt) {
+	if (particles.mode !== 'off') return;
 	if (!(dt > 0)) return;
 	ink.elapsed = Math.min(ink.elapsed + dt, 4 / 30);
 	while (ink.elapsed >= 1 / 30) {
