@@ -12,6 +12,7 @@ const {gears, gearRanges, gearProfiles} = require('../gears');
 global.gears = gears;
 global.gearRanges = gearRanges;
 global.gearProfiles = gearProfiles;
+global.particles = require('../particles').particles;
 const {camera} = require('../camera');
 global.camera = camera;
 Object.assign(camera, {x: 0, y: 0, scale: 1, fitScale: 1, width: 800, height: 600});
