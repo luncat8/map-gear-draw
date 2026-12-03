@@ -8,6 +8,7 @@
 	<script defer src="gears.js"></script>
 	<script defer src="camera.js"></script>
 	<script defer src="ink.js"></script>
+	<script defer src="particles.js"></script>
 	<script defer src="tools.js"></script>
 	<script defer src="brush-editor.js"></script>
 	<script defer src="input.js"></script>
@@ -105,6 +106,13 @@
 				<div id="ink-controls"></div>
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
 				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
+			</details>
+			<details open><summary>Particles <span>MATERIAL</span></summary>
+				<label class="select-row" for="particles-mode">Mode<select id="particles-mode"><option value="off" selected>Ink buffers</option><option value="free">Free · top-down</option><option value="gravity">Gravity · side view</option></select></label>
+				<div id="particles-controls"></div>
+				<label class="check-row" title="Particles are dragged along the surface they ride on">Surface friction<input id="particles-friction" type="checkbox" checked></label>
+				<label class="check-row" title="Riding particles drift outward; fast gears roll them off the rim">Centrifugal mass<input id="particles-mass" type="checkbox" checked></label>
+				<p class="field-hint">Fade half-life under Ink <span>sets the despawn timer</span></p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
 				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
