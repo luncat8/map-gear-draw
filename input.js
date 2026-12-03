@@ -339,8 +339,11 @@ function inputMove(event) {
 			tx += snap.dx;
 			ty += snap.dy;
 			if (tx !== gear.x || ty !== gear.y) {
+				const dx = tx - gear.x;
+				const dy = ty - gear.y;
 				gear.x = tx;
 				gear.y = ty;
+				particles.followGear(gear, dx, dy);
 				if (gears.detach(gear)) ink.rebuild();
 			}
 		}
