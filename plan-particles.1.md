@@ -1,67 +1,95 @@
 # particles.1 particle material modes
 
-alternative material model: discrete particles instead of ink buffers. a mode select switches the whole
-material layer; ink buffers and particles never run at the same time.
+Alternative material model: discrete colored particles, never color exchange. Ink is the default.
+Mode changes clear particles, preserve dormant ink and Living sources, and route every material action
+and simulation step through exactly one model. Clear affects the active model; Regenerate clears both.
 
-## shared
+## coordinates and layers
 
-- particles live in flat typed arrays (x, y, vx, vy, r, g, b, gearId), cap 20000, swap-remove on despawn.
-	no allocations in the sim loop.
-- brush / persistent Living / fill spawn particles instead of stamps (tools.1 spawn path); fade = global despawn timer.
-- tools.1 random actions keep their same selection/preservation rules: never despawn old particles or remove
-	sources. random Fill emits into its chosen targets; enforce the cap without clearing old particles.
-- spatial hash grid rebuilt per step for particle-particle contact (cell ~2 particle radii).
-- mass setting scales inertia; friction setting couples particles to surfaces.
+- X/Y are scene coordinates; positive Y is down. Gear array order is the Z stack, last = top,
+  exactly as painting/hit selection. Mechanical graph depth is not Z or height.
+- Every particle has exactly one carrier layer or is airborne. Test all gear silhouettes, not just
+  mechanical neighbors: concentric, overlapped, unrelated and rim-connected gears can receive material.
+- Transfers preserve position, velocity and color. No teleportation to centers or arbitrary non-overlapping gears.
+- Free modes use the rotating tooth silhouette. Gravity uses hollow pitch-radius circles, without
+  changing scene profiles, tooth geometry, mechanical constraints or saved settings. Picking and rims agree.
 
-## free mode (top-down, no gravity)
+## controls
 
-- looks like the normal scene; particles ride on gear surfaces.
-- friction: particle velocity relaxes toward the surface velocity at its position (v_s = omega x r_vec).
-- mass enabled: centrifugal drift pushes particles outward in the local frame — fast gears roll particles off
-	their rim. a particle leaving gear A crosses into an overlapped gear B and sticks there, or flies free over the
-	map and despawns off-view. a gear with no overlaps loses particles to open space.
-- this lossy flux is intended: rotation speed visibly trades material between overlapped gears.
+- `particles.mode`: `off` (Ink), `free` (Free / top-down), `gravity` (Gravity / side view).
+- `particles.layers`: `top` (Top of stack), `random` (Random exchange); applies to free mode.
+- `particles.mass`, `particles.friction`: independent checks. In gravity mode mass is inherent;
+  the mass check applies only to free motion, friction still controls wall coupling.
+- `particles.countPerStamp`: 1–100; brush flow scales emission; fill emits a bounded area-based batch.
+- Existing Fade half-life applies as particle survival half-life; zero means indefinite life.
+- Disable ink-only transfer/mix controls while particles run. Explain X/Y/Z and active layer policy in-panel.
+- Share links carry settings, never particle arrays, just as ink buffers are excluded. Links without
+  particle settings resolve to Ink defaults; malformed settings are rejected before changing the scene.
 
-## gravity mode (side view)
+## free mode (no gravity)
 
-- effective contact profile is flat regardless of the selected teeth.1 profile; hollow walls have no teeth.
-	keep the scene profile intact so leaving gravity mode restores it without regenerating or losing sources.
-- camera switches to a side projection: gears render as hollow rims (circles, no fill) with an axle tick;
-	map x stays x, the second axis becomes height.
-- particles inside a circle: gravity pulls down, circle walls contain them, friction against the rotating wall
-	spinning the contents — washing-machine mixing.
-- multilayer: where two circles overlap, the lens is an open passage — a particle reaching it drops into
-	whichever circle's interior lies below; the passage is the only connection between layers, and particles
-	fall to a lower layer whenever it has empty space.
-- render: 2-3 px dots, additive; rims brighter than in ink mode.
+- Top: at each position only the highest covering gear can carry a particle, even for explicitly
+  targeted Living sources or random Fill. Uncovered parts of every gear remain available.
+- Random: particles retain their current carrier and exchange at a time-based rate in actual overlap,
+  sampling all covering gears without index bias. Targeted emissions start on their requested gear.
+- Friction couples velocity to `omega × radius`. With mass enabled, inertia resists turning;
+  straight-line motion plus finite drag produces outward drift and roll-off. Do not hard-clamp to the rim
+  or add a second artificial centrifugal force in world coordinates.
+- Without mass, friction gives exact surface advection; without friction, particles slip independently.
+- Leaving a rim tries all covering gears, including non-mechanical neighbors; otherwise the particle
+  keeps flying with its velocity and can be caught later. Remove airborne particles beyond scene/view bounds.
 
-## mode select
+## gravity mode (multilayer side view)
 
-- settings: particles.mode = 'off' | 'free' | 'gravity' (off = ink buffers, the 0.2 path),
-	particles.friction, particles.mass, particles.countPerStamp.
-- gui.1 gains a particles group through the binding table: mode select, friction and mass as checks,
-	countPerStamp range.
-- share.1 keeps particle arrays out of the url payload, same rule as ink buffers.
-- switching modes despawns particles and re-enables the ink path; buffer redistribution runs only in ink mode.
+- Gravity accelerates along +Y, not along Z or array indices. Rotating hollow walls mix their contents
+  through contact friction. Gravity does not rigidly advect particles with a filled disc.
+- Each layer has its own particle occupancy: projected particles on different layers do not collide.
+  Particles on the same layer collide and pile, so “empty space” has a measurable physical meaning.
+- In a real overlapping interior, transfer to a layer with free space at the particle and immediately
+  below it. Prefer a deeper available bottom at that X; if the current pile blocks descent, an empty
+  overlapping layer can also receive it. A cooldown prevents frame-by-frame ping-pong.
+- Z transfer does not move X/Y or turn the entire overlap into a merged vessel. Test candidate occupancy
+  before transferring; a full neighboring layer is not an open passage. Touching circles with no
+  particle-width overlap cannot pass particles through walls.
+- When no valid passage exists, the current circular wall contains the particle. Concentric layers
+  can exchange through shared interiors rather than being ignored as non-overlap graph edges.
 
-## open design (decide during work)
+## storage, integration and rendering
 
-- gravity-mode window geometry: lens as a narrow passage vs overlapping circles forming one merged vessel with two rims.
-- particle-particle collisions: needed for the pile look, or do friction + gravity suffice? measure before keeping.
+- `particles.js` owns capped typed arrays (20,000): world position/velocity, RGB, carrier index,
+  fade budget and transfer cooldown. Swap-remove all fields together. Reject excess emissions;
+  random Fill and random Living actions never clear old material or sources.
+- Bounded small substeps, a reusable spatial hash (cell = diameter), same-layer pair separation/impulses,
+  and circular wall constraints. Rebuild spatial occupancy after movement and layer changes.
+- No allocations in particle integration, collision or dot rendering. Precompute render colors;
+  keep color channels immutable. Dots are additive and drawn once over all gear rims, including opaque mode.
+- Gravity renders empty, brighter circles with rotation marks. Camera stays in X/Y; this is the side
+  interpretation of the same coordinates, not a destructive camera/scene projection rewrite.
+- Brush, auto-flow, persistent Living, manual Fill and random Fill use the same material dispatch.
+  Pause/time scale control both emission and motion; no ink redistribution/fade runs in particle modes.
 
-## files
+## ownership
 
-- particles.js — owns the whole sim. edit for particle behavior.
-- render.js — mode branch: dots vs buffers; side view in gravity mode.
-- tools.js — spawn path.
-- gui.js — particles group rows through the existing binding table.
+- particles.js — settings, storage, spawning, layer policies, contacts, fade and particle drawing.
+- tools.js — material dispatch, retaining brush timeline/flow, source and random-action rules.
+- simulation.js — mutually exclusive ink/particle scheduling.
+- render.js + input.js — matching hollow-circle rendering and picking in gravity.
+- gui.js + index.html — controls, mode switches, clear/regenerate behavior and feedback.
+- share.js — particle settings validation, snapshot and reset on scene load.
 
 ## validation
 
-manual pass:
-- free mode: a slow gear holds particles, a fast gear flings them at the rim; an overlapped neighbor catches a share,
-	open map loses them.
-- gravity mode: stopped gears pile particles at the bottom; spinning gears swirl them; a lens window lets particles
-	cross between two circles and they settle in the lower one.
-- mode back to off: ink brush works exactly as before.
-- particles group controls take effect live: mode switch mid-run; friction/mass checks change slip without reload.
+Automated: inertial roll-off versus massless retention; friction off; top-stack occlusion;
+unbiased overlap-only random exchange; capture by unrelated and toothed gears; layer-local collisions;
+gravity stacking/rotating walls; deeper/empty-layer transfer, full-layer rejection, concentric exchange;
+cap, color conservation, swap-remove, fade, pause; tools/GUI/share regression and cold-load behavior.
+
+Manual pass:
+- Paint and Fill in both free policies; top stays on visible surfaces, random changes carriers only in overlap.
+- Fast isolated gear sheds massive particles; massless friction-coupled particles stay attached.
+- Gravity shows toothless hollow rims, particles pile at +Y bottoms and spinning walls mix them.
+- Overlapping/concentric circles accept particles only when there is room; no fall caused by Z order.
+- Toggle controls, pause/speed, Move, profile edits, clear, regenerate and share; no stale particles or ink updates.
+- Return to Ink: original tooth silhouette, Living sources and ink tools work without reloading.
+
+Next subject: sound.1 (simple connected-gear synth); GPU acceleration remains separate.
