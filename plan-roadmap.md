@@ -21,6 +21,10 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 	applied live in place on compatible trees, never cosmetic per-gear teeth.
 - rotation: mechanical groups — rim-touch flips sign and matches ratio, concentric shares omega; the user sets one driver or attaches a gear, the group re-propagates.
 
+- particles use X/Y world motion (+Y down); stack order is Z, not gravity. Free particles may roll off
+  every gear silhouette; gravity uses separate hollow-circle occupancy per layer, with empty-space
+  transfer in true overlaps. Top-only and random-exchange are explicit free-mode policies.
+
 ## subjects
 
 - 0.1 — plan-0.1-gears.md — gear model, seeded grouped generation, rotation groups, fit-to-view, glass render, connection rims/axes, notch — implemented
@@ -28,14 +32,14 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - paint.2 — plan-paint.2-living.md — persistent selectable Living brushes and random placement — implemented
 - 0.2 — plan-0.2-material.md — per-pixel ink, additive render + tone map, redistribution, fade, time scale — implemented (local buffers, additive display, latched overlap drain, fade, hue/reinhard/clamp tone maps)
 - ui.1 — plan-ui.1-interaction.md — hover/selection, draw gating, wheel and 2-finger freq, pan/zoom — implemented
-- ui.2 — plan-ui.2-attach-detach.md — two Move buttons (single gear vs. connected group + Living brushes), release-time attach/detach, ratio & axis speed matching, cursors, middle-drag pan — planned
+- ui.2 — plan-ui.2-attach-detach.md — two Move buttons (single gear vs. connected group + Living brushes), release-time attach/detach, ratio & axis speed matching, cursors, middle-drag pan — implemented
 - tools.1 — plan-tools.1-brush.md — Move, brush params + preview, persistent Living sources, fill, non-destructive random actions — implemented (with tools.4 universal brush slots and timelines)
 - gui.1 — plan-gui.1-settings.md — settings panel, tool row, adjacent random icon buttons, regenerate — implemented
-- gui.2 — plan-gui.2-feedback.md — 4 tooth-shape buttons, live in-place profile/module/angle apply without rebuild, panel usability & live/layout separation, regen debounce, optional fill flash (off by default), action/selection readouts — planned
+- gui.2 — plan-gui.2-feedback.md — 4 tooth-shape buttons, live in-place profile/module/angle apply without rebuild, panel usability & live/layout separation, regen debounce, optional fill flash (off by default), action/selection readouts — implemented
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — implemented
 - teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — implemented
-- teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — planned
-- particles.1 — plan-particles.1.md — particle material modes: free (top-down) and gravity (side view) — planned
+- teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — implemented
+- particles.1 — plan-particles.1.md — particle material modes: free (top-stack or random overlap exchange, inertial roll-off) and gravity (Y-down hollow circles, occupancy-aware Z transfers) — planned
 - sound.1 — plan-sound.1.md — simple synth for connected gears — planned
 - sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
 
