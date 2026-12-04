@@ -144,9 +144,15 @@ edit parameters - save immediately and if selected some living brush - then appl
 
 checkbox enable mass and friction, so particles can slip from gears if rotation speed create such force
 
-note in free particle mode without gravity, if mass enabled - then particles can roll out of gear
+note in free particle mode without gravity, if mass enabled - then particles can roll out of gear.
+particles should properly interact with all gears.
+few modes to implement:
+- particles only on top gear in stack
+- particles randomly move between gears
+- in gravity mode particles fall to empty gears space, because it is z-direction, and bottom is Y.
 
-### particle gravity mode
+
+#### particle gravity mode
 
 in this mode gears without teeth
 in this mode we look on scene from the side and particles are inside hollow circles and moving by friction vs collision vs gravity like in good object mixer wash machine demos.
