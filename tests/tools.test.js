@@ -143,6 +143,27 @@ test('random fill hits ceil(n/2) distinct gears with palette colors through the 
 	}
 });
 
+test('with gear color on, manual and random fills assign the fill color as the gear color', () => {
+	reset();
+	gears.items.push({id: 3, x: 500, y: 100, r: 80});
+	const tints = new Map();
+	gears.setTint = (item, rgb) => tints.set(item, [...rgb]);
+	try {
+		tools.randomFill();
+		assert.equal(tints.size, 0, 'gear color off leaves gears uncolored');
+		global.ink.gearColor = true;
+		const filled = [];
+		global.ink.fill = (item, brush) => filled.push({item, rgb: [...brush.rgb]});
+		tools.randomFill();
+		assert.equal(tints.size, 2);
+		for (const entry of filled) assert.deepEqual(tints.get(entry.item), entry.rgb);
+	} finally {
+		global.ink.gearColor = false;
+		global.ink.fill = () => {};
+		delete gears.setTint;
+	}
+});
+
 test('randomize sources repositions every source inside some gear and keeps identity', () => {
 	reset();
 	tools.addRandom();
