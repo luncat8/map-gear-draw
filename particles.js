@@ -1,5 +1,5 @@
 // owns: particle material, layered contacts, spawning and additive dots
-// edit for: free inertia, layer exchange, hollow-circle gravity and particle controls
+// edit for: free inertia, layer exchange, hollow-circle gravity, gear-color recolor and particle controls
 const particleCap = 20000;
 const particleRadius = 2;
 const particleDiameter = particleRadius * 2;
@@ -377,6 +377,7 @@ function particlesContacts() {
 
 function particlesStep(dt) {
 	if (particles.mode === 'off' || !(dt > 0) || !particles.count) return;
+	if (ink.gearColor) particlesRecolor(dt, ink.recolorRate, ink.recolorKeep);
 	particleHashDirty = true;
 	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
 	const h = Math.min(dt, 0.4) / steps;
@@ -419,6 +420,22 @@ function particlesStep(dt) {
 	particleHashDirty = true;
 }
 
+// same per-second chance as ink texels; keep mode preserves the channel sum, clamped because
+// dot colors quantize per channel within 0..1
+function particlesRecolor(dt, rate, keep) {
+	const chance = 1 - Math.exp(-rate * Math.min(dt, 0.4));
+	for (let i = 0; i < particles.count; i++) {
+		const item = gears.items[particles.gearId[i]];
+		if (!item || !item.tint || Math.random() >= chance) continue;
+		const tint = item.tint;
+		const tintSum = tint[0] + tint[1] + tint[2];
+		const scale = keep && tintSum > 0 ? (particles.r[i] + particles.g[i] + particles.b[i]) / tintSum : 1;
+		particles.r[i] = Math.min(1, tint[0] * scale);
+		particles.g[i] = Math.min(1, tint[1] * scale);
+		particles.b[i] = Math.min(1, tint[2] * scale);
+	}
+}
+
 function particlesSummarize(items, out) {
 	out.fill(0, 0, items.length * 4);
 	for (let i = 0; i < particles.count; i++) {
@@ -455,4 +472,4 @@ function particlesDraw(ctx) {
 }
 
 if (typeof module !== 'undefined') module.exports = {particles, particleCap, particleRadius, particlesSpawn,
-	particlesBuildHash, particlesGravityLayer, particlesContacts, particlesRetire};
+	particlesBuildHash, particlesGravityLayer, particlesContacts, particlesRetire, particlesRecolor};
