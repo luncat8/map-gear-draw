@@ -6,18 +6,25 @@ const particleDiameter = particleRadius * 2;
 const particleHashSize = 65536;
 const particles = {
 	mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12, count: 0,
+	limit: 2000, defaultLimit: 2000, lifetime: 20, combine: false, calibrationMs: 0,
 	x: new Float64Array(particleCap), y: new Float64Array(particleCap),
 	vx: new Float64Array(particleCap), vy: new Float64Array(particleCap),
 	r: new Float32Array(particleCap), g: new Float32Array(particleCap), b: new Float32Array(particleCap),
-	gearId: new Int32Array(particleCap), life: new Float32Array(particleCap), cooldown: new Float32Array(particleCap),
+	gearId: new Int32Array(particleCap), age: new Float64Array(particleCap), cooldown: new Float32Array(particleCap),
 	reset: particlesReset, setMode: particlesSetMode, paint: particlesPaint, fill: particlesFill,
+	setLimit: particlesSetLimit, calibrate: particlesCalibrate,
 	step: particlesStep, draw: particlesDraw, contains: particlesContains
 };
 const particleFields = [particles.x, particles.y, particles.vx, particles.vy, particles.r, particles.g,
-	particles.b, particles.gearId, particles.life, particles.cooldown];
+	particles.b, particles.gearId, particles.age, particles.cooldown];
 const particleHead = new Int32Array(particleHashSize);
 const particleNext = new Int32Array(particleCap);
 let particleHashDirty = true;
+const particleOlder = new Int32Array(particleCap);
+const particleNewer = new Int32Array(particleCap);
+let particleOldest = -1;
+let particleNewest = -1;
+const particleCalibrationBrush = {rgb: new Float32Array([0.3, 0.6, 1])};
 const particleCellX = new Int32Array(particleCap);
 const particleCellY = new Int32Array(particleCap);
 const particleDotHead = new Int32Array(4096);
@@ -29,6 +36,7 @@ for (let color = 0; color < particleDotColors.length; color++) {
 
 function particlesReset() {
 	particles.count = 0;
+	particleOldest = particleNewest = -1;
 	particleHashDirty = true;
 }
 
@@ -64,7 +72,9 @@ function particlesCarrier(x, y, preferred, random) {
 }
 
 function particlesSpawn(x, y, layer, brush) {
-	if (particles.count >= particleCap || layer < 0) return false;
+	if (layer < 0) return false;
+	if (particles.count >= particles.limit) particlesRetire(particleOldest);
+	if (particles.count >= particleCap) return false;
 	const i = particles.count++;
 	const item = gears.items[layer];
 	particles.x[i] = x;
@@ -75,7 +85,8 @@ function particlesSpawn(x, y, layer, brush) {
 	particles.g[i] = brush.rgb[1];
 	particles.b[i] = brush.rgb[2];
 	particles.gearId[i] = layer;
-	particles.life[i] = -Math.log(Math.max(1e-9, Math.random()));
+	particles.age[i] = 0;
+	particlesQueueAppend(i);
 	particles.cooldown[i] = 0;
 	if (!particleHashDirty) particlesHashInsert(i);
 	return true;
@@ -86,7 +97,7 @@ function particlesEmit(item, x, y, radius, count, brush, fill) {
 	if (preferred < 0) return;
 	if (particleHashDirty) particlesBuildHash();
 	let emitted = 0;
-	for (let attempt = 0; attempt < Math.min(4096, count * 12) && emitted < count && particles.count < particleCap; attempt++) {
+	for (let attempt = 0; attempt < Math.min(4096, count * 12) && emitted < count; attempt++) {
 		const angle = Math.random() * Math.PI * 2;
 		const distance = Math.sqrt(Math.random()) * radius;
 		if (!fill && brush.falloff === 'cone' && Math.random() > 1 - distance / radius) continue;
@@ -112,13 +123,106 @@ function particlesFill(item, brush) {
 	particlesEmit(item, item.x, item.y, radius, count, brush, true);
 }
 
+function particlesQueueAppend(index) {
+	particleOlder[index] = particleNewest;
+	particleNewer[index] = -1;
+	if (particleNewest >= 0) particleNewer[particleNewest] = index;
+	else particleOldest = index;
+	particleNewest = index;
+}
+
+function particlesQueueUnlink(index) {
+	const older = particleOlder[index];
+	const newer = particleNewer[index];
+	if (older >= 0) particleNewer[older] = newer;
+	else particleOldest = newer;
+	if (newer >= 0) particleOlder[newer] = older;
+	else particleNewest = older;
+}
+
 function particlesRemove(index) {
-	const last = --particles.count;
-	for (let field = 0; field < particleFields.length; field++) particleFields[field][index] = particleFields[field][last];
+	const last = particles.count - 1;
+	if (!particleHashDirty) {
+		particlesHashDelete(index);
+		if (index !== last) particlesHashDelete(last);
+	}
+	particlesQueueUnlink(index);
+	particles.count--;
+	if (index !== last) {
+		for (let field = 0; field < particleFields.length; field++) particleFields[field][index] = particleFields[field][last];
+		particleOlder[index] = particleOlder[last];
+		particleNewer[index] = particleNewer[last];
+		if (particleOlder[index] >= 0) particleNewer[particleOlder[index]] = index;
+		else particleOldest = index;
+		if (particleNewer[index] >= 0) particleOlder[particleNewer[index]] = index;
+		else particleNewest = index;
+	}
+	if (!particleHashDirty && index !== last) particlesHashInsert(index);
+}
+
+function particlesRetire(index) {
+	if (index < 0) return;
+	if (particles.combine) particlesCombine(index);
+	particlesRemove(index);
+}
+
+function particlesCombine(index) {
+	let partner = particleOldest;
+	while (partner >= 0 && (partner === index || particles.gearId[partner] !== particles.gearId[index])) partner = particleNewer[partner];
+	if (partner < 0) return;
+	particles.r[partner] = (particles.r[partner] + particles.r[index]) * 0.5;
+	particles.g[partner] = (particles.g[partner] + particles.g[index]) * 0.5;
+	particles.b[partner] = (particles.b[partner] + particles.b[index]) * 0.5;
+	particles.vx[partner] = (particles.vx[partner] + particles.vx[index]) * 0.5;
+	particles.vy[partner] = (particles.vy[partner] + particles.vy[index]) * 0.5;
+	particles.age[partner] = 0;
+	particlesQueueUnlink(partner);
+	particlesQueueAppend(partner);
+}
+
+function particlesSetLimit(limit) {
+	particles.limit = Math.max(100, Math.min(particleCap, Math.round(limit / 100) * 100));
+	while (particles.count > particles.limit) particlesRetire(particleOldest);
+}
+
+function particlesCalibrate(clock = performance) {
+	if (!gears.items.length || particles.count) return;
+	const mode = particles.mode;
+	const combine = particles.combine;
+	particles.mode = 'gravity';
+	particles.limit = particleCap;
+	particles.combine = false;
+	for (let i = 0; i < 512; i++) {
+		const layer = i % gears.items.length;
+		const item = gears.items[layer];
+		const angle = i * 2.399963229728653;
+		const radius = Math.sqrt((i + 0.5) / 512) * Math.max(0, item.r - particleRadius) * 0.8;
+		particlesSpawn(item.x + Math.cos(angle) * radius, item.y + Math.sin(angle) * radius, layer, particleCalibrationBrush);
+	}
+	particlesStep(1 / 60);
+	const start = clock.now();
+	for (let sample = 0; sample < 3; sample++) particlesStep(1 / 60);
+	particles.calibrationMs = Math.max(0.1, (clock.now() - start) / 3);
+	particles.defaultLimit = Math.max(500, Math.min(4000, Math.floor(512 * 3 * 0.5 / particles.calibrationMs / 100) * 100));
+	particlesReset();
+	particles.mode = mode;
+	particles.combine = combine;
+	particles.limit = particles.defaultLimit;
 }
 
 function particlesHash(cx, cy) {
 	return (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & (particleHashSize - 1);
+}
+
+function particlesHashDelete(index) {
+	const hash = particlesHash(particleCellX[index], particleCellY[index]);
+	let previous = -1;
+	for (let i = particleHead[hash]; i >= 0; i = particleNext[i]) {
+		if (i !== index) { previous = i; continue; }
+		if (previous >= 0) particleNext[previous] = particleNext[i];
+		else particleHead[hash] = particleNext[i];
+		return;
+	}
 }
 
 function particlesHashInsert(i) {
@@ -276,7 +380,6 @@ function particlesStep(dt) {
 	particleHashDirty = true;
 	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
 	const h = Math.min(dt, 0.4) / steps;
-	const decay = ink.fadeHalfLife > 0 ? h * Math.LN2 / ink.fadeHalfLife : 0;
 	let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 	for (const item of gears.items) {
 		const radius = item.outerR ?? item.r;
@@ -286,9 +389,11 @@ function particlesStep(dt) {
 		bottom = Math.max(bottom, item.y + radius + 500);
 	}
 	for (let step = 0; step < steps; step++) {
+		particleHashDirty = true;
+		while (particleOldest >= 0 && particles.lifetime > 0 && particles.age[particleOldest] + h >= particles.lifetime) particlesRetire(particleOldest);
 		for (let i = particles.count - 1; i >= 0; i--) {
-			particles.life[i] -= decay;
-			if (particles.life[i] <= 0 || particles.x[i] < left || particles.x[i] > right || particles.y[i] < top || particles.y[i] > bottom) {
+			particles.age[i] += h;
+			if (particles.x[i] < left || particles.x[i] > right || particles.y[i] < top || particles.y[i] > bottom) {
 				particlesRemove(i);
 				continue;
 			}
@@ -337,4 +442,4 @@ function particlesDraw(ctx) {
 }
 
 if (typeof module !== 'undefined') module.exports = {particles, particleCap, particleRadius, particlesSpawn,
-	particlesBuildHash, particlesGravityLayer, particlesContacts};
+	particlesBuildHash, particlesGravityLayer, particlesContacts, particlesRetire};
