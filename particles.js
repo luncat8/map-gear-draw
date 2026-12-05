@@ -20,6 +20,9 @@ const particleFields = [particles.x, particles.y, particles.vx, particles.vy, pa
 const particleHead = new Int32Array(particleHashSize);
 const particleNext = new Int32Array(particleCap);
 let particleHashDirty = true;
+// contact projection is absorbed by velocity at this rate; the fixed 1/120 substep default keeps
+// direct particlesContacts() calls (tests) on the same scale as a normal step
+let particleInvH = 120;
 const particleOlder = new Int32Array(particleCap);
 const particleNewer = new Int32Array(particleCap);
 let particleOldest = -1;
@@ -364,6 +367,13 @@ function particlesContact(i, j) {
 	particles.y[i] -= ny * correction;
 	particles.x[j] += nx * correction;
 	particles.y[j] += ny * correction;
+	// projecting positions without velocity left the approach speed intact, so deep piles
+	// re-penetrated every substep and boiled instead of resting; velocity absorbs it first
+	const projected = correction * particleInvH;
+	particles.vx[i] -= nx * projected;
+	particles.vy[i] -= ny * projected;
+	particles.vx[j] += nx * projected;
+	particles.vy[j] += ny * projected;
 	const normal = (particles.vx[j] - particles.vx[i]) * nx + (particles.vy[j] - particles.vy[i]) * ny;
 	if (normal >= 0) return;
 	const impulse = -normal * 0.54;
@@ -392,6 +402,7 @@ function particlesStep(dt) {
 	particleHashDirty = true;
 	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
 	const h = Math.min(dt, 0.4) / steps;
+	particleInvH = 1 / h;
 	let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 	for (const item of gears.items) {
 		const radius = item.outerR ?? item.r;
