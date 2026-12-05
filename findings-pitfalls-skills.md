@@ -102,6 +102,20 @@ FIFO tail, otherwise it can expire again in the same retirement batch. With a va
 unlink both removed/moved indices before compaction, then reinsert the moved slot; rebuilding on
 every at-cap emission turns cheap pool reuse into O(emissions × capacity) work.
 
+## Position projection must be absorbed into velocity
+
+A contact solver that projects overlapping particles apart without touching their velocities leaves
+the approach speed intact: the next substep re-penetrates, and the projection pop renders as
+multi-pixel jumps — a settled gravity pile boils at ~35 px/s with full-diameter overlaps while the
+borders still hold, so the symptom reads as "dt instability" (jumps grow with substeps-per-frame)
+rather than as a solver bug. After integrating, apply `v += n·correction/h` (PBD velocity update)
+*before* any restitution impulse; the impulse then sees consistent velocities and only mops up
+residual approach — near no-op in resting piles, still a fast-impact limiter. Applying the impulse
+first and the projection second double-counts the separation and behaves like e≈1. With the substep
+h bounded (`dt/ceil(dt·120)`), projection and velocity stay consistent across frame rates: frame
+jitter becomes purely velocity-driven and scales linearly with dt. The math is per-pair and
+allocation-free, so the WebGPU compute port carries it unchanged with `invH` as a uniform.
+
 ## Web Audio consent and rim topology
 
 A group-change callback is not a complete topology signal: closing a rim cycle inside the same
