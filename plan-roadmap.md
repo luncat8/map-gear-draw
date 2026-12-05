@@ -39,7 +39,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - share.1 — plan-share.1-state-url.md — copy state without ink, paste as url — implemented
 - teeth.1 — plan-teeth.1-contact.md — flat / teeth / triangles / sine teeth, pitch/phase-correct contact — implemented
 - teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — implemented
-- particles.1 — plan-particles.1.md — particle material modes: free (top-stack or random overlap exchange, inertial roll-off) and gravity (Y-down hollow circles, occupancy-aware Z transfers) — planned
+- particles.1 — plan-particles.1.md — particle material modes: free (top-stack or random overlap exchange, inertial roll-off) and gravity (Y-down hollow circles, occupancy-aware Z transfers) — implemented
 - sound.1 — plan-sound.1.md — simple synth for connected gears — planned
 - sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
 
