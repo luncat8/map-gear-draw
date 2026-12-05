@@ -63,7 +63,7 @@ function inputHitGear(wx, wy) {
 		const item = gears.items[i];
 		const dx = wx - item.x;
 		const dy = wy - item.y;
-		if (!item.contour) {
+		if (!item.contour || typeof particles !== 'undefined' && particles.mode === 'gravity') {
 			if (dx * dx + dy * dy <= item.r * item.r) return item;
 			continue;
 		}
