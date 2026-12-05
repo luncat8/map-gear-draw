@@ -15,7 +15,8 @@ function shareSnapshot() {
 		settings: {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
-			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
+			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true,
+				gearColor: ink.gearColor, recolorRate: ink.recolorRate, recolorKeep: ink.recolorKeep},
 			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp, limit: particles.limit, lifetime: particles.lifetime, combine: particles.combine},
 			sound: {volume: sound.volume, instrument: sound.instrument},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
@@ -85,8 +86,9 @@ function shareValid(data) {
 	if (s.particles !== undefined && !shareParticlesValid(s.particles)) return false;
 	const r = s.render, i = s.ink, simSettings = s.sim, t = s.tools;
 	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || (r.fillFlash !== undefined && typeof r.fillFlash !== 'boolean') || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
-	if (!['empty', 'level'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 4) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
+	if (!['empty', 'level', 'swap'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 4) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
 	if (!(i.rimTrickle === undefined || typeof i.rimTrickle === 'boolean')) return false;
+	if (!shareGearColorValid(i)) return false;
 	if (!shareNumber(simSettings.timeScale, 0, 8) || !shareNumber(simSettings.resumeScale, 0.01, 8)) return false;
 	if (!Array.isArray(t.palette) || t.palette.length !== 6 || !t.palette.every(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) return false;
 	if (!Array.isArray(t.slots) || t.slots.length !== t.palette.length || !t.slots.every(brush => shareBrushValid(brush, t.palette.length))) return false;
@@ -96,6 +98,17 @@ function shareValid(data) {
 	const ids = new Set(data.gears.items.map(item => item.id));
 	return Array.isArray(data.living) && data.living.length <= 1000 && data.living.every(source =>
 		shareBrushValid(source, t.palette.length) && shareNumber(source.x, -1e7, 1e7) && shareNumber(source.y, -1e7, 1e7) && (source.target === null || ids.has(source.target)));
+}
+
+// gear color arrived after v1 links existed, so every field is optional
+function shareGearColorValid(settings) {
+	return (settings.gearColor === undefined || typeof settings.gearColor === 'boolean') &&
+		(settings.recolorRate === undefined || shareNumber(settings.recolorRate, 0.01, 2)) &&
+		(settings.recolorKeep === undefined || typeof settings.recolorKeep === 'boolean');
+}
+
+function shareTintValid(tint) {
+	return tint === undefined || tint === null || Array.isArray(tint) && tint.length === 3 && tint.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255);
 }
 
 function shareParticlesValid(settings) {
@@ -130,6 +143,7 @@ function shareGearsValid(scene) {
 		if (!Number.isInteger(item.teeth) || (toothed ? item.teeth < minTeeth || item.teeth > 4000 || Math.abs(item.r - scene.toothModule * item.teeth / 2) > 1e-6 : item.teeth !== 0)) return false;
 		if (!Number.isInteger(item.group) || item.group < 0 || item.group >= drivers.length || !Number.isInteger(item.depth) || item.depth < 0 || item.depth > 100 || !shareNumber(item.speedFactor, -1, 1) || ![-1, 1].includes(item.speedSign)) return false;
 		if (!Number.isInteger(item.parent) || item.parent < 0 || (item.parent === 0 ? item.kind !== null : !['connected', 'concentric'].includes(item.kind))) return false;
+		if (!shareTintValid(item.tint)) return false;
 		byId.set(item.id, item);
 	}
 	const roots = new Array(drivers.length).fill(0);
@@ -179,6 +193,9 @@ function shareLoad(value) {
 	render.fillFlash = settings.render.fillFlash === true;
 	for (const key of ['redistMode', 'transferRate', 'fadeHalfLife', 'brushMix', 'brushCap']) ink[key] = settings.ink[key];
 	ink.rimTrickle = settings.ink.rimTrickle === true;
+	ink.gearColor = settings.ink.gearColor === true;
+	ink.recolorRate = settings.ink.recolorRate ?? 0.25;
+	ink.recolorKeep = settings.ink.recolorKeep === true;
 	const particleSettings = settings.particles || {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12};
 	for (const key of ['mode', 'layers', 'mass', 'friction', 'countPerStamp']) particles[key] = particleSettings[key];
 	particles.limit = particleSettings.limit ?? particles.defaultLimit;
