@@ -3,9 +3,14 @@
 const root = document;
 const $ = id => root.getElementById(id);
 
+// dev toggle: ?forcecpu=1 exercises the CPU fallback on WebGPU-capable machines
+if (new URLSearchParams(location.search).get('forcecpu') === '1') gpu.forceCPU = true;
+
 camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
+gpu.onChange = gui.backendStatus;
+gpu.init($('gpu-canvas'), $('gear-canvas')).then(gpu.onChange);
 gears.onGroupMoved = tools.moveWithGroup;
 gears.onGroupsChanged = render.refresh;
 brushEditor.init();
