@@ -48,6 +48,7 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 		const value = Number(input.value);
 		if (owner === gears) gears.configure(key, value);
 		else if (owner === tools) tools.set(key, value);
+		else if (owner === particles && key === 'limit') particles.setLimit(value);
 		else owner[key] = value;
 		output.value = input.value;
 		if (mode === 'regen') guiRegenSoon();
@@ -110,6 +111,8 @@ function guiInit() {
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
+		['particle-controls', particles, 'limit', 'Particle limit', 100, 20000, 100, ''],
+		['particle-controls', particles, 'lifetime', 'Lifetime · s (0 = unlimited)', 0, 120, 1, ''],
 		['particle-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 100, 1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
@@ -162,6 +165,7 @@ function guiInit() {
 		if (particles.mode === 'off') ink.reset();
 		else particles.reset();
 	});
+	$('particle-combine').addEventListener('change', event => { particles.combine = event.target.checked; });
 	$('particle-mass').addEventListener('change', event => { particles.mass = event.target.checked; });
 	$('particle-friction').addEventListener('change', event => { particles.friction = event.target.checked; });
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
@@ -199,7 +203,11 @@ function guiSyncLive() {
 	$('particle-mass').disabled = particles.mode !== 'free';
 	$('particle-friction').checked = particles.friction;
 	$('particle-friction').disabled = !active;
-	$('setting-countPerStamp').disabled = !active;
+	for (const key of ['countPerStamp', 'limit', 'lifetime']) $(`setting-${key}`).disabled = !active;
+	$('particle-combine').checked = particles.combine;
+	$('particle-combine').disabled = !active;
+	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. Oldest particles are recycled; combine averages pairs on the same layer.`;
+	$('setting-fadeHalfLife').disabled = active;
 	for (const id of ['redist-mode', 'ink-rim-trickle', 'brush-mix', 'brush-cap']) $(id).disabled = active;
 	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';
 	$('setting-toothModule').disabled = flat;
@@ -312,7 +320,7 @@ function guiRefresh() {
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
-	guiSetRange('countPerStamp', particles.countPerStamp);
+	for (const key of ['countPerStamp', 'limit', 'lifetime']) guiSetRange(key, particles[key]);
 	$('composition-seed').value = gears.seed;
 	$('setting-toneMap').value = render.toneMap;
 	$('redist-mode').value = ink.redistMode;
