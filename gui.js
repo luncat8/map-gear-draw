@@ -172,6 +172,7 @@ function guiInit() {
 		if (particles.mode === 'off') ink.reset();
 		else particles.reset();
 	});
+	$('particle-recycle').addEventListener('change', event => { particles.recycle = event.target.checked; guiSyncLive(); });
 	$('particle-combine').addEventListener('change', event => { particles.combine = event.target.checked; });
 	$('particle-mass').addEventListener('change', event => { particles.mass = event.target.checked; });
 	$('particle-friction').addEventListener('change', event => { particles.friction = event.target.checked; });
@@ -235,9 +236,12 @@ function guiSyncLive() {
 	$('particle-friction').checked = particles.friction;
 	$('particle-friction').disabled = !active;
 	for (const key of ['countPerStamp', 'limit', 'lifetime']) $(`setting-${key}`).disabled = !active;
+	$('particle-recycle').checked = particles.recycle;
+	$('particle-recycle').disabled = !active;
 	$('particle-combine').checked = particles.combine;
 	$('particle-combine').disabled = !active;
-	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. Oldest particles are recycled; combine averages pairs on the same layer.`;
+	const atLimit = particles.recycle ? 'At the limit the oldest particles are recycled' : 'At the limit spawning stops';
+	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. ${atLimit}; combine averages pairs on the same layer.`;
 	$('setting-fadeHalfLife').disabled = active;
 	for (const id of ['redist-mode', 'ink-rim-trickle', 'brush-mix', 'brush-cap']) $(id).disabled = active;
 	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';
