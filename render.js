@@ -155,7 +155,9 @@ function renderTone(r, g, b, mode, exposure, out) {
 
 function renderDisc(ctx, item) {
 	const fill = particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
-	renderTrace(ctx, item, fill, particles.mode === 'gravity' ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.30)', 1.5 / camera.scale);
+	const tinted = ink.gearColor && item.tint;
+	const rim = tinted ? item.tintStyle : particles.mode === 'gravity' ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.30)';
+	renderTrace(ctx, item, fill, rim, (tinted ? 2.5 : 1.5) / camera.scale);
 	if (!render.notch) return;
 	const cosine = Math.cos(item.angle);
 	const sine = Math.sin(item.angle);
