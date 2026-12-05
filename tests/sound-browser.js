@@ -59,7 +59,7 @@ async function check(browser, viewport) {
 	await page.locator('#setting-volume').evaluate(el => { el.value = '0.27'; el.dispatchEvent(new Event('input', {bubbles: true})); });
 	assert.equal(await page.evaluate(() => sound.volume), 0.27);
 	const shared = await page.evaluate(() => ({url: share.url(), snapshot: share.snapshot()}));
-	assert.deepEqual(shared.snapshot.settings.sound, {volume: 0.27}, 'playback state is not serialized');
+	assert.deepEqual(shared.snapshot.settings.sound, {volume: 0.27, instrument: 'mechanical'}, 'playback state is not serialized');
 	assert.equal(await page.evaluate(value => share.load(value), shared.url), true);
 	assert.equal(await page.evaluate(() => sound.muted), true, 'loading a link mutes even an authorized context');
 	await page.waitForFunction(() => sound.context.state === 'suspended');
@@ -105,12 +105,96 @@ async function check(browser, viewport) {
 	await page.close();
 }
 
+async function checkColor(browser, viewport) {
+	const page = await browser.newPage({viewport});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
+	await page.waitForFunction(() => gears.items.length > 0);
+	await page.evaluate(() => {
+		Object.assign(gears, {profile: 'flat', countConnected: 1, countConcentric: 0, countOverlapped: 0});
+		gui.regenerate();
+		gears.setSpeed(gears.items[0], 0);
+	});
+	await page.locator('[data-panel="settings"]').click();
+	await page.selectOption('#setting-instrument', 'color');
+	assert.equal(await page.evaluate(() => sound.context), null, 'selecting color does not unlock audio');
+	await page.locator('#sound-toggle').click();
+	await page.waitForFunction(() => sound.context.state === 'running' && sound.voices.length === 1);
+	await page.evaluate(() => {
+		window.soundProbe = sound.context.createAnalyser();
+		window.soundProbe.fftSize = 4096;
+		sound.master.connect(window.soundProbe);
+	});
+	await page.waitForTimeout(250);
+	assert.ok(await output(page) < 0.0001, 'empty color scene produces no signal');
+	await page.evaluate(() => { ink.fill(gears.items[0], {rgb: [1, 0, 0]}, true); });
+	await page.waitForFunction(() => sound.voices[0].level > 0 && sound.voices[0].cutoff === 220);
+	await page.waitForTimeout(250);
+	assert.ok(await output(page) > 0.001, 'material on a stationary gear drives color sound');
+	assert.equal(await page.evaluate(() => sound.voices[0].pitch), 110);
+	await page.evaluate(() => { ink.fill(gears.items[0], {rgb: [0, 0, 1]}, true); });
+	await page.waitForFunction(() => sound.voices[0].cutoff === 2120);
+	assert.equal(await page.evaluate(() => sound.voices[0].pitch), 110);
+	await page.evaluate(() => { sim.timeScale = 0; });
+	await page.waitForFunction(() => sound.voices[0].level === 0);
+	await page.waitForTimeout(250);
+	assert.ok(await output(page) < 0.0001, 'pause still silences the color instrument');
+	await page.evaluate(() => { sim.timeScale = 1; ink.reset(); });
+	await page.waitForTimeout(400);
+	assert.equal(await page.evaluate(() => sound.voices[0].level), 0);
+	await page.evaluate(() => {
+		ink.fill(gears.items[0], {rgb: [1, 0, 0]}, true);
+		particles.setMode('free');
+	});
+	await page.waitForTimeout(300);
+	assert.equal(await page.evaluate(() => sound.voices[0].level), 0, 'dormant ink is ignored');
+	await page.evaluate(() => { particles.fill(gears.items[0], {rgb: [0, 0, 1]}); });
+	await page.waitForFunction(() => sound.voices[0].level > 0 && sound.voices[0].cutoff === 2120);
+	await page.waitForTimeout(200);
+	assert.ok(await output(page) > 0.001, 'particle colors drive the real graph');
+	await page.evaluate(() => { particles.reset(); });
+	await page.waitForFunction(() => sound.voices[0].level === 0);
+	const link = await page.evaluate(() => share.url());
+	assert.equal(await page.evaluate(value => share.load(value), link), true);
+	assert.deepEqual(await page.evaluate(() => [sound.muted, sound.instrument]), [true, 'color']);
+	assert.equal(await page.locator('#setting-instrument').inputValue(), 'color');
+	const cold = await browser.newPage({viewport});
+	await cold.goto(link);
+	await cold.waitForFunction(() => gears.items.length > 0);
+	assert.deepEqual(await cold.evaluate(() => [sound.instrument, sound.context, sound.muted]), ['color', null, true]);
+	await cold.close();
+	await page.locator('#sound-toggle').click();
+	await page.waitForFunction(() => sound.context.state === 'running' && !sound.muted);
+	await page.evaluate(() => {
+		window.colorEnded = 0;
+		const voice = sound.voices[0];
+		for (const oscillator of [voice.tone, voice.tremolo, voice.harmonic]) oscillator.addEventListener('ended', () => window.colorEnded++);
+	});
+	await page.selectOption('#setting-instrument', 'mechanical');
+	await page.waitForFunction(() => sound.voices[0].instrument === 'mechanical' && window.colorEnded === 3);
+	assert.equal(await page.evaluate(() => sound.voices[0].harmonic), null);
+	const compatibility = await page.evaluate(() => {
+		const data = share.snapshot();
+		data.settings.sound.instrument = 'unknown';
+		const invalid = shareValid(data);
+		delete data.settings.sound.instrument;
+		const old = '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		return {invalid, loaded: share.load(old), instrument: sound.instrument, muted: sound.muted};
+	});
+	assert.deepEqual(compatibility, {invalid: false, loaded: true, instrument: 'mechanical', muted: true});
+	assert.deepEqual(errors, []);
+	await page.close();
+}
+
 (async () => {
 	const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
 		args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=user-gesture-required']});
 	try {
 		await check(browser, {width: 1440, height: 960});
 		await check(browser, {width: 390, height: 844});
+		await checkColor(browser, {width: 1440, height: 960});
+		await checkColor(browser, {width: 390, height: 844});
 		const unsupported = await browser.newPage();
 		await unsupported.addInitScript(() => { window.AudioContext = undefined; });
 		await unsupported.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
@@ -118,6 +202,6 @@ async function check(browser, viewport) {
 		assert.equal(await unsupported.locator('#sound-toggle').isDisabled(), true);
 		assert.match(await unsupported.locator('#sound-status').textContent(), /not supported/);
 		await unsupported.close();
-		console.log('sound_desktop=pass sound_mobile=pass sound_signal=pass sound_links=pass sound_unsupported=pass');
+		console.log('sound_desktop=pass sound_mobile=pass sound_signal=pass sound_links=pass sound_unsupported=pass color_sound=pass');
 	} finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
