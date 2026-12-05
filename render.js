@@ -199,11 +199,26 @@ function renderTone(r, g, b, mode, exposure, out) {
 }
 
 function renderDisc(ctx, item) {
-	// on the GPU path the disc body is composited into the HDR material, so the 2D layer draws only the rim/notch
-	const fill = gpu.materialActive ? null : particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
 	const tinted = ink.gearColor && item.tint;
 	const rim = tinted ? item.tintStyle : particles.mode === 'gravity' ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.30)';
-	renderTrace(ctx, item, fill, rim, (tinted ? 2.5 : 1.5) / camera.scale);
+	const width = (tinted ? 2.5 : 1.5) / camera.scale;
+	if (!gpu.materialActive) renderTrace(ctx, item, particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)', rim, width);
+	else renderGpuDisc(ctx, item, rim, width);
+	renderNotch(ctx, item);
+}
+
+// the GPU path composites disc bodies into the HDR material; an opaque disc still punches out the
+// 2D rims drawn before it, so covered gears stay hidden exactly as with the CPU fill
+function renderGpuDisc(ctx, item, rim, width) {
+	if (!render.glass) {
+		ctx.globalCompositeOperation = 'destination-out';
+		renderTrace(ctx, item, '#000', null, 0);
+		ctx.globalCompositeOperation = 'source-over';
+	}
+	renderTrace(ctx, item, null, rim, width);
+}
+
+function renderNotch(ctx, item) {
 	if (!render.notch) return;
 	const cosine = Math.cos(item.angle);
 	const sine = Math.sin(item.angle);
