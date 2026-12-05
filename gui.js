@@ -121,6 +121,7 @@ function guiInit() {
 		['particle-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 100, 1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
+		['gear-color-controls', ink, 'recolorRate', 'Recolor rate · /s', 0.01, 2, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion'],
 		['simulation-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['simulation-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed']
@@ -176,6 +177,9 @@ function guiInit() {
 	$('particle-friction').addEventListener('change', event => { particles.friction = event.target.checked; });
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
 	$('ink-rim-trickle').addEventListener('change', event => { ink.rimTrickle = event.target.checked; ink.rebuild(); });
+	$('gear-color').addEventListener('change', event => { ink.gearColor = event.target.checked; guiSyncLive(); });
+	$('recolor-keep').addEventListener('change', event => { ink.recolorKeep = event.target.checked; });
+	$('clear-gear-colors').addEventListener('click', () => guiFeedback(`Cleared ${gears.clearTints()} gear colors`));
 	$('brush-mix').addEventListener('change', event => { ink.brushMix = event.target.value; guiSyncLive(); });
 	$('brush-cap').addEventListener('change', event => { ink.brushCap = event.target.checked; guiSyncLive(); });
 	$('glass-surface').addEventListener('change', event => { render.glass = event.target.checked; });
@@ -239,7 +243,15 @@ function guiSyncLive() {
 	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';
 	$('setting-toothModule').disabled = flat;
 	$('setting-toothAngle').disabled = flat;
-	$('setting-transferRate').disabled = active || ink.redistMode !== 'level';
+	$('setting-transferRate').disabled = active || ink.redistMode === 'empty';
+	$('gear-color').checked = ink.gearColor;
+	$('recolor-keep').checked = ink.recolorKeep;
+	$('setting-recolorRate').disabled = !ink.gearColor;
+	$('recolor-keep').disabled = !ink.gearColor;
+	$('gear-color-hint').textContent = !ink.gearColor ? 'Off. Gears keep whatever material they carry.'
+		: active ? 'Fill sets a gear color. Particles a gear carries turn its color over time.'
+		: ink.redistMode === 'swap' ? 'Fill sets a gear color. Swapped texels ride away and get recolored back.'
+		: 'Fill sets a gear color. Painted texels turn its color over time; Swap pixels keeps colors moving.';
 	$('setting-exposure').disabled = active || render.toneMap === 'clamp';
 	$('setting-toneMap').disabled = active;
 	$('glass-surface').disabled = gravity;
@@ -345,7 +357,7 @@ function guiRefresh() {
 	$('setting-placement').value = gears.placement;
 	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
-	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
+	for (const key of ['fadeHalfLife', 'transferRate', 'recolorRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
 	guiSetRange('volume', sound.volume);
 	$('setting-instrument').value = sound.instrument;
