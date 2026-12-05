@@ -74,3 +74,11 @@ occupancy immediately without rehashing. Rebuild after movement/contact correcti
 emissions incrementally and reject occupied same-layer positions with bounded attempts; a count cap alone
 still permits quadratic coincident clusters. World-space tangent velocity relaxation already produces
 inertial roll-off: adding explicit centrifugal acceleration would double-count the same effect.
+
+## FIFO retirement in a dense particle pool
+
+Dense swap-removal does not preserve age order. Keep independent older/newer typed-array links and
+remap both neighbors when the final dense slot moves. A renewed combine survivor must move to the
+FIFO tail, otherwise it can expire again in the same retirement batch. With a valid spatial hash,
+unlink both removed/moved indices before compaction, then reinsert the moved slot; rebuilding on
+every at-cap emission turns cheap pool reuse into O(emissions × capacity) work.
