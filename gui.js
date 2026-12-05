@@ -75,7 +75,11 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 	$(container).append(row);
 	select.addEventListener('change', () => {
 		if (owner === gears) gears.configure(key, select.value);
-		else owner[key] = select.value;
+		else if (owner === particles && key === 'mode') {
+			particles.setMode(select.value);
+			tools.strokeEnd();
+			guiSceneStatus();
+		} else owner[key] = select.value;
 		guiSyncLive();
 	});
 }
@@ -106,12 +110,15 @@ function guiInit() {
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
 		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
+		['particle-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 100, 1, ''],
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion'],
 		['simulation-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
 		['simulation-controls', gears, 'speedSpread', 'Speed variation', 0, 1, 0.05, 'speed']
 	];
+	guiSelect('particle-controls', particles, 'mode', 'Material', [['off', 'Ink'], ['free', 'Free particles'], ['gravity', 'Gravity particles']]);
+	guiSelect('particle-controls', particles, 'layers', 'Free layers', [['top', 'Top of stack'], ['random', 'Random exchange']]);
 	for (const binding of bindings) guiRange(...binding);
 	guiSelect('tone-controls', render, 'toneMap', 'Tone map', [['hue', 'Hue'], ['reinhard', 'Reinhard'], ['clamp', 'Clamp']]);
 	$('composition-form').addEventListener('submit', event => {
@@ -151,7 +158,12 @@ function guiInit() {
 	$('auto-flow').addEventListener('click', tools.toggleAutoFlow);
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
-	$('clear-ink').addEventListener('click', ink.reset);
+	$('clear-ink').addEventListener('click', () => {
+		if (particles.mode === 'off') ink.reset();
+		else particles.reset();
+	});
+	$('particle-mass').addEventListener('change', event => { particles.mass = event.target.checked; });
+	$('particle-friction').addEventListener('change', event => { particles.friction = event.target.checked; });
 	$('redist-mode').addEventListener('change', event => { ink.redistMode = event.target.value; guiSyncLive(); });
 	$('ink-rim-trickle').addEventListener('change', event => { ink.rimTrickle = event.target.checked; ink.rebuild(); });
 	$('brush-mix').addEventListener('change', event => { ink.brushMix = event.target.value; guiSyncLive(); });
@@ -177,16 +189,33 @@ function guiInit() {
 
 // sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
 function guiSyncLive() {
-	const flat = gears.profile === 'flat';
+	const active = particles.mode !== 'off';
+	const gravity = particles.mode === 'gravity';
+	const flat = gears.profile === 'flat' || gravity;
+	$('setting-mode').value = particles.mode;
+	$('setting-layers').value = particles.layers;
+	$('setting-layers').disabled = particles.mode !== 'free';
+	$('particle-mass').checked = particles.mass;
+	$('particle-mass').disabled = particles.mode !== 'free';
+	$('particle-friction').checked = particles.friction;
+	$('particle-friction').disabled = !active;
+	$('setting-countPerStamp').disabled = !active;
+	for (const id of ['redist-mode', 'ink-rim-trickle', 'brush-mix', 'brush-cap']) $(id).disabled = active;
+	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';
 	$('setting-toothModule').disabled = flat;
 	$('setting-toothAngle').disabled = flat;
-	$('setting-transferRate').disabled = ink.redistMode !== 'level';
-	$('setting-exposure').disabled = render.toneMap === 'clamp';
+	$('setting-transferRate').disabled = active || ink.redistMode !== 'level';
+	$('setting-exposure').disabled = active || render.toneMap === 'clamp';
+	$('setting-toneMap').disabled = active;
+	$('glass-surface').disabled = gravity;
 	const cover = ink.brushMix === 'cover';
-	$('brush-cap').disabled = cover;
+	$('brush-cap').disabled = active || cover;
 	$('brush-mix-hint').textContent = cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light toward white.');
 	$('fill-flash').checked = render.fillFlash === true;
-	for (const profile of ['flat', 'teeth', 'triangles', 'sine']) $(`profile-${profile}`).setAttribute('aria-pressed', String(gears.profile === profile));
+	for (const profile of ['flat', 'teeth', 'triangles', 'sine']) {
+		$(`profile-${profile}`).setAttribute('aria-pressed', String(gears.profile === profile));
+		$(`profile-${profile}`).disabled = gravity;
+	}
 }
 
 function guiToolStatus() {
@@ -231,6 +260,7 @@ function guiRegenerate() {
 	field.value = gears.seed;
 	gears.regenerate();
 	ink.reset();
+	particles.reset();
 	tools.reset();
 	input.reset();
 	render.refresh();
@@ -240,7 +270,7 @@ function guiRegenerate() {
 
 function guiSceneStatus() {
 	const modeLabels = {flat: 'FLAT / FRICTION', teeth: 'TEETH / INVOLUTE', triangles: 'TRIANGLES / MESH', sine: 'SINE TEETH / MESH'};
-	$('mode-label').textContent = modeLabels[gears.activeProfile];
+	$('mode-label').textContent = particles.mode === 'gravity' ? 'GRAVITY / HOLLOW' : modeLabels[gears.activeProfile];
 	$('pending-status').textContent = 'Seed is repeatable';
 	guiGearList();
 	guiGearStatus();
@@ -282,6 +312,7 @@ function guiRefresh() {
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
+	guiSetRange('countPerStamp', particles.countPerStamp);
 	$('composition-seed').value = gears.seed;
 	$('setting-toneMap').value = render.toneMap;
 	$('redist-mode').value = ink.redistMode;
@@ -312,9 +343,9 @@ async function guiShareCopy() {
 	try {
 		if (!navigator.clipboard) throw new Error('Clipboard unavailable');
 		await navigator.clipboard.writeText(field.value);
-		$('share-status').textContent = 'Link copied. Ink is not included.';
+		$('share-status').textContent = 'Link copied. Ink and particles are not included.';
 	} catch {
-		$('share-status').textContent = 'Select and copy the link above. Ink is not included.';
+		$('share-status').textContent = 'Select and copy the link above. Ink and particles are not included.';
 	}
 }
 
@@ -324,7 +355,7 @@ function guiShareImport(event) {
 		$('share-status').textContent = 'Invalid or unsupported scene link. Nothing was changed.';
 		return;
 	}
-	$('share-status').textContent = 'Scene loaded. Ink starts empty.';
+	$('share-status').textContent = 'Scene loaded. Material starts empty.';
 }
 
 function guiTogglePause() {
