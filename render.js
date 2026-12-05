@@ -199,7 +199,8 @@ function renderTone(r, g, b, mode, exposure, out) {
 }
 
 function renderDisc(ctx, item) {
-	const fill = particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
+	// on the GPU path the disc body is composited into the HDR material, so the 2D layer draws only the rim/notch
+	const fill = gpu.materialActive ? null : particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
 	const tinted = ink.gearColor && item.tint;
 	const rim = tinted ? item.tintStyle : particles.mode === 'gravity' ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.30)';
 	renderTrace(ctx, item, fill, rim, (tinted ? 2.5 : 1.5) / camera.scale);
@@ -290,7 +291,12 @@ function renderDraw() {
 	ctx.translate(camera.width / 2, camera.height / 2);
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
-	if (particles.mode !== 'off') {
+	// when the GPU backend is live it composites ink + particles into the HDR present; here we only
+	// draw the thin 2D overlays (rims/notch, connections, highlights, flash, brush, full badge)
+	const gpuMaterial = gpu.available && gpu.present();
+	if (gpuMaterial) {
+		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+	} else if (particles.mode !== 'off') {
 		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
 		particles.draw(ctx);
 	} else if (render.glass) {
