@@ -18,7 +18,7 @@ const {camera} = require('../camera');
 global.camera = camera;
 Object.assign(camera, {x: 0, y: 0, scale: 1, fitScale: 1, width: 800, height: 600});
 global.render = {glass: true, notch: true, links: 'rims', toneMap: 'hue', exposure: 1.6, refresh() {}};
-global.ink = {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true,
+global.ink = {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true, gearColor: false, recolorRate: 0.25, recolorKeep: false,
 	rebuild() {}, reset() {}, fill() {}, paint() {}, surfaces: new Map()};
 global.sim = {timeScale: 1, previous: null};
 global.gui = {resumeScale: 1, refresh() {}};
