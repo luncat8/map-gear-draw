@@ -1,6 +1,6 @@
 // owns: settings panel bindings and explicit scene actions
 // edit for: controls, immediate updates and regeneration wiring
-const gui = {init: guiInit, regenerate: guiRegenerate, refresh: guiRefresh, resumeScale: 1};
+const gui = {init: guiInit, regenerate: guiRegenerate, refresh: guiRefresh, backendStatus: guiBackendStatus, resumeScale: 1};
 
 let guiRegenTimer = 0;
 let guiProfileTimer = 0;
@@ -86,7 +86,20 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 	});
 }
 
+// render backend readout (WebGPU or CPU fallback reason); refreshed after async GPU init
+function guiBackendStatus() {
+	$('gpu-status').textContent = 'Backend: ' + gpu.status();
+}
+
 function guiInit() {
+	guiBackendStatus();
+	$('force-cpu').checked = gpu.forceCPU === true;
+	$('force-cpu').addEventListener('change', event => {
+		const params = new URLSearchParams(location.search);
+		if (event.target.checked) params.set('forcecpu', '1'); else params.delete('forcecpu');
+		history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params.toString() : ''));
+		location.reload();
+	});
 	sound.onChange = guiSoundStatus;
 	$('sound-toggle').addEventListener('click', sound.toggle);
 	guiSoundStatus();
@@ -256,6 +269,7 @@ function guiSoundStatus() {
 
 // sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
 function guiSyncLive() {
+	guiBackendStatus();
 	const active = particles.mode !== 'off';
 	const gravity = particles.mode === 'gravity';
 	const flat = gears.profile === 'flat' || gravity;
