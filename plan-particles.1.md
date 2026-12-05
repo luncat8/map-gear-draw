@@ -58,7 +58,8 @@ and simulation step through exactly one model. Clear affects the active model; R
 
 - `particles.js` owns capped typed arrays (20,000): world position/velocity, RGB, carrier index,
   fade budget and transfer cooldown. Swap-remove all fields together. Reject excess emissions;
-  random Fill and random Living actions never clear old material or sources.
+  random Fill and random Living actions never clear old material or sources. Occupancy-checked emission
+  with bounded attempts prevents coincident clusters from overwhelming the contact solver.
 - Bounded small substeps, a reusable spatial hash (cell = diameter), same-layer pair separation/impulses,
   and circular wall constraints. Rebuild spatial occupancy after movement and layer changes.
 - No allocations in particle integration, collision or dot rendering. Precompute render colors;
