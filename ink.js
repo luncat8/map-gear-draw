@@ -296,6 +296,7 @@ function inkRecolorSurface(surface, item, samples) {
 	const mask = item.mask;
 	const texels = ink.tex * ink.tex;
 	let added = 0;
+	let changed = false;
 	for (let s = 0; s < samples; s++) {
 		const texel = Math.floor(Math.random() * texels);
 		const index = texel * 3;
@@ -304,7 +305,9 @@ function inkRecolorSurface(surface, item, samples) {
 		const scale = ink.recolorKeep ? (tintSum > 0 ? sum / tintSum : 0) : (mask ? mask[texel] : 1);
 		for (let channel = 0; channel < 3; channel++) data[index + channel] = tint[channel] * scale;
 		added += tintSum * scale - sum;
+		changed = true;
 	}
+	if (!changed) return;
 	surface.total += added;
 	surface.dirty = true;
 }
@@ -325,18 +328,20 @@ function inkSwapPairs(fineBuffer, coarseBuffer, mapFine, mapCoarse, count, chanc
 	const a = fineBuffer.data;
 	const b = coarseBuffer.data;
 	let moved = 0;
+	let changed = false;
 	for (let i = 0; i < count; i++) {
 		if (Math.random() >= chance) continue;
 		const f = mapFine[i];
 		const c = mapCoarse[i];
 		for (let channel = 0; channel < 3; channel++) {
 			const value = a[f + channel];
+			if (value !== b[c + channel]) changed = true;
 			a[f + channel] = b[c + channel];
 			b[c + channel] = value;
 			moved += value - a[f + channel];
 		}
 	}
-	if (moved === 0) return;
+	if (!changed) return;
 	fineBuffer.total -= moved;
 	coarseBuffer.total += moved;
 	fineBuffer.dirty = coarseBuffer.dirty = true;

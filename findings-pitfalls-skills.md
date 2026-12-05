@@ -146,3 +146,10 @@ displays and writes back a different number (0.26). Pick min/step so every defau
 Recolor and swap use Math.random. Assert invariants that hold for every sample (every converted texel is exactly
 the tint, a swap keeps the multiset of texel values) or saturate the chance (rate·dt ≫ 1); asserting one fixed
 texel was sampled is flaky.
+
+## Preset gear probing and diff URL parsing
+
+- `gears.regenerate()` rasterizes `ink.tex × ink.tex` masks inside `gearAttachGeometry`, which dominates runtime if called per preset during URL diffing. Memoize built-in preset gear snapshots and temporarily set `ink.tex = 1` when probing snapshot-only gears (`gears.snapshot()` never reads `.mask`).
+- Live `item.tint` is a `Float32Array` in `[0..1]` paired with `item.tintStyle`, whereas `gears.snapshot()` serializes `[0..255]` integers. Always apply preset tints via `gears.setTint(item, rgb.map(c => c / 255))`, never raw assignment.
+- Never parse URL diff fragments with `URLSearchParams`: it decodes `+` as space and corrupts values like `links=rims+axes`. Split on `&`/`=` and use `decodeURIComponent`.
+

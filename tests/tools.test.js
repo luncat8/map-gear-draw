@@ -265,7 +265,16 @@ test('Living sources carry an independent copy of the slot timeline', () => {
 	assert.equal(tools.slots[0].timeline.segments[0].color, 2, 'source edits do not reach the slot');
 });
 
-test('six slots start randomized with one palette color each and reroll replaces them', () => {
+test('six slots start deterministic (flat, meander on/off, saw) and reroll randomizes them', () => {
+	const {toolsDefaultSlots} = require('../tools');
+	const defaults = toolsDefaultSlots();
+	assert.equal(defaults.length, tools.palette.length);
+	assert.equal(new Set(defaults.map(slot => slot.color)).size, tools.palette.length, 'one palette color per default slot');
+	assert.ok(defaults[0].timeline.segments.every(seg => seg.sizeStart === defaults[0].size && seg.sizeEnd === defaults[0].size && seg.color === 0), '1st slot is steady flat');
+	assert.equal(defaults[1].timeline.segments.length, 2, '2nd slot is meander on/off');
+	assert.equal(defaults[1].timeline.segments[0].color, 1);
+	assert.equal(defaults[1].timeline.segments[1].color, null);
+	assert.ok(defaults[2].timeline.segments[0].sizeStart < defaults[2].timeline.segments.at(-1).sizeEnd, '3rd slot is saw ramp');
 	tools.randomSlots();
 	assert.equal(tools.slots.length, tools.palette.length);
 	assert.equal(new Set(tools.slots.map(slot => slot.color)).size, tools.palette.length, 'one palette color per slot');

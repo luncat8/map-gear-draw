@@ -10,13 +10,25 @@ const tools = {
 	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
-	randomSlots: toolsRandomSlots, removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
-	clearSources: toolsClearSources, deselect: toolsDeselect, restore: toolsRestore, moveWithGroup: toolsMoveWithGroup
+	randomSlots: toolsRandomSlots, defaultSlots: toolsDefaultSlots,
+	removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
+	clearSources: toolsClearSources, deselect: toolsDeselect,
+	restore: toolsRestore, restoreSettings: toolsRestoreSettings, restoreSources: toolsRestoreSources,
+	moveWithGroup: toolsMoveWithGroup
 };
 
-// slots are the universal brushes (plan tools.5): the manual brush, the "new Living" editor
-// state and every placed source resolve one slot, so parameter edits save immediately
-tools.slots = toolsCreateSlots();
+// deterministic default envelopes (1st flat, 2nd meander on/off, 3rd saw, then triangle, decay and multi-step)
+// so initial state is repeatable and simple; reroll replaces all six with randomized shapes
+const toolsSlotDefaults = [
+	{size: 40, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}, {duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}]},
+	{size: 44, flow: 0.025, falloff: 'flat', animate: true, segments: [{duration: 400, sizeStart: 44, sizeEnd: 44, color: 1}, {duration: 400, sizeStart: 44, sizeEnd: 44, color: null}]},
+	{size: 46, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]},
+	{size: 45, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]},
+	{size: 45, flow: 0.025, falloff: 'flat', animate: true, segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]},
+	{size: 48, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 350, sizeStart: 15, sizeEnd: 75, color: 5}, {duration: 250, sizeStart: 75, sizeEnd: 30, color: 5}, {duration: 300, sizeStart: 30, sizeEnd: 60, color: 5}]}
+];
+
+tools.slots = toolsDefaultSlots();
 tools.paletteRgb = tools.palette.map(hex => {
 	const rgb = new Float32Array(3);
 	toolsHexRgb(hex, rgb);
@@ -59,10 +71,12 @@ function toolsCreateSlot(index) {
 		rgb: toolsHexRgb(tools.palette[index], new Float32Array(3)), timeline: toolsRandomTimeline(index)};
 }
 
-function toolsCreateSlots() {
-	const slots = [];
-	for (let index = 0; index < tools.palette.length; index++) slots.push(toolsCreateSlot(index));
-	return slots;
+function toolsDefaultSlots(palette = tools.palette) {
+	return toolsSlotDefaults.map((spec, index) => ({
+		size: spec.size, flow: spec.flow, falloff: spec.falloff, animate: spec.animate,
+		color: palette[index], rgb: toolsHexRgb(palette[index], new Float32Array(3)),
+		timeline: toolsCopyTimeline({segments: spec.segments})
+	}));
 }
 
 function toolsRandomSlots() {
@@ -108,20 +122,31 @@ function toolsReset() {
 	toolsNotify();
 }
 
-function toolsRestore(settings, sources, items) {
+function toolsRestoreSettings(settings) {
 	tools.lastGear = null;
-	tools.selected = null;
-	tools.accumulator = 0;
 	tools.palette = settings.palette.slice();
 	tools.paletteRgb = tools.palette.map(hex => toolsHexRgb(hex, new Float32Array(3)));
 	tools.slots = settings.slots.map(toolsRestoreBrush);
 	tools.slot = settings.slot;
 	tools.active = settings.active;
 	tools.autoFlow = settings.autoFlow;
-	tools.elapsed = settings.elapsed;
+	toolsNotify();
+}
+
+function toolsRestoreSources(sources, items) {
+	tools.lastGear = null;
+	tools.selected = null;
+	tools.accumulator = 0;
+	tools.elapsed = 0;
 	const byId = new Map(items.map(item => [item.id, item]));
 	tools.sources = sources.map(source => ({...toolsRestoreBrush(source), x: source.x, y: source.y, target: source.target === null ? null : byId.get(source.target)}));
 	toolsNotify();
+}
+
+function toolsRestore(settings, sources, items) {
+	tools.selected = null;
+	toolsRestoreSettings(settings);
+	toolsRestoreSources(sources, items);
 }
 
 function toolsRestoreBrush(brush) {
@@ -524,6 +549,6 @@ function toolsBrushRemove(brush, index) {
 	return true;
 }
 
-if (typeof module !== 'undefined') module.exports = {tools, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsCopyTimeline,
+if (typeof module !== 'undefined') module.exports = {tools, toolsDefaultSlots, toolsCreateSource, toolsDragSource, toolsDefaultTimeline, toolsCopyTimeline,
 	toolsApplyBrush, toolsBrushDuration, toolsBrushColor, toolsBrushSize, toolsBrushPaintSize, toolsBrushBoundary, toolsBrushResize,
 	toolsBrushPoint, toolsBrushSplit, toolsBrushRemove, toolsStampFor};

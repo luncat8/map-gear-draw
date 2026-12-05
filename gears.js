@@ -23,7 +23,7 @@ const gears = {
 	setTint: gearSetTint, clearTints: gearClearTints,
 	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,
 	detach: gearDetach, relink: gearRelink,
-	minTeeth: gearMinTeeth, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
+	minTeeth: gearMinTeeth, bounds: gearBounds, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
 };
 
 function gearConfigure(key, value) {

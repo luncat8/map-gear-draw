@@ -1,6 +1,61 @@
-// owns: versioned scene links, validation and restoration without material buffers
-// edit for: shared settings and scene payloads
+// owns: compact readable diff scene links, validation and restoration without material buffers
+// edit for: URL diff parameters, validation invariants and link restoration
 const share = {url: shareUrl, load: shareLoad, snapshot: shareSnapshot, parse: shareParse};
+
+const shareParams = [
+	['seed', 'gears', 'seed', 'int'],
+	['place', 'gears', 'placement', 'str'],
+	['group', 'gears', 'grouping', 'num'],
+	['conn', 'gears', 'countConnected', 'int'],
+	['conc', 'gears', 'countConcentric', 'int'],
+	['over', 'gears', 'countOverlapped', 'int'],
+	['rAvg', 'gears', 'radiusAvg', 'num'],
+	['rSpread', 'gears', 'radiusSpread', 'num'],
+	['profile', 'gears', 'profile', 'str'],
+	['module', 'gears', 'toothModule', 'num'],
+	['angle', 'gears', 'toothAngle', 'num'],
+	['speed', 'gears', 'speedAvg', 'num'],
+	['speedSpread', 'gears', 'speedSpread', 'num'],
+	['material', 'particles', 'mode', 'str'],
+	['layers', 'particles', 'layers', 'str'],
+	['mass', 'particles', 'mass', 'bool'],
+	['friction', 'particles', 'friction', 'bool'],
+	['stamp', 'particles', 'countPerStamp', 'int'],
+	['limit', 'particles', 'limit', 'int'],
+	['life', 'particles', 'lifetime', 'num'],
+	['combine', 'particles', 'combine', 'bool'],
+	['recycle', 'particles', 'recycle', 'bool'],
+	['redist', 'ink', 'redistMode', 'str'],
+	['transfer', 'ink', 'transferRate', 'num'],
+	['fade', 'ink', 'fadeHalfLife', 'num'],
+	['mix', 'ink', 'brushMix', 'str'],
+	['cap', 'ink', 'brushCap', 'bool'],
+	['trickle', 'ink', 'rimTrickle', 'bool'],
+	['gearColor', 'ink', 'gearColor', 'bool'],
+	['recolor', 'ink', 'recolorRate', 'num'],
+	['keepBright', 'ink', 'recolorKeep', 'bool'],
+	['glass', 'render', 'glass', 'bool'],
+	['notch', 'render', 'notch', 'bool'],
+	['flash', 'render', 'fillFlash', 'bool'],
+	['links', 'render', 'links', 'str'],
+	['tone', 'render', 'toneMap', 'str'],
+	['exposure', 'render', 'exposure', 'num'],
+	['vol', 'sound', 'volume', 'num'],
+	['inst', 'sound', 'instrument', 'str'],
+	['time', 'sim', 'timeScale', 'num'],
+	['resume', 'sim', 'resumeScale', 'num'],
+	['tool', 'tools', 'active', 'str'],
+	['slot', 'tools', 'slot', 'int'],
+	['autoFlow', 'tools', 'autoFlow', 'bool']
+];
+
+const shareParamMap = new Map(shareParams.map(entry => [entry[0], entry]));
+const shareLayoutKeys = ['seed', 'placement', 'grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread'];
+const shareAllGearKeys = [...shareLayoutKeys, 'profile', 'toothModule', 'toothAngle', 'speedAvg', 'speedSpread'];
+
+function sharePresets() {
+	return typeof presets !== 'undefined' ? presets : require('./presets').presets;
+}
 
 function shareBrush(brush) {
 	return {size: brush.size, flow: brush.flow, falloff: brush.falloff, animate: brush.animate,
@@ -16,11 +71,11 @@ function shareSnapshot() {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
 			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true,
-				gearColor: ink.gearColor, recolorRate: ink.recolorRate, recolorKeep: ink.recolorKeep},
+				gearColor: ink.gearColor === true, recolorRate: ink.recolorRate ?? 0.25, recolorKeep: ink.recolorKeep === true},
 			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp, limit: particles.limit, lifetime: particles.lifetime, combine: particles.combine, recycle: particles.recycle},
 			sound: {volume: sound.volume, instrument: sound.instrument},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
-			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
+			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow}
 		},
 		gears: gears.snapshot(),
 		camera: {x: camera.x, y: camera.y, scale: camera.scale},
@@ -32,29 +87,173 @@ function shareBaseHref() {
 	return typeof location === 'undefined' ? 'http://localhost/' : location.href;
 }
 
-function shareUrl() {
-	const bytes = new TextEncoder().encode(JSON.stringify(shareSnapshot()));
+function shareEncode(data) {
+	const bytes = new TextEncoder().encode(JSON.stringify(data));
 	let binary = '';
 	for (const byte of bytes) binary += String.fromCharCode(byte);
-	const encoded = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function shareDecode(encoded) {
+	if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
+	const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
+	const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+	return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+}
+
+function shareFitCamera(builtGears) {
+	if (typeof camera.fitBounds !== 'function') return null;
+	return camera.fitBounds(builtGears.items.map(item => ({
+		x: item.x, y: item.y, r: item.r,
+		outerR: builtGears.profile === 'flat' || !item.teeth ? item.r : gears.bounds(builtGears.profile, item.r, builtGears.toothModule, builtGears.toothAngle).outerR
+	})));
+}
+
+function shareGearsMatch(actual, expected, allowSpin) {
+	if (actual.profile !== expected.profile || actual.toothModule !== expected.toothModule || actual.toothAngle !== expected.toothAngle) return false;
+	if (actual.items.length !== expected.items.length || JSON.stringify(actual.drivers) !== JSON.stringify(expected.drivers)) return false;
+	if (JSON.stringify(actual.actual) !== JSON.stringify(expected.actual) || JSON.stringify(actual.cycles || []) !== JSON.stringify(expected.cycles || [])) return false;
+	for (let i = 0; i < actual.items.length; i++) {
+		const a = actual.items[i], e = expected.items[i];
+		if (a.id !== e.id || a.x !== e.x || a.y !== e.y || a.r !== e.r || a.teeth !== e.teeth || a.omega !== e.omega) return false;
+		if (a.parent !== e.parent || a.group !== e.group || a.depth !== e.depth || a.speedFactor !== e.speedFactor || a.speedSign !== e.speedSign || a.kind !== e.kind) return false;
+		if (JSON.stringify(a.tint ?? null) !== JSON.stringify(e.tint ?? null)) return false;
+		if (!allowSpin && a.angle !== e.angle) return false;
+	}
+	return true;
+}
+
+function shareExpectedGears(gearSettings, refPreset, refScene, cache = null) {
+	const gearChanged = shareAllGearKeys.some(key => gearSettings[key] !== refScene.settings.gears[key]);
+	if (!gearChanged) return refScene.gears;
+	const layoutSame = shareLayoutKeys.every(key => gearSettings[key] === refScene.settings.gears[key]);
+	if (!layoutSame && cache) {
+		if (!cache.untinted) cache.untinted = sharePresets().buildGears(gearSettings, null);
+		return cache.untinted;
+	}
+	return sharePresets().buildGears(gearSettings, layoutSame ? refPreset.composition.tints : null);
+}
+
+function shareDiffHash(scene, refPreset, allowSpin, cache) {
+	const ref = sharePresets().toScene(refPreset);
+	const pairs = [];
+	if (refPreset.id !== 'base') pairs.push(`p=${encodeURIComponent(refPreset.id)}`);
+	for (const [param, section, key, kind] of shareParams) {
+		const val = scene.settings[section][key];
+		if (val === ref.settings[section][key]) continue;
+		const text = kind === 'bool' ? (val ? '1' : '0') : String(val);
+		pairs.push(`${param}=${encodeURIComponent(text).replace(/%2C/gi, ',').replace(/%2B/gi, '+')}`);
+	}
+	const pal = scene.settings.tools.palette;
+	const refPal = ref.settings.tools.palette;
+	const palChanged = pal.some((color, index) => color.toLowerCase() !== refPal[index].toLowerCase());
+	if (palChanged) pairs.push(`palette=${pal.map(color => color.slice(1).toLowerCase()).join(',')}`);
+	const slotDiff = {};
+	let hasSlotDiff = false;
+	for (let index = 0; index < scene.settings.tools.slots.length; index++) {
+		const slot = scene.settings.tools.slots[index];
+		const baseSlot = {...ref.settings.tools.slots[index], color: palChanged && ref.settings.tools.slots[index].color.toLowerCase() === refPal[index].toLowerCase() ? pal[index] : ref.settings.tools.slots[index].color};
+		if (JSON.stringify(slot) !== JSON.stringify(baseSlot)) {
+			slotDiff[index] = slot;
+			hasSlotDiff = true;
+		}
+	}
+	if (hasSlotDiff) pairs.push(`b=${shareEncode(slotDiff)}`);
+	const expectedGears = shareExpectedGears(scene.settings.gears, refPreset, ref, cache);
+	const gSame = shareGearsMatch(scene.gears, expectedGears, allowSpin);
+	if (!gSame) pairs.push(`g=${shareEncode(scene.gears)}`);
+	if (JSON.stringify(scene.living) !== JSON.stringify(ref.living)) pairs.push(`l=${shareEncode(scene.living)}`);
+	const fitCam = shareFitCamera(gSame ? expectedGears : scene.gears);
+	if (!fitCam || Math.abs(scene.camera.x - fitCam.x) > 1e-6 || Math.abs(scene.camera.y - fitCam.y) > 1e-6 || Math.abs(scene.camera.scale - fitCam.scale) > 1e-6) {
+		pairs.push(`cam=${scene.camera.x},${scene.camera.y},${scene.camera.scale}`);
+	}
+	return pairs.length ? pairs.join('&') : 'p=base';
+}
+
+function shareUrl(customScene) {
+	const scene = customScene || shareSnapshot();
+	const allowSpin = customScene === undefined && scene.settings.sim.timeScale > 0;
+	const cache = {untinted: null};
+	let best = null;
+	for (const candidate of sharePresets().list) {
+		if (!candidate.builtin) continue;
+		const hash = shareDiffHash(scene, candidate, allowSpin, cache);
+		if (best === null || hash.length < best.length) best = hash;
+	}
 	const url = new URL(shareBaseHref());
-	url.hash = `s=${encoded}`;
+	url.hash = best;
 	return url.href;
+}
+
+function shareParseScalar(raw, kind) {
+	if (kind === 'str') return raw;
+	if (kind === 'bool') return raw === '1' || raw === 'true' ? true : raw === '0' || raw === 'false' ? false : null;
+	if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return null;
+	const num = Number(raw);
+	if (!Number.isFinite(num) || kind === 'int' && !Number.isInteger(num)) return null;
+	return num;
 }
 
 function shareParse(value) {
 	try {
-		if (typeof value !== 'string' || value.length > 1000000) return null;
-		const url = new URL(value, shareBaseHref());
-		const encoded = new URLSearchParams(url.hash.slice(1)).get('s');
-		if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
-		const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
-		const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-		const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-		if (data.v !== 1) {
-			console.info('Ignoring unsupported scene link version.');
-			return null;
+		if (typeof value !== 'string' || !value || value.length > 1000000) return null;
+		const trimmed = value.trim();
+		const hash = trimmed.startsWith('#') ? trimmed.slice(1) : new URL(trimmed, shareBaseHref()).hash.slice(1);
+		if (!hash) return null;
+		const entries = new Map();
+		for (const part of hash.split('&')) {
+			const eq = part.indexOf('=');
+			if (eq <= 0) return null;
+			const key = part.slice(0, eq);
+			if (entries.has(key)) return null;
+			entries.set(key, decodeURIComponent(part.slice(eq + 1)));
 		}
+		const catalog = sharePresets();
+		const refPreset = entries.has('p') ? catalog.find(entries.get('p')) : catalog.base;
+		if (!refPreset || !refPreset.builtin) return null;
+		const ref = catalog.toScene(refPreset);
+		const data = JSON.parse(JSON.stringify(ref));
+		let palChanged = false;
+		for (const [key, raw] of entries) {
+			if (key === 'p' || key === 'palette' || key === 'b' || key === 'g' || key === 'l' || key === 'cam') continue;
+			const spec = shareParamMap.get(key);
+			if (!spec) return null;
+			const parsed = shareParseScalar(raw, spec[3]);
+			if (parsed === null) return null;
+			data.settings[spec[1]][spec[2]] = parsed;
+		}
+		if (entries.has('palette')) {
+			const parts = entries.get('palette').split(',');
+			if (parts.length !== 6 || !parts.every(hex => /^[0-9a-f]{6}$/i.test(hex))) return null;
+			const nextPal = parts.map(hex => `#${hex.toLowerCase()}`);
+			for (let index = 0; index < data.settings.tools.slots.length; index++) {
+				if (data.settings.tools.slots[index].color.toLowerCase() === ref.settings.tools.palette[index].toLowerCase()) {
+					data.settings.tools.slots[index].color = nextPal[index];
+				}
+			}
+			data.settings.tools.palette = nextPal;
+			palChanged = true;
+		}
+		if (entries.has('b')) {
+			const slotDiff = shareDecode(entries.get('b'));
+			if (!slotDiff || typeof slotDiff !== 'object' || Array.isArray(slotDiff)) return null;
+			for (const [idx, slot] of Object.entries(slotDiff)) {
+				const index = Number(idx);
+				if (!Number.isInteger(index) || index < 0 || index >= data.settings.tools.slots.length) return null;
+				data.settings.tools.slots[index] = slot;
+			}
+		}
+		data.gears = entries.has('g') ? shareDecode(entries.get('g')) : shareExpectedGears(data.settings.gears, refPreset, ref);
+		if (!data.gears) return null;
+		data.living = entries.has('l') ? shareDecode(entries.get('l')) : ref.living;
+		if (entries.has('cam')) {
+			const coords = entries.get('cam').split(',').map(item => shareParseScalar(item, 'num'));
+			if (coords.length !== 3 || coords.some(item => item === null)) return null;
+			data.camera = {x: coords[0], y: coords[1], scale: coords[2]};
+		} else {
+			data.camera = shareFitCamera(data.gears) || data.camera;
+		}
+		void palChanged;
 		return shareValid(data) ? data : null;
 	} catch {
 		return null;
@@ -75,6 +274,7 @@ function shareBrushValid(brush, paletteSize) {
 }
 
 function shareValid(data) {
+	if (!data) return false;
 	const s = data.settings;
 	if (!s || !s.gears || !s.render || !s.ink || !s.sim || !s.tools || !data.camera || !data.gears) return false;
 	if (!gearProfiles.includes(s.gears.profile) || (s.gears.placement !== undefined && !['dense', 'classic'].includes(s.gears.placement))) return false;
@@ -92,7 +292,7 @@ function shareValid(data) {
 	if (!shareNumber(simSettings.timeScale, 0, 8) || !shareNumber(simSettings.resumeScale, 0.01, 8)) return false;
 	if (!Array.isArray(t.palette) || t.palette.length !== 6 || !t.palette.every(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) return false;
 	if (!Array.isArray(t.slots) || t.slots.length !== t.palette.length || !t.slots.every(brush => shareBrushValid(brush, t.palette.length))) return false;
-	if (!['move', 'move-group', 'brush', 'living', 'fill'].includes(t.active) || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= t.slots.length || typeof t.autoFlow !== 'boolean' || !shareNumber(t.elapsed, 0, 1e15)) return false;
+	if (!['move', 'move-group', 'brush', 'living', 'fill'].includes(t.active) || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= t.slots.length || typeof t.autoFlow !== 'boolean' || (t.elapsed !== undefined && !shareNumber(t.elapsed, 0, 1e15))) return false;
 	if (!shareNumber(data.camera.x, -1e7, 1e7) || !shareNumber(data.camera.y, -1e7, 1e7) || !shareNumber(data.camera.scale, 1e-8, 1e5)) return false;
 	if (!shareGearsValid(data.gears)) return false;
 	const ids = new Set(data.gears.items.map(item => item.id));
@@ -100,7 +300,6 @@ function shareValid(data) {
 		shareBrushValid(source, t.palette.length) && shareNumber(source.x, -1e7, 1e7) && shareNumber(source.y, -1e7, 1e7) && (source.target === null || ids.has(source.target)));
 }
 
-// gear color arrived after v1 links existed, so every field is optional
 function shareGearColorValid(settings) {
 	return (settings.gearColor === undefined || typeof settings.gearColor === 'boolean') &&
 		(settings.recolorRate === undefined || shareNumber(settings.recolorRate, 0.01, 2)) &&
@@ -165,7 +364,6 @@ function shareGearsValid(scene) {
 		}
 	}
 	if (!drivers.every((id, group) => roots[group] === 1 && byId.has(id) && byId.get(id).group === group)) return false;
-	// cycle-closing edges beyond the spanning tree: same group, mechanically valid, never a parent edge
 	if (scene.cycles === undefined) return true;
 	if (!Array.isArray(scene.cycles) || scene.cycles.length > 100) return false;
 	const seenKeys = new Set();
@@ -183,41 +381,8 @@ function shareGearsValid(scene) {
 function shareLoad(value) {
 	const data = shareParse(value);
 	if (!data) return false;
-	const settings = data.settings;
-	sound.mute();
-	sound.volume = settings.sound ? settings.sound.volume : 0.6;
-	sound.setInstrument(settings.sound && settings.sound.instrument || 'mechanical');
-	gears.configure('profile', settings.gears.profile);
-	gears.configure('placement', settings.gears.placement || 'classic');
-	for (const [key, entry] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, entry);
-	for (const key of ['glass', 'notch', 'links', 'toneMap', 'exposure']) render[key] = settings.render[key];
-	render.fillFlash = settings.render.fillFlash === true;
-	for (const key of ['redistMode', 'transferRate', 'fadeHalfLife', 'brushMix', 'brushCap']) ink[key] = settings.ink[key];
-	ink.rimTrickle = settings.ink.rimTrickle === true;
-	ink.gearColor = settings.ink.gearColor === true;
-	ink.recolorRate = settings.ink.recolorRate ?? 0.25;
-	ink.recolorKeep = settings.ink.recolorKeep === true;
-	const particleSettings = settings.particles || {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12};
-	for (const key of ['mode', 'layers', 'mass', 'friction', 'countPerStamp']) particles[key] = particleSettings[key];
-	particles.limit = particleSettings.limit ?? particles.defaultLimit;
-	particles.lifetime = particleSettings.lifetime ?? 20;
-	particles.combine = particleSettings.combine ?? false;
-	particles.recycle = particleSettings.recycle ?? true;
-	particles.reset();
-	sim.timeScale = settings.sim.timeScale;
-	sim.previous = null;
-	gui.resumeScale = settings.sim.resumeScale;
-	gears.buildFrom(data.gears);
-	ink.reset();
-	input.reset();
-	tools.restore(settings.tools, data.living, gears.items);
-	render.refresh();
-	camera.fit();
-	camera.x = data.camera.x;
-	camera.y = data.camera.y;
-	camera.scale = data.camera.scale;
-	gui.refresh();
-	return true;
+	const catalog = sharePresets();
+	return catalog.apply(catalog.fromScene(data, 'Shared scene', 'shared', false), 'all');
 }
 
 if (typeof module !== 'undefined') module.exports = {share, shareValid};

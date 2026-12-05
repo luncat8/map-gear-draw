@@ -79,12 +79,7 @@ async function check(browser, viewport) {
 		});
 	});
 	assert.ok(invalid.every(value => !value));
-	const old = await page.evaluate(() => {
-		const data = share.snapshot();
-		delete data.settings.sound;
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-	});
-	assert.equal(await page.evaluate(value => share.load(value), old), true);
+	assert.equal(await page.evaluate(() => share.load('#p=base')), true);
 	assert.deepEqual(await page.evaluate(() => [sound.muted, sound.volume]), [true, 0.6]);
 	await page.locator('#sound-toggle').click();
 	await page.waitForFunction(() => !sound.muted && sound.context.state === 'running');
@@ -178,9 +173,8 @@ async function checkColor(browser, viewport) {
 		const data = share.snapshot();
 		data.settings.sound.instrument = 'unknown';
 		const invalid = shareValid(data);
-		delete data.settings.sound.instrument;
-		const old = '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-		return {invalid, loaded: share.load(old), instrument: sound.instrument, muted: sound.muted};
+		const loaded = share.load('#vol=0.4');
+		return {invalid, loaded, instrument: sound.instrument, muted: sound.muted};
 	});
 	assert.deepEqual(compatibility, {invalid: false, loaded: true, instrument: 'mechanical', muted: true});
 	assert.deepEqual(errors, []);

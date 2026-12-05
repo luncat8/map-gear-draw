@@ -531,3 +531,30 @@ test('gear color recolors painted texels only: full color by default, keep brigh
 	ink.recolorKeep = false;
 	ink.recolorRate = 0.25;
 });
+
+test('equal-sum color swaps mark both surfaces dirty and missed recolor samples leave clean surfaces clean', () => {
+	const [a, b] = layout(Object.assign(gear(), {x: 100, y: 100, r: 80}), Object.assign(gear(), {x: 140, y: 100, r: 80}));
+	ink.redistMode = 'swap';
+	ink.fadeHalfLife = 0;
+	ink.transferRate = 0.5;
+	ink.fill(a, {rgb: [1, 0.5, 0]});
+	ink.fill(b, {rgb: [0, 1, 0.5]});
+	ink.surfaces.get(a).dirty = false;
+	ink.surfaces.get(b).dirty = false;
+	ink.step(1 / 30);
+	assert.equal(ink.surfaces.get(a).dirty, true, 'equal-sum swap marks source surface dirty');
+	assert.equal(ink.surfaces.get(b).dirty, true, 'equal-sum swap marks partner surface dirty');
+	ink.redistMode = 'level';
+	const [c] = layout(gear());
+	ink.paint(c, c.x + 70, c.y, {size: 4, flow: 1, falloff: 'flat', rgb: [1, 0, 0]});
+	gears.setTint = (target, rgb) => { target.tint = Float32Array.from(rgb); };
+	gears.setTint(c, [0, 1, 0]);
+	ink.gearColor = true;
+	ink.recolorRate = 0.01;
+	ink.surfaces.get(c).dirty = false;
+	const random = Math.random;
+	try { Math.random = () => 0.5; ink.step(1 / 60); } finally { Math.random = random; }
+	assert.equal(ink.surfaces.get(c).dirty, false, 'empty-texel recolor samples do not dirty the surface');
+	ink.gearColor = false;
+	ink.recolorRate = 0.25;
+});

@@ -146,10 +146,28 @@ button:disabled { opacity: 0.4; cursor: default; }
 #brush-plot .loop-cap:focus rect, #brush-plot .loop-cap:hover rect { stroke-width: 3; }
 #brush-plot #brush-playhead { stroke: #cdd6d3; stroke-width: 1; pointer-events: none; opacity: .65; }
 
-.share-panel form { display: grid; gap: 8px; }
-.share-panel input { width: 100%; min-width: 0; }
-.share-actions { display: flex; gap: 8px; }
-.share-actions button { flex: 1; }
+.preset-bar { margin-top: 14px; display: grid; gap: 6px; }
+.preset-select-row { display: flex; gap: 6px; }
+.preset-select-row select { max-width: none; flex: 1; min-width: 0; padding: 6px 8px; }
+#preset-reload { min-width: 34px; padding: 6px 8px; font-size: 13px; line-height: 1; background: transparent; }
+.preset-bar .share-panel { border-top: 0; padding: 4px 0 2px; }
+.preset-bar .share-panel > summary { font-size: 11px; color: #9ab0ac; }
+.preset-io-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 6px 0 8px; }
+.preset-io-actions button { padding: 6px 3px; font-size: 10px; min-height: 28px; }
+.share-panel form { display: grid; gap: 6px; }
+.share-panel label { font-size: 10px; color: #8c9f9c; }
+.share-panel input { width: 100%; min-width: 0; padding: 6px 8px; color: #d3ddd7; background: #172226; border: 1px solid #324044; border-radius: 5px; font-size: 11px; }
+.share-actions { display: flex; gap: 6px; }
+.share-actions button { flex: 1; padding: 6px 8px; font-size: 10px; min-height: 28px; }
+.preset-load-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 4px; align-items: center; min-height: 28px; }
+.preset-all { grid-column: 1; display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #9ab0ac; cursor: pointer; user-select: none; }
+.preset-all input { accent-color: #c5b48d; width: 14px; height: 14px; margin: 0; cursor: pointer; }
+#preset-load-composition { grid-column: 2; }
+#preset-load-settings { grid-column: 3; }
+.preset-load-row button { padding: 5px 2px; min-height: 28px; font-size: 10px; border-color: #445b56; background: #19292d; color: #cfe8d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-load-row button:hover { background: #26382f; border-color: #86c9a4; }
+.preset-load-row [hidden], #preset-reload[hidden] { display: none; }
+.settings-random { margin: 0 0 12px; }
 
 /* gui.2: profile buttons, timeline panel, gear readout */
 .profile-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 4px; }
@@ -161,8 +179,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 #gear-status { flex: 1; text-align: center; color: #9fb3ad; }
 
 /* Keep the canvas tools close at hand while separating scene and app settings. */
-.panel-nav { display: flex; gap: 4px; margin: 18px 0; padding: 4px; background: #0c1519; border: 1px solid #2a363a; border-radius: 7px; }
-.panel-nav button { flex: 1; padding: 7px 3px; border: 0; background: transparent; font-size: 10px; }
+.panel-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 4px 0 18px; padding: 4px; background: #0c1519; border: 1px solid #2a363a; border-radius: 7px; }
+.panel-nav button { padding: 7px 3px; border: 0; background: transparent; font-size: 10px; min-width: 0; }
 .panel-nav button[aria-pressed="true"] { background: #284338; color: #c9f6d9; }
 .panel section[hidden] { display: none; }
 .composition-section h3 { font-size: 13px; font-weight: 500; margin: 22px 0 0; }

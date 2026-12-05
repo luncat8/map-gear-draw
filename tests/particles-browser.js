@@ -129,23 +129,10 @@ async function check(browser, viewport) {
 	await page.locator('#particle-combine').uncheck();
 	await page.evaluate(() => { for (let frame = 0; frame < 61; frame++) particles.step(1 / 60); });
 	assert.equal(await page.evaluate(() => particles.count), 0, 'lifetime recycles particles while paused emission stays off');
-	const previous = await page.evaluate(() => {
-		const data = share.snapshot();
-		delete data.settings.particles.limit;
-		delete data.settings.particles.lifetime;
-		delete data.settings.particles.combine;
-		delete data.settings.particles.recycle;
-		particles.recycle = false;
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-	});
-	assert.equal(await page.evaluate(link => share.load(link), previous), true);
-	assert.deepEqual(await page.evaluate(() => [particles.limit, particles.lifetime, particles.combine, particles.recycle]), [suggested.limit, 20, false, true]);
-	const old = await page.evaluate(() => {
-		const data = share.snapshot();
-		delete data.settings.particles;
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-	});
-	assert.equal(await page.evaluate(link => share.load(link), old), true);
+	await page.evaluate(() => { particles.recycle = false; });
+	assert.equal(await page.evaluate(() => share.load('#material=free')), true);
+	assert.deepEqual(await page.evaluate(() => [particles.limit, particles.lifetime, particles.combine, particles.recycle]), [2000, 20, false, true]);
+	assert.equal(await page.evaluate(() => share.load('#p=base')), true);
 	assert.equal(await page.evaluate(() => particles.mode), 'off');
 	assert.equal(await page.locator('#setting-mode').inputValue(), 'off');
 	await page.evaluate(() => tools.fillGear(gears.items[0]));

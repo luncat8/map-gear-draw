@@ -50,11 +50,14 @@ async function checkShare(browser, url) {
 		return share.url();
 	});
 	const expected = await page.evaluate(() => share.snapshot());
+	assert.equal(expected.settings.tools.elapsed, undefined, 'elapsed time is excluded from shared state');
 	assert.equal(expected.gears.profile, 'teeth');
 	assert.equal(expected.gears.toothAngle, 55);
 	assert.equal(expected.settings.gears.profile, 'sine');
-	assert.ok(link.includes('#s='));
+	assert.ok(link.includes('#'));
+	assert.equal(link.includes('#s='), false);
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
+	assert.equal(await page.evaluate(() => tools.elapsed), 0, 'loading resets brush timeline elapsed to initial state');
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
 	assert.equal(await page.evaluate(() => gears.edges.every(edge => edge.kind !== 'connected' || Math.abs(gears.phaseError(edge.a, edge.b)) < 1e-8)), true);
 	assert.equal(await page.locator('#brush-swatches .brush-swatch').first().getAttribute('aria-label'), 'Paint element #123456');
@@ -71,14 +74,16 @@ async function checkShare(browser, url) {
 		const data = share.snapshot();
 		data.gears.items[0].parent = data.gears.items[0].id;
 		data.gears.items[0].kind = 'connected';
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		const raw = btoa(JSON.stringify(data.gears)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		return `#g=${raw}`;
 	});
 	assert.equal(await page.evaluate(value => share.load(value), invalid), false);
 	const badPhase = await page.evaluate(() => {
 		const data = share.snapshot();
 		const connected = data.gears.items.find(item => item.kind === 'connected');
 		connected.angle += Math.PI / connected.teeth;
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		const raw = btoa(JSON.stringify(data.gears)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		return `#profile=teeth&angle=55&g=${raw}`;
 	});
 	assert.equal(await page.evaluate(value => share.load(value), badPhase), false, 'slipped tooth phase is rejected');
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
@@ -90,7 +95,6 @@ async function checkShare(browser, url) {
 	assert.deepEqual(await bootPage.evaluate(() => share.snapshot()), expected, 'cold boot restores the saved toothed scene and camera');
 	assert.equal(await bootPage.evaluate(() => ink.surfaces.size), 0);
 	await bootPage.close();
-	await page.locator('[data-panel="settings"]').click();
 	await page.locator('.share-panel summary').click();
 	await page.locator('#share-url').fill('invalid');
 	await page.getByRole('button', {name: 'Load link'}).click();
@@ -100,8 +104,8 @@ async function checkShare(browser, url) {
 	assert.match(await page.locator('#share-status').textContent(), /loaded/);
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
 	await page.getByRole('button', {name: 'Copy link'}).click();
-	assert.ok((await page.locator('#share-url').inputValue()).includes('#s='));
-	assert.ok((await page.evaluate(() => location.hash)).startsWith('#s='));
+	assert.ok((await page.locator('#share-url').inputValue()).includes('#'));
+	assert.ok((await page.evaluate(() => location.hash)).length > 1);
 	const emptyLink = await page.evaluate(() => {
 		for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) gears.configure(key, 0);
 		gui.regenerate();

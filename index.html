@@ -16,6 +16,8 @@
 	<script defer src="sound-color.js"></script>
 	<script defer src="sound.js"></script>
 	<script defer src="simulation.js"></script>
+	<script defer src="preset-io.js"></script>
+	<script defer src="presets.js"></script>
 	<script defer src="gui.js"></script>
 	<script defer src="share.js"></script>
 	<script defer src="main.js"></script>
@@ -46,6 +48,34 @@
 		</section>
 		<aside class="panel" aria-label="Settings">
 			<div class="panel-heading"><h2>Workspace</h2><button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false" title="Enable connected-gear sound">Sound off</button></div>
+			<div class="preset-bar" aria-label="Presets">
+				<div class="preset-select-row">
+					<select id="preset-select" aria-label="Preset"></select>
+					<button id="preset-reload" type="button" title="Reload selected preset" aria-label="Reload selected preset">↺</button>
+				</div>
+				<details class="share-panel">
+					<summary>Save &amp; share <span>JS · CLIP · URL</span></summary>
+					<p class="field-hint">Initial state only — excludes ink, particles and time.</p>
+					<div class="preset-io-actions">
+						<button id="preset-save-file" type="button" title="Download whole preset as a .js file">Save .js</button>
+						<button id="preset-load-file" type="button" title="Load preset from a .js file">Load .js</button>
+						<button id="preset-copy" type="button" title="Copy whole preset as a JS object">Copy JS</button>
+						<button id="preset-paste" type="button" title="Load preset from clipboard JS object or URL">Paste</button>
+					</div>
+					<input id="preset-file" type="file" accept=".js,.txt" hidden>
+					<form id="share-form">
+						<label for="share-url">Scene link or JS preset</label>
+						<input id="share-url" type="text" placeholder="Paste scene link or { preset } JS object" autocomplete="off" spellcheck="false">
+						<div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div>
+					</form>
+					<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
+				</details>
+				<div class="preset-load-row">
+					<label class="preset-all" title="Checked: selecting a preset loads the whole scene. Unchecked: select a preset, then load Composition or Settings separately."><input id="preset-all" type="checkbox" checked><span>Load all</span></label>
+					<button id="preset-load-composition" type="button" hidden title="Load only gear layout and Living brushes from selected preset">↓ Composition</button>
+					<button id="preset-load-settings" type="button" hidden title="Load only Settings and brush palette/slots from selected preset">↓ Settings</button>
+				</div>
+			</div>
 			<nav class="panel-nav" aria-label="Workspace panels"><button type="button" data-panel="tools" aria-pressed="true">Tools</button><button type="button" data-panel="composition" aria-pressed="false">Composition</button><button type="button" data-panel="settings" aria-pressed="false">Settings</button></nav>
 			<section id="panel-tools" aria-label="Tools">
 			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
@@ -98,11 +128,7 @@
 			</div>
 			</section>
 			<section id="panel-settings" aria-label="Settings" hidden>
-			<details class="share-panel"><summary>Share scene <span>LINK</span></summary>
-				<p class="field-hint">Links include settings and Living brushes, but not ink or particles.</p>
-				<form id="share-form"><label for="share-url">Scene link</label><input id="share-url" type="text" placeholder="Paste a scene link" autocomplete="off" spellcheck="false"><div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div></form>
-				<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
-			</details>
+			<button id="random-settings" class="wide settings-random" type="button" title="Randomize live Settings without replacing gear positions or brushes">Random settings ↻</button>
 			<details open><summary>Material <span>LIVE</span></summary>
 				<div id="particle-controls"></div>
 				<label class="check-row" title="At the limit, remove the oldest particle to make room for a new one. Off: new particles stop spawning until some expire or are cleared.">Recycle oldest at limit<input id="particle-recycle" type="checkbox" checked></label>

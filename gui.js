@@ -187,6 +187,34 @@ function guiInit() {
 	$('rotation-marks').addEventListener('change', event => { render.notch = event.target.checked; });
 	$('connection-style').addEventListener('change', event => { render.links = event.target.value; });
 	$('pause-motion').addEventListener('click', guiTogglePause);
+	$('random-settings').addEventListener('click', () => {
+		const mode = presets.randomSettings();
+		guiFeedback(`Randomized settings (${mode === 'off' ? 'ink' : `${mode} particles`})`);
+	});
+	$('preset-select').addEventListener('change', event => {
+		presets.selected = event.target.value;
+		guiPresetSync();
+		if (!$('preset-all').checked) return;
+		presets.apply(presets.selected, 'all');
+		guiFeedback(`Loaded ${presets.find(presets.selected).name}`);
+	});
+	$('preset-reload').addEventListener('click', () => {
+		if (!$('preset-all').checked) return;
+		presets.apply(presets.selected, 'all');
+		guiFeedback(`Reloaded ${presets.find(presets.selected).name}`);
+	});
+	$('preset-all').addEventListener('change', guiPresetSync);
+	$('preset-load-composition').addEventListener('click', () => {
+		if (presets.apply(presets.selected, 'composition')) guiFeedback(`Loaded composition: ${presets.find(presets.selected).name}`);
+	});
+	$('preset-load-settings').addEventListener('click', () => {
+		if (presets.apply(presets.selected, 'settings')) guiFeedback(`Loaded settings: ${presets.find(presets.selected).name}`);
+	});
+	$('preset-save-file').addEventListener('click', guiPresetSaveFile);
+	$('preset-load-file').addEventListener('click', () => $('preset-file').click());
+	$('preset-file').addEventListener('change', guiPresetLoadFile);
+	$('preset-copy').addEventListener('click', guiPresetCopy);
+	$('preset-paste').addEventListener('click', guiPresetPaste);
 	$('share-copy').addEventListener('click', guiShareCopy);
 	$('share-form').addEventListener('submit', guiShareImport);
 	$('fill-flash').addEventListener('change', event => { render.fillFlash = event.target.checked; });
@@ -375,6 +403,7 @@ function guiRefresh() {
 	$('glass-surface').checked = render.glass;
 	$('rotation-marks').checked = render.notch;
 	$('connection-style').value = render.links;
+	guiPresetSync();
 	guiSyncLive();
 	guiMotionStatus();
 	guiSceneStatus();
@@ -386,6 +415,100 @@ function guiSetRange(key, value) {
 	const field = $(`setting-${key}`);
 	field.value = value;
 	field.previousElementSibling.value = field.value;
+}
+
+function guiPresetSync() {
+	const select = $('preset-select');
+	select.replaceChildren();
+	for (const item of presets.list) {
+		const option = document.createElement('option');
+		option.value = item.id;
+		option.textContent = item.name;
+		select.append(option);
+	}
+	if (!presets.find(presets.selected)) presets.selected = presets.base.id;
+	select.value = presets.selected;
+	const loadAll = $('preset-all').checked;
+	const current = presets.find(presets.selected);
+	$('preset-reload').hidden = !loadAll;
+	$('preset-load-composition').hidden = loadAll;
+	$('preset-load-settings').hidden = loadAll;
+	$('preset-load-composition').disabled = !current || !current.hasComposition;
+	$('preset-load-settings').disabled = !current || !current.hasSettings;
+}
+
+function guiPresetSaveFile() {
+	const preset = presets.capture();
+	const blob = new Blob([presets.formatFile(preset)], {type: 'text/javascript;charset=utf-8'});
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = `${preset.id || 'preset'}.js`;
+	document.body.append(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+	$('share-status').textContent = `Saved ${link.download}. Ink, particles and time are excluded.`;
+}
+
+async function guiPresetLoadFile(event) {
+	const file = event.target.files && event.target.files[0];
+	event.target.value = '';
+	if (!file) return;
+	const label = file.name.replace(/\.[^.]+$/, '');
+	guiImportText(await file.text(), label);
+}
+
+async function guiPresetCopy() {
+	const text = presets.format(presets.capture());
+	try {
+		if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+		await navigator.clipboard.writeText(text);
+		$('share-status').textContent = 'Preset JS object copied to clipboard.';
+	} catch {
+		const field = $('share-url');
+		field.value = text;
+		field.focus();
+		field.select();
+		$('share-status').textContent = 'Select and copy the JS preset object above.';
+	}
+}
+
+async function guiPresetPaste() {
+	let text = '';
+	try {
+		if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
+	} catch {}
+	if (!text) text = $('share-url').value;
+	guiImportText(text);
+}
+
+function guiImportText(text, fallbackName = '') {
+	if (share.load(text)) {
+		$('share-status').textContent = 'Scene loaded. Material starts empty.';
+		return true;
+	}
+	const parsed = presets.parse(text);
+	if (!parsed) {
+		$('share-status').textContent = 'Invalid or unsupported scene link or preset. Nothing was changed.';
+		return false;
+	}
+	const items = Array.isArray(parsed) ? parsed : [parsed];
+	let firstId = null;
+	for (const entry of items) {
+		if (fallbackName && entry.name === 'Custom preset') entry.name = fallbackName.slice(0, 60);
+		const saved = presets.register(entry);
+		if (!firstId) firstId = saved.id;
+	}
+	presets.selected = firstId;
+	guiPresetSync();
+	if ($('preset-all').checked) {
+		presets.apply(firstId, 'all');
+		$('share-status').textContent = 'Preset loaded. Material starts empty.';
+	} else {
+		$('share-status').textContent = 'Preset staged in list — choose Composition or Settings.';
+	}
+	return true;
 }
 
 async function guiShareCopy() {
@@ -405,11 +528,7 @@ async function guiShareCopy() {
 
 function guiShareImport(event) {
 	event.preventDefault();
-	if (!share.load($('share-url').value)) {
-		$('share-status').textContent = 'Invalid or unsupported scene link. Nothing was changed.';
-		return;
-	}
-	$('share-status').textContent = 'Scene loaded. Material starts empty.';
+	guiImportText($('share-url').value);
 }
 
 function guiTogglePause() {

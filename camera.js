@@ -2,7 +2,7 @@
 // edit for: fit margins, resolution and camera gestures
 const camera = {
 	x: 0, y: 0, scale: 1, fitScale: 1, width: 1, height: 1, pixelRatio: 1,
-	canvas: null, init: cameraInit, fit: cameraFit, pan: cameraPan, zoomAt: cameraZoomAt,
+	canvas: null, init: cameraInit, fit: cameraFit, fitBounds: cameraFitBounds, pan: cameraPan, zoomAt: cameraZoomAt,
 	screenX: x => (x - camera.x) * camera.scale + camera.width / 2,
 	screenY: y => (y - camera.y) * camera.scale + camera.height / 2,
 	worldX: x => (x - camera.width / 2) / camera.scale + camera.x,
@@ -29,27 +29,29 @@ function cameraResize() {
 	cameraFit();
 }
 
-function cameraFit() {
-	camera.x = 0;
-	camera.y = 0;
-	camera.scale = 1;
-	camera.fitScale = 1;
-	if (!gears.items.length) return;
-	let left = Infinity;
-	let top = Infinity;
-	let right = -Infinity;
-	let bottom = -Infinity;
-	for (const item of gears.items) {
+function cameraFitBounds(items = gears.items) {
+	if (!items.length) return {x: 0, y: 0, scale: 1};
+	let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+	for (const item of items) {
 		const radius = item.outerR ?? item.r;
 		left = Math.min(left, item.x - radius);
 		top = Math.min(top, item.y - radius);
 		right = Math.max(right, item.x + radius);
 		bottom = Math.max(bottom, item.y + radius);
 	}
-	camera.x = (left + right) / 2;
-	camera.y = (top + bottom) / 2;
-	camera.scale = Math.min(camera.width / ((right - left) * 1.16), camera.height / ((bottom - top) * 1.16));
-	camera.fitScale = camera.scale;
+	return {
+		x: (left + right) / 2,
+		y: (top + bottom) / 2,
+		scale: Math.min(camera.width / ((right - left) * 1.16), camera.height / ((bottom - top) * 1.16))
+	};
+}
+
+function cameraFit() {
+	const fit = cameraFitBounds();
+	camera.x = fit.x;
+	camera.y = fit.y;
+	camera.scale = fit.scale;
+	camera.fitScale = fit.scale;
 }
 
 function cameraPan(dx, dy) {

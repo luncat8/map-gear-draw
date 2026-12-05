@@ -63,8 +63,10 @@ getObj().data().action()
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
 	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
-	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
-	share.js — owns versioned scene links, validation and restoration. edit for shared state.
+	preset-io.js — owns compact JS object-literal formatting and eval-free preset parsing. edit for .js/clipboard syntax.
+	presets.js — owns built-in presets, partial/full scene loading and random settings. edit for catalog and preset apply.
+	gui.js — owns settings DOM, preset bar and scene actions. edit for panel/bindings.
+	share.js — owns readable diff scene links, validation and restoration. edit for URL diff parameters.
 	style.css — owns responsive workspace styling. edit for visual layout.
 	prototypes/brush-lab/ — isolated brush GUI studies; model.js owns universal presets/timelines, editor.js owns controls, stage.js owns playground, main.js owns boot.
 	prototypes/brush-shapes/ — Atelier direct-edit studies; profiles.js owns geometry, plot.js owns SVG gestures, editor.js owns shell, main.js owns boot; reuses brush-lab model/stage/style.
@@ -140,8 +142,7 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md tracks implemented subjects. Core visuals, particles and sound.1/2 are implemented.
-Next: device listening/tuning; GPU acceleration remains deferred.
+plan-roadmap.md tracks implemented subjects (core visuals, particles, sound.1/2, color.1, preset.1). Next: device listening/tuning; GPU deferred.
 
 ## housekeeping
 

@@ -28,13 +28,29 @@ async function check(browser, viewport) {
 	const link = await page.evaluate(() => share.url());
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
 	assert.equal(await page.locator('#setting-placement').inputValue(), 'dense');
-	const oldLink = await page.evaluate(() => {
-		const data = share.snapshot();
-		delete data.settings.gears.placement;
-		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-	});
-	assert.equal(await page.evaluate(link => share.load(link), oldLink), true);
+	assert.equal(await page.evaluate(() => share.load('#place=classic')), true);
 	assert.equal(await page.locator('#setting-placement').inputValue(), 'classic');
+	await page.locator('#preset-all').uncheck();
+	const aligned = await page.evaluate(() => {
+		const cBtn = $('preset-load-composition').getBoundingClientRect();
+		const sBtn = $('preset-load-settings').getBoundingClientRect();
+		const cTab = document.querySelector('[data-panel="composition"]').getBoundingClientRect();
+		const sTab = document.querySelector('[data-panel="settings"]').getBoundingClientRect();
+		return Math.abs(cBtn.left - cTab.left) <= 2 && Math.abs(sBtn.left - sTab.left) <= 2 && cBtn.bottom <= cTab.top;
+	});
+	assert.equal(aligned, true, 'partial preset load buttons align directly above Composition and Settings tabs');
+	const seedBefore = await page.evaluate(() => gears.seed);
+	await page.selectOption('#preset-select', 'color-swap');
+	assert.equal(await page.evaluate(() => gears.seed), seedBefore, 'selecting preset with Load all unchecked waits for partial button');
+	await page.locator('#preset-load-settings').click();
+	assert.deepEqual(await page.evaluate(() => [gears.seed, ink.redistMode, ink.gearColor]), [seedBefore, 'swap', true]);
+	await page.locator('#preset-all').check();
+	await page.selectOption('#preset-select', 'base');
+	assert.equal(await page.evaluate(() => gears.seed), 34821);
+	await page.locator('[data-panel="settings"]').click();
+	await page.locator('#random-settings').click();
+	assert.equal(await page.evaluate(() => gears.seed), 34821, 'Random settings preserves current composition');
+	await page.selectOption('#preset-select', 'base');
 	await page.locator('[data-panel="settings"]').click();
 	await page.locator('#glass-surface').uncheck();
 	assert.equal(await page.evaluate(() => render.glass), false);
