@@ -558,3 +558,33 @@ test('equal-sum color swaps mark both surfaces dirty and missed recolor samples 
 	ink.gearColor = false;
 	ink.recolorRate = 0.25;
 });
+
+test('random removal has a half-life, preserves surviving texels and updates totals', () => {
+	const [item] = layout(gear());
+	ink.fadeRandomHalfLife = 1;
+	ink.fill(item, {rgb: [0.4, 0.8, 0.2]});
+	const surface = ink.surfaces.get(item);
+	const before = surface.data.slice();
+	const start = sum(item);
+	const random = Math.random;
+	let state = 7123;
+	try {
+		Math.random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+		ink.step(0);
+		assert.equal(sum(item), start);
+		for (let i = 0; i < 30; i++) ink.step(1 / 30 + 1e-9);
+		assert.ok(Math.abs(sum(item) / start - 0.5) < 0.03);
+		for (let i = 0; i < before.length; i += 3) {
+			const retained = surface.data[i] !== 0;
+			for (let c = 0; c < 3; c++) assert.equal(surface.data[i + c], retained ? before[i + c] : 0);
+		}
+		close(surface.total, sum(item), 'random fade total');
+		ink.fadeRandomHalfLife = 0.05;
+		for (let i = 0; i < 90; i++) ink.step(1 / 30);
+		assert.equal(surface.total, 0);
+		assert.equal(sum(item), 0);
+	} finally {
+		Math.random = random;
+		ink.fadeRandomHalfLife = 0;
+	}
+});

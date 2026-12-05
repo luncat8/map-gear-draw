@@ -411,3 +411,25 @@ test('gear color recolors carried particles: full color, keep brightness clamps,
 	Object.assign(ink, {gearColor: false, recolorKeep: false});
 	gears.setTint(tinted, null);
 });
+
+test('random removal independently clears about half the particles per half-life', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.mass = false;
+	p.friction = false;
+	p.combine = true;
+	ink.fadeRandomHalfLife = 1;
+	try {
+		for (let i = 0; i < 800; i++) spawn((i % 40) * 10 - 200, Math.floor(i / 40) * 10 - 100, 0, brush);
+		p.step(0);
+		assert.equal(p.count, 800);
+		for (let i = 0; i < 10; i++) p.step(0.1);
+		assert.ok(p.count > 340 && p.count < 460, `remaining particles: ${p.count}`);
+		assert.ok(Array.from(p.r.subarray(0, p.count)).every(value => value === brush.rgb[0]), 'removal does not combine survivors');
+		ink.fadeRandomHalfLife = 0;
+		const remaining = p.count;
+		p.step(0.1);
+		assert.equal(p.count, remaining);
+	} finally {
+		ink.fadeRandomHalfLife = 0;
+	}
+});

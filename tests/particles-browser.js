@@ -19,6 +19,8 @@ async function check(browser, viewport) {
 	const dormant = await page.evaluate(() => ink.surfaces.get(gears.items[0]).total);
 	await page.selectOption('#setting-mode', 'free');
 	assert.equal(await page.locator('#setting-transferRate').isDisabled(), true);
+	assert.equal(await page.locator('#setting-fadeRandomHalfLife').isDisabled(), false);
+	assert.equal(await page.locator('#setting-fadeHalfLife').isDisabled(), true);
 	assert.equal(await page.locator('#setting-layers').isDisabled(), false);
 	const suggested = await page.evaluate(() => ({limit: particles.limit, ms: particles.calibrationMs}));
 	assert.ok(suggested.limit >= 500 && suggested.limit <= 4000);

@@ -28,6 +28,7 @@ const shareParams = [
 	['redist', 'ink', 'redistMode', 'str'],
 	['transfer', 'ink', 'transferRate', 'num'],
 	['fade', 'ink', 'fadeHalfLife', 'num'],
+	['fadeRandom', 'ink', 'fadeRandomHalfLife', 'num'],
 	['mix', 'ink', 'brushMix', 'str'],
 	['cap', 'ink', 'brushCap', 'bool'],
 	['trickle', 'ink', 'rimTrickle', 'bool'],
@@ -70,7 +71,7 @@ function shareSnapshot() {
 		settings: {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
-			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true,
+			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, fadeRandomHalfLife: ink.fadeRandomHalfLife ?? 0, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true,
 				gearColor: ink.gearColor === true, recolorRate: ink.recolorRate ?? 0.25, recolorKeep: ink.recolorKeep === true},
 			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp, limit: particles.limit, lifetime: particles.lifetime, combine: particles.combine, recycle: particles.recycle},
 			sound: {volume: sound.volume, instrument: sound.instrument},
@@ -286,7 +287,7 @@ function shareValid(data) {
 	if (s.particles !== undefined && !shareParticlesValid(s.particles)) return false;
 	const r = s.render, i = s.ink, simSettings = s.sim, t = s.tools;
 	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || (r.fillFlash !== undefined && typeof r.fillFlash !== 'boolean') || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
-	if (!['empty', 'level', 'swap'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 4) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
+	if (!['empty', 'level', 'swap'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 7) || (i.fadeRandomHalfLife !== undefined && !shareNumber(i.fadeRandomHalfLife, 0, 7)) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
 	if (!(i.rimTrickle === undefined || typeof i.rimTrickle === 'boolean')) return false;
 	if (!shareGearColorValid(i)) return false;
 	if (!shareNumber(simSettings.timeScale, 0, 8) || !shareNumber(simSettings.resumeScale, 0.01, 8)) return false;

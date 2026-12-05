@@ -113,13 +113,14 @@ function guiInit() {
 		['profile-controls', gears, 'toothModule', 'Tooth module · px', 2, 12, 0.5, 'profile'],
 		['profile-controls', gears, 'toothAngle', 'Tooth angle · deg', 15, 60, 1, 'profile'],
 		['brush-controls', tools, 'size', 'Brush size', 8, 160, 1, 'paint'],
-		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.2, 0.001, 'paint'],
+		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.4, 0.001, 'paint'],
 		['sound-controls', sound, 'volume', 'Sound volume', 0, 1, 0.01, ''],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
 		['particle-controls', particles, 'limit', 'Particle limit', 100, 20000, 100, ''],
 		['particle-controls', particles, 'lifetime', 'Lifetime · s (0 = unlimited)', 0, 120, 1, ''],
 		['particle-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 100, 1, ''],
-		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 4, 0.5, 'ink'],
+		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 7, 0.5, 'ink'],
+		['ink-controls', ink, 'fadeRandomHalfLife', 'Random removal half-life · s (0 = off)', 0, 7, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
 		['gear-color-controls', ink, 'recolorRate', 'Recolor rate · /s', 0.01, 2, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion'],
@@ -389,7 +390,7 @@ function guiRefresh() {
 	$('setting-placement').value = gears.placement;
 	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
-	for (const key of ['fadeHalfLife', 'transferRate', 'recolorRate']) guiSetRange(key, ink[key]);
+	for (const key of ['fadeHalfLife', 'fadeRandomHalfLife', 'transferRate', 'recolorRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
 	guiSetRange('volume', sound.volume);
 	$('setting-instrument').value = sound.instrument;

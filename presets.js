@@ -16,7 +16,7 @@ const presetBase = {
 	settings: {
 		gears: {profile: 'flat', toothModule: 6, toothAngle: 20, speedAvg: 0.35, speedSpread: 0.8},
 		particles: {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12, limit: 2000, lifetime: 20, combine: false, recycle: true},
-		ink: {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false, gearColor: false, recolorRate: 0.25, recolorKeep: false},
+		ink: {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false, gearColor: false, recolorRate: 0.25, recolorKeep: false},
 		render: {glass: true, notch: true, fillFlash: false, links: 'rims', toneMap: 'hue', exposure: 1.6},
 		sound: {volume: 0.6, instrument: 'mechanical'},
 		sim: {timeScale: 1, resumeScale: 1},
@@ -43,8 +43,50 @@ function presetLiving(slot, x, y, target, overrides = {}) {
 	};
 }
 
+const presetCustomGears = [
+	[1, 0, 0, 100.699399, 0.326523, 0.824423, 0, 0, 0, 0.561891, 1, null],
+	[2, 1.189613, -140.97414, 40.27976, 1.498414, -2.061057, 1, 0, 0, -0.593334, 1, 'connected'],
+	[13, 1.189613, -140.97414, 17.090417, 0.727704, -2.061057, 2, 0, 1, -0.959245, 1, 'concentric'],
+	[3, -15.125891, 140.165369, 40.27976, 2.627371, -2.061057, 1, 0, 0, -0.02357, 1, 'connected'],
+	[4, 140.655458, 9.548054, 40.27976, 0.973857, -2.061057, 1, 0, 0, 0.232164, -1, 'connected'],
+	[5, -135.186237, 39.997557, 40.27976, -1.827102, -2.061057, 1, 0, 0, 0.105277, 1, 'connected'],
+	[12, -135.186237, 39.997557, 17.332252, 1.18516, -2.061057, 5, 0, 1, -0.333416, -1, 'concentric'],
+	[6, -137.264609, -40.535148, 40.27976, -2.526668, 2.061057, 5, 0, 0, -0.430975, -1, 'connected'],
+	[14, -137.264609, -40.535148, 21.291927, -2.196585, 2.061057, 6, 0, 1, -0.318528, 1, 'concentric'],
+	[7, -233.690878, -151.558763, 87.930102, 1.33589, -0.326123, 0, 1, 0, -0.583625, -1, null],
+	[8, -104.235238, -175.612264, 43.741207, -1.518915, 0.655584, 7, 1, 0, 0.132806, -1, 'connected'],
+	[9, 75.839542, 118.842279, 40.27976, 2.668679, -2.061057, 1, 0, 0, -0.794862, -1, 'connected'],
+	[11, 75.839542, 118.842279, 17.853861, 2.434673, -2.061057, 9, 0, 1, 0.249331, -1, 'concentric'],
+	[10, -95.256651, 106.214777, 37.04483, -1.978509, 2.241038, 5, 0, 0, 0.46184, 1, 'connected'],
+	[15, 181.757437, -8.231004, 49.718528, 0.578934, -0.789879, 0, 2, 0, 0.48248, -1, null],
+	[16, 179.674129, -63.715494, 73.118575, -2.03989, 0.568247, 0, 3, 0, -0.027018, 1, null],
+	[17, -36.372529, 169.193804, 28.952234, 1.574591, -0.252613, 0, 4, 0, -0.752615, -1, null],
+	[18, 85.270699, 155.391702, 34.183984, -2.58465, 0.433592, 0, 5, 0, -0.33657, 1, null],
+	[19, -255.726595, -59.25723, 52.219726, 1.696938, -0.251638, 0, 6, 0, -0.531591, -1, null],
+	[20, 25.014968, -213.693868, 74.600086, -1.561808, -0.411766, 0, 7, 0, -0.720752, -1, null],
+	[21, 90.623159, 40.990689, 35.956841, 3.061206, 0.876145, 0, 8, 0, 0.680792, 1, null],
+	[22, -259.631029, -214.648491, 66.819785, -2.192198, -0.369383, 0, 9, 0, -0.484177, -1, null]
+].map(([id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind]) =>
+	({id, x, y, r, teeth: 0, angle, omega, parent, group, depth, speedFactor, speedSign, kind, tint: null}));
+
 const presetBuiltins = [
 	presetBase,
+	{
+		id: 'custom-1', name: 'Custom #1', builtin: true,
+		composition: {seed: 62041, placement: 'dense', grouping: 0.8, countConnected: 8, countConcentric: 4, countOverlapped: 8, radiusAvg: 90, radiusSpread: 0.6,
+			gears: {profile: 'flat', toothModule: 6, toothAngle: 22, items: presetCustomGears,
+				drivers: [1, 7, 15, 16, 17, 18, 19, 20, 21, 22], actual: {connected: 8, overlapped: 8, concentric: 4}},
+			camera: {x: 105.151743, y: -113.769912, scale: 1.030211},
+			living: [
+				presetLiving(2, 52, 0, 1, {flow: 0.035}),
+				presetLiving(4, -50.212287, 34.307334, 1),
+				presetLiving(1, 67.01037, -189.42219, null, {size: 30, flow: 0.136, timeline: {segments: [{duration: 744, sizeStart: 25, sizeEnd: 25, color: 1}, {duration: 1456, sizeStart: 25, sizeEnd: 44, color: null}]}}),
+				presetLiving(2, -294.766499, -122.311843, null, {timeline: {segments: [{duration: 730, sizeStart: 5, sizeEnd: 35, color: 2}, {duration: 770, sizeStart: 35, sizeEnd: 80, color: 2}]}})
+			]},
+		settings: {gears: {profile: 'flat', toothModule: 6, toothAngle: 20, speedAvg: 0.58, speedSpread: 0.75},
+			ink: {redistMode: 'swap', transferRate: 0.19, fadeHalfLife: 0, brushMix: 'add', brushCap: false, rimTrickle: true},
+			render: {toneMap: 'reinhard', exposure: 1.85}, tools: {active: 'move', slot: 2}}
+	},
 	{
 		id: 'teeth-trickle', name: 'Toothed rim trickle', builtin: true,
 		composition: {seed: 18427, placement: 'dense', grouping: 0.85, countConnected: 11, countConcentric: 3, countOverlapped: 2, radiusAvg: 84, radiusSpread: 0.5,
@@ -309,7 +351,7 @@ function presetApplySettingsData(set, keepGears) {
 	sound.setInstrument(set.sound.instrument);
 	Object.assign(render, {glass: set.render.glass, notch: set.render.notch, fillFlash: set.render.fillFlash === true,
 		links: set.render.links, toneMap: set.render.toneMap, exposure: set.render.exposure});
-	Object.assign(ink, {redistMode: set.ink.redistMode, transferRate: set.ink.transferRate, fadeHalfLife: set.ink.fadeHalfLife,
+	Object.assign(ink, {redistMode: set.ink.redistMode, transferRate: set.ink.transferRate, fadeHalfLife: set.ink.fadeHalfLife, fadeRandomHalfLife: set.ink.fadeRandomHalfLife ?? 0,
 		brushMix: set.ink.brushMix, brushCap: set.ink.brushCap, rimTrickle: set.ink.rimTrickle === true,
 		gearColor: set.ink.gearColor === true, recolorRate: set.ink.recolorRate ?? 0.25, recolorKeep: set.ink.recolorKeep === true});
 	particles.layers = set.particles.layers;
@@ -491,7 +533,7 @@ const presets = {
 	base: presetBase,
 	list: presetBuiltins.map(item => item === presetBase ? item : presetMergeDefaults(item)),
 	selected: 'base',
-	customSeq: 0,
+	customSeq: 1,
 	find(id) { return presets.list.find(item => item.id === id) || null; },
 	buildGears: presetBuildGears,
 	toScene: presetToScene,
@@ -504,7 +546,8 @@ const presets = {
 	parse: presetParse,
 	capture(name) {
 		const scene = presetShareRef().snapshot();
-		const label = name || `Custom #${++presets.customSeq}`;
+		const label = name || `Custom #${presets.customSeq + 1}`;
+		presets.customSeq++;
 		return presetFromScene(scene, label, `custom-${presets.customSeq}`);
 	},
 	register(raw, fallbackName = '') {

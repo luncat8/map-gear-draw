@@ -7,7 +7,7 @@ const inkRimRate = 0.15;
 const inkRecolorFloor = 0.03;
 const ink = {
 	tex: 160, surfaces: new Map(),
-	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false,
+	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false,
 	gearColor: false, recolorRate: 0.25, recolorKeep: false,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
@@ -253,8 +253,8 @@ function inkStep(dt) {
 }
 
 function inkFade() {
-	if (!(ink.fadeHalfLife > 0)) return;
-	const factor = Math.exp(-Math.LN2 / (30 * ink.fadeHalfLife));
+	if (!(ink.fadeHalfLife > 0) && !(ink.fadeRandomHalfLife > 0)) return;
+	const factor = ink.fadeHalfLife > 0 ? Math.exp(-Math.LN2 / (30 * ink.fadeHalfLife)) : 1;
 	const items = gears.items;
 	for (let i = 0; i < items.length; i++) {
 		const surface = ink.surfaces.get(items[i]);
@@ -263,14 +263,38 @@ function inkFade() {
 }
 
 function inkFadeSurface(surface, factor = ink.fadeHalfLife > 0 ? Math.exp(-Math.LN2 / (30 * ink.fadeHalfLife)) : 1) {
-	if (factor === 1 || surface.total === 0) return;
-	surface.total *= factor;
-	// Flush to exact zero so the empty-gear rule re-arms instead of chasing denormals.
-	if (surface.total < 1e-4) {
-		surface.data.fill(0);
-		surface.total = 0;
-	} else for (let j = 0; j < surface.data.length; j++) surface.data[j] *= factor;
-	surface.dirty = true;
+	if (surface.total === 0) return;
+	let changed = false;
+	if (factor !== 1) {
+		surface.total *= factor;
+		if (surface.total < 1e-4) {
+			surface.data.fill(0);
+			surface.total = 0;
+		} else for (let j = 0; j < surface.data.length; j++) surface.data[j] *= factor;
+		changed = true;
+	}
+	if (ink.fadeRandomHalfLife > 0 && surface.total > 0) {
+		const logSurvival = -Math.LN2 / (30 * ink.fadeRandomHalfLife);
+		const data = surface.data;
+		let texel = -1;
+		while (true) {
+			texel += 1 + Math.floor(Math.log(1 - Math.random()) / logSurvival);
+			const j = texel * 3;
+			if (j >= data.length) break;
+			const removed = data[j] + data[j + 1] + data[j + 2];
+			if (!removed) continue;
+			data[j] = data[j + 1] = data[j + 2] = 0;
+			surface.total -= removed;
+			changed = true;
+		}
+		// Float32 storage can drift from the running sum after many removals.
+		if (surface.total < 0.01) {
+			let total = 0;
+			for (let j = 0; j < data.length; j++) total += data[j];
+			surface.total = total;
+		}
+	}
+	if (changed) surface.dirty = true;
 }
 
 // uniform texel samples: each painted texel converts with probability recolorRate per second,

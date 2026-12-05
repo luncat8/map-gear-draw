@@ -399,6 +399,12 @@ function particlesContacts() {
 function particlesStep(dt) {
 	if (particles.mode === 'off' || !(dt > 0) || !particles.count) return;
 	if (ink.gearColor) particlesRecolor(dt, ink.recolorRate, ink.recolorKeep);
+	if (ink.fadeRandomHalfLife > 0) {
+		const chance = 1 - Math.exp(-Math.LN2 * Math.min(dt, 0.4) / ink.fadeRandomHalfLife);
+		for (let i = particles.count - 1; i >= 0; i--) {
+			if (Math.random() < chance) particlesRemove(i);
+		}
+	}
 	particleHashDirty = true;
 	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
 	const h = Math.min(dt, 0.4) / steps;

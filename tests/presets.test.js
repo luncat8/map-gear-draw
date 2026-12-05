@@ -70,7 +70,10 @@ test('all built-in presets validate, phase-align toothed trains and place Living
 			}
 		}
 		for (const source of tools.sources) {
-			assert.ok(source.target, `${entry.id} Living brush resolves target gear`);
+			if (!source.target) {
+				assert.equal(entry.id, 'custom-1', 'only Custom #1 has world-space Living brushes');
+				continue;
+			}
 			assert.ok(Math.hypot(source.x - source.target.x, source.y - source.target.y) <= source.target.r, `${entry.id} Living brush sits inside target gear`);
 		}
 	}
@@ -230,4 +233,31 @@ test('partial Composition and Settings loads update only their half and Random s
 	} finally {
 		Math.random = origRandom;
 	}
+});
+
+test('Custom #1 retains its saved scene and new fade settings round-trip', () => {
+	const preset = presets.find('custom-1');
+	const scene = presets.toScene(preset);
+	assert.equal(scene.gears.items.length, 22);
+	assert.deepEqual(scene.gears.drivers, [1, 7, 15, 16, 17, 18, 19, 20, 21, 22]);
+	assert.equal(scene.gears.toothAngle, 22);
+	assert.equal(scene.settings.gears.toothAngle, 20);
+	assert.deepEqual(scene.living.map(source => source.target), [1, 1, null, null]);
+	assert.equal(scene.living[2].flow, 0.136);
+	assert.equal(presets.apply('custom-1', 'all'), true);
+	assert.equal(gears.items.length, 22);
+	assert.deepEqual(tools.sources.map(source => source.target?.id ?? null), [1, 1, null, null]);
+	assert.equal(ink.redistMode, 'swap');
+	ink.fadeHalfLife = 7;
+	ink.fadeRandomHalfLife = 7;
+	tools.slots[2].flow = 0.4;
+	const captured = presets.capture('New scene');
+	assert.notEqual(captured.id, 'custom-1');
+	assert.equal(presets.parse(presets.format(captured)).settings.ink.fadeRandomHalfLife, 7);
+	const current = share.snapshot();
+	assert.equal(shareValid(current), true);
+	assert.deepEqual(share.parse(share.url(current)), current);
+	assert.equal(share.parse('#fadeRandom=8'), null);
+	assert.equal(presets.apply('base', 'settings'), true);
+	assert.equal(ink.fadeRandomHalfLife, 0);
 });

@@ -48,6 +48,9 @@ async function check(browser, viewport) {
 	await page.selectOption('#preset-select', 'base');
 	assert.equal(await page.evaluate(() => gears.seed), 34821);
 	await page.locator('[data-panel="settings"]').click();
+	assert.equal(await page.locator('#setting-flow').getAttribute('max'), '0.4');
+	assert.equal(await page.locator('#setting-fadeHalfLife').getAttribute('max'), '7');
+	assert.equal(await page.locator('#setting-fadeRandomHalfLife').getAttribute('max'), '7');
 	await page.locator('#random-settings').click();
 	assert.equal(await page.evaluate(() => gears.seed), 34821, 'Random settings preserves current composition');
 	await page.selectOption('#preset-select', 'base');
