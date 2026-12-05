@@ -18,6 +18,7 @@
 	<script defer src="simulation.js"></script>
 	<script defer src="preset-io.js"></script>
 	<script defer src="presets.js"></script>
+	<script defer src="preset-diff.js"></script>
 	<script defer src="gui.js"></script>
 	<script defer src="share.js"></script>
 	<script defer src="main.js"></script>
@@ -61,6 +62,11 @@
 						<button id="preset-load-file" type="button" title="Load preset from a .js file">Load .js</button>
 						<button id="preset-copy" type="button" title="Copy whole preset as a JS object">Copy JS</button>
 						<button id="preset-paste" type="button" title="Load preset from clipboard JS object or URL">Paste</button>
+					</div>
+					<p class="field-hint">Skip previous to set a baseline, edit parameters, then copy only the difference for chat. Rotation, ink and tool selection are ignored.</p>
+					<div class="share-actions">
+						<button id="preset-diff-baseline" type="button" title="Remember current parameters and skip all earlier changes">Skip previous</button>
+						<button id="preset-diff-copy" type="button" disabled title="Copy changed parameter paths and new values, not a loadable preset">Copy difference</button>
 					</div>
 					<input id="preset-file" type="file" accept=".js,.txt" hidden>
 					<form id="share-form">

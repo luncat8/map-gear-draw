@@ -261,3 +261,93 @@ test('Custom #1 retains its saved scene and new fade settings round-trip', () =>
 	assert.equal(presets.apply('base', 'settings'), true);
 	assert.equal(ink.fadeRandomHalfLife, 0);
 });
+
+
+test('reference builds, capture and share preserve live containers, material and source targets', () => {
+	presets.apply('teeth-trickle', 'all');
+	const item = gears.items[0];
+	ink.fill(item, tools.slots[0]);
+	tools.placeSource(item.x, item.y, item);
+	input.selected = item;
+	gears.items[0].angle += Math.PI * 4;
+	gears.configure('profile', 'sine');
+	const refs = [gears.items, gears.edges, gears.groups, gears.actual, ink.surfaces, tools.sources, tools.sources.at(-1).target];
+	const scene = share.snapshot();
+	const surface = ink.surfaces.get(item);
+	assert.ok(surface);
+	const material = surface.data.slice();
+	const edges = gears.edges.slice();
+	const groups = gears.groups.slice();
+	for (const action of [() => presets.buildGears(presets.toScene('base').settings.gears), () => presets.capture(), () => share.url()]) {
+		action();
+		assert.deepEqual(share.snapshot(), scene, 'export does not regenerate or change the scene');
+		const current = [gears.items, gears.edges, gears.groups, gears.actual, ink.surfaces, tools.sources, tools.sources.at(-1).target];
+		current.forEach((value, index) => assert.equal(value, refs[index]));
+		assert.deepEqual(gears.edges, edges);
+		assert.deepEqual(gears.groups, groups);
+		assert.equal(input.selected, item);
+		assert.deepEqual(surface.data, material);
+	}
+});
+
+test('temporary reference generation restores the live scene even if generation fails', () => {
+	presets.apply('base', 'all');
+	const refs = [gears.items, gears.edges, gears.groups, gears.actual];
+	const before = share.snapshot();
+	const regenerate = gears.regenerate;
+	try {
+		gears.regenerate = () => { gears.items.length = 0; gears.edges.length = 0; throw new Error('generation failed'); };
+		assert.throws(() => presets.buildGears(before.settings.gears), /generation failed/);
+	} finally {
+		gears.regenerate = regenerate;
+	}
+	[gears.items, gears.edges, gears.groups, gears.actual].forEach((value, index) => assert.equal(value, refs[index]));
+	assert.deepEqual(share.snapshot(), before);
+});
+
+test('parameter differences capture only edited values and keep the baseline until reset', () => {
+	const {presetDiff} = require('../preset-diff');
+	presets.apply('base', 'all');
+	assert.equal(presetDiff.changes(), null);
+	presetDiff.remember();
+	gears.step(1);
+	tools.elapsed += 1000;
+	tools.active = 'move';
+	tools.slot = 1;
+	assert.deepEqual(presetDiff.changes(), {}, 'rotation, elapsed time and tool selection are ignored');
+	tools.slots[1].timeline.segments[0].duration = 999;
+	const expected = {'settings.tools.slots[1].timeline.segments[0].duration': 999};
+	assert.deepEqual(presetDiff.changes(), expected);
+	assert.deepEqual(presetDiff.changes(), expected, 'copying does not advance the baseline');
+	ink.transferRate = 0.2;
+	assert.deepEqual(presetDiff.changes(), {...expected, 'settings.ink.transferRate': 0.2});
+	presetDiff.remember();
+	assert.deepEqual(presetDiff.changes(), {});
+	tools.slots[1].timeline.segments[1].color = 1;
+	presetDiff.remember();
+	tools.slots[1].timeline.segments[1].color = null;
+	assert.deepEqual(presetDiff.changes(), {'settings.tools.slots[1].timeline.segments[1].color': null});
+});
+
+test('blue default envelope matches tool defaults without changing its other parameters', () => {
+	const {toolsDefaultSlots} = require('../tools');
+	const blue = presets.base.settings.tools.slots[1];
+	const {rgb, ...defaultBlue} = toolsDefaultSlots()[1];
+	assert.deepEqual(blue, defaultBlue);
+	assert.deepEqual(blue.timeline.segments, [
+		{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1},
+		{duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}
+	]);
+	assert.equal(blue.flow, 0.025);
+	assert.equal(blue.size, 44);
+});
+
+
+test('path differences keep additions, null colors and resized or removed collections unambiguous', () => {
+	const {presetDiffValues} = require('../preset-diff');
+	assert.deepEqual(presetDiffValues({living: [1, 2]}, {living: []}), {living: []});
+	assert.deepEqual(presetDiffValues({living: []}, {living: [{size: 12}]}), {living: [{size: 12}]});
+	assert.deepEqual(presetDiffValues({gears: {cycles: [1], items: []}}, {gears: {items: []}}), {gears: {items: []}});
+	assert.deepEqual(presetDiffValues({camera: {x: 0}}, {camera: {x: 4}}), {'camera.x': 4});
+	assert.deepEqual(presetDiffValues({segments: [{color: 1}]}, {segments: [{color: null}]}), {'segments[0].color': null});
+});

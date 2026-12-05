@@ -348,7 +348,7 @@ async function checkLiving(browser, url, mobile) {
 	await page.mouse.click(markerAgain.x, markerAgain.y);
 	await page.locator('#auto-flow').click();
 	assert.equal(await page.evaluate(() => tools.autoFlow), true);
-	assert.equal(await page.locator('#setting-flow').getAttribute('max'), '0.2');
+	assert.equal(await page.locator('#setting-flow').getAttribute('max'), '0.4');
 	assert.equal(await page.locator('#brush-cap').isChecked(), true);
 	await page.locator('#brush-mix').selectOption('cover');
 	assert.equal(await page.evaluate(() => ink.brushMix), 'cover');

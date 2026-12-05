@@ -153,3 +153,12 @@ texel was sampled is flaky.
 - Live `item.tint` is a `Float32Array` in `[0..1]` paired with `item.tintStyle`, whereas `gears.snapshot()` serializes `[0..255]` integers. Always apply preset tints via `gears.setTint(item, rgb.map(c => c / 255))`, never raw assignment.
 - Never parse URL diff fragments with `URLSearchParams`: it decodes `+` as space and corrupts values like `links=rims+axes`. Split on `&`/`=` and use `decodeURIComponent`.
 
+
+
+## Temporary gear generation must replace containers, not restore their aliases
+
+`gears.regenerate()` clears `items`, `edges`, `groups` and `actual` in place. A reference-layout probe
+must install temporary containers before regeneration and restore the original references in
+`finally`. Saving array references alone restores already-mutated containers, invalidating ink maps,
+selected gears and Living targets. The mechanical connection container is `edges`, not `links` or
+`cycles`; cycles are derived by `gears.snapshot()`. See `presetBuildGears` and export-preservation tests.

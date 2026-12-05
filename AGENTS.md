@@ -63,6 +63,7 @@ getObj().data().action()
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
 	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
+	preset-diff.js — owns parameter baselines and path/value differences for chat. edit for diff capture and filtering.
 	preset-io.js — owns compact JS object-literal formatting and eval-free preset parsing. edit for .js/clipboard syntax.
 	presets.js — owns built-in presets, partial/full scene loading and random settings. edit for catalog and preset apply.
 	gui.js — owns settings DOM, preset bar and scene actions. edit for panel/bindings.

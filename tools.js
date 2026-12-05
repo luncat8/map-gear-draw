@@ -21,7 +21,7 @@ const tools = {
 // so initial state is repeatable and simple; reroll replaces all six with randomized shapes
 const toolsSlotDefaults = [
 	{size: 40, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}, {duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}]},
-	{size: 44, flow: 0.025, falloff: 'flat', animate: true, segments: [{duration: 400, sizeStart: 44, sizeEnd: 44, color: 1}, {duration: 400, sizeStart: 44, sizeEnd: 44, color: null}]},
+	{size: 44, flow: 0.025, falloff: 'flat', animate: true, segments: [{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1}, {duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}]},
 	{size: 46, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]},
 	{size: 45, flow: 0.02, falloff: 'cone', animate: true, segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]},
 	{size: 45, flow: 0.025, falloff: 'flat', animate: true, segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]},

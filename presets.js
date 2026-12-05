@@ -24,7 +24,7 @@ const presetBase = {
 			active: 'brush', slot: 0, autoFlow: true, palette: presetPalette.slice(),
 			slots: [
 				{size: 40, flow: 0.02, falloff: 'cone', animate: true, color: '#3dff9a', timeline: {segments: [{duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}, {duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}]}},
-				{size: 44, flow: 0.025, falloff: 'flat', animate: true, color: '#3d9aff', timeline: {segments: [{duration: 400, sizeStart: 44, sizeEnd: 44, color: 1}, {duration: 400, sizeStart: 44, sizeEnd: 44, color: null}]}},
+				{size: 44, flow: 0.025, falloff: 'flat', animate: true, color: '#3d9aff', timeline: {segments: [{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1}, {duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}]}},
 				{size: 46, flow: 0.02, falloff: 'cone', animate: true, color: '#ff5a3d', timeline: {segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]}},
 				{size: 45, flow: 0.02, falloff: 'cone', animate: true, color: '#ffd23d', timeline: {segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]}},
 				{size: 45, flow: 0.025, falloff: 'flat', animate: true, color: '#c93dff', timeline: {segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]}},
@@ -211,7 +211,7 @@ function presetBuildGears(gearConfig, tints = null) {
 		placement: gears.placement, profile: gears.profile,
 		activeProfile: gears.activeProfile, activeModule: gears.activeModule, activeAngle: gears.activeAngle,
 		applyPending: gears.applyPending, items: gears.items, groups: gears.groups,
-		links: gears.links, cycles: gears.cycles, actual: {...gears.actual}, onGroupMoved: gears.onGroupMoved
+		edges: gears.edges, actual: gears.actual, onGroupMoved: gears.onGroupMoved
 	};
 	for (const key of Object.keys(gearRanges)) saved[key] = gears[key];
 	const gearSettings = {...presetBase.composition, ...presetBase.settings.gears, ...gearConfig};
@@ -220,6 +220,11 @@ function presetBuildGears(gearConfig, tints = null) {
 	try {
 		if (hadInk) ink.tex = 1;
 		else globalThis.ink = {tex: 1};
+		// Regeneration clears these containers in place; never lend it the live scene.
+		gears.items = [];
+		gears.edges = [];
+		gears.groups = [];
+		gears.actual = {connected: 0, overlapped: 0, concentric: 0};
 		gears.onGroupMoved = null;
 		gears.profile = gearSettings.profile;
 		gears.placement = gearSettings.placement ?? 'dense';

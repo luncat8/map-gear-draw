@@ -215,6 +215,8 @@ function guiInit() {
 	$('preset-load-file').addEventListener('click', () => $('preset-file').click());
 	$('preset-file').addEventListener('change', guiPresetLoadFile);
 	$('preset-copy').addEventListener('click', guiPresetCopy);
+	$('preset-diff-baseline').addEventListener('click', guiPresetDiffBaseline);
+	$('preset-diff-copy').addEventListener('click', guiPresetDiffCopy);
 	$('preset-paste').addEventListener('click', guiPresetPaste);
 	$('share-copy').addEventListener('click', guiShareCopy);
 	$('share-form').addEventListener('submit', guiShareImport);
@@ -461,17 +463,35 @@ async function guiPresetLoadFile(event) {
 }
 
 async function guiPresetCopy() {
-	const text = presets.format(presets.capture());
+	await guiCopyText(presets.format(presets.capture()), 'Preset JS object');
+}
+
+function guiPresetDiffBaseline() {
+	presetDiff.remember();
+	$('preset-diff-copy').disabled = false;
+	$('share-status').textContent = 'Baseline set. Earlier changes skipped. Edit parameters, then Copy difference.';
+}
+
+async function guiPresetDiffCopy() {
+	const difference = presetDiff.changes();
+	if (!difference || !Object.keys(difference).length) {
+		$('share-status').textContent = difference ? 'No parameter changes since baseline.' : 'Click Skip previous to set a baseline first.';
+		return;
+	}
+	await guiCopyText(JSON.stringify(difference, null, '\t'), 'Parameter difference');
+}
+
+async function guiCopyText(text, label) {
 	try {
 		if (!navigator.clipboard) throw new Error('Clipboard unavailable');
 		await navigator.clipboard.writeText(text);
-		$('share-status').textContent = 'Preset JS object copied to clipboard.';
+		$('share-status').textContent = `${label} copied to clipboard.`;
 	} catch {
 		const field = $('share-url');
 		field.value = text;
 		field.focus();
 		field.select();
-		$('share-status').textContent = 'Select and copy the JS preset object above.';
+		$('share-status').textContent = `Select and copy the ${label.toLowerCase()} above.`;
 	}
 }
 
