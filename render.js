@@ -82,7 +82,8 @@ function renderRefresh() {
 }
 
 function renderTrace(ctx, item, fillStyle, strokeStyle, lineWidth) {
-	if (!item.contour) {
+	if (particles.mode === 'gravity') fillStyle = null;
+	if (!item.contour || particles.mode === 'gravity') {
 		ctx.beginPath();
 		ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
 		if (fillStyle) {
@@ -153,12 +154,12 @@ function renderTone(r, g, b, mode, exposure, out) {
 }
 
 function renderDisc(ctx, item) {
-	const fill = render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
-	renderTrace(ctx, item, fill, 'rgba(255,255,255,0.30)', 1.5 / camera.scale);
+	const fill = particles.mode === 'gravity' ? null : render.glass ? 'rgba(255,255,255,0.05)' : 'rgb(10,12,16)';
+	renderTrace(ctx, item, fill, particles.mode === 'gravity' ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.30)', 1.5 / camera.scale);
 	if (!render.notch) return;
 	const cosine = Math.cos(item.angle);
 	const sine = Math.sin(item.angle);
-	const notchR = item.rootR ?? item.r;
+	const notchR = particles.mode === 'gravity' ? item.r : (item.rootR ?? item.r);
 	ctx.beginPath();
 	ctx.moveTo(item.x + cosine * notchR * 0.85, item.y + sine * notchR * 0.85);
 	ctx.lineTo(item.x + cosine * notchR * 0.97, item.y + sine * notchR * 0.97);
@@ -242,7 +243,10 @@ function renderDraw() {
 	ctx.translate(camera.width / 2, camera.height / 2);
 	ctx.scale(camera.scale, camera.scale);
 	ctx.translate(-camera.x, -camera.y);
-	if (render.glass) {
+	if (particles.mode !== 'off') {
+		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
+		particles.draw(ctx);
+	} else if (render.glass) {
 		for (let i = 0; i < gears.items.length; i++) renderDisc(ctx, gears.items[i]);
 		for (let i = 0; i < gears.items.length; i++) renderInk(ctx, gears.items[i]);
 	} else {
