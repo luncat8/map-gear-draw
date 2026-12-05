@@ -17,7 +17,8 @@ function simulationFrame(now) {
 	gears.step(dt, sim.timeScale);
 	input.step(sim.timeScale === 0);
 	tools.step(dt * sim.timeScale);
-	ink.step(dt * sim.timeScale);
+	if (particles.mode === 'off') ink.step(dt * sim.timeScale);
+	else particles.step(dt * sim.timeScale);
 	render.flashStep(dt);
 	render.draw();
 	brushEditor.tick();
