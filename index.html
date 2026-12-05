@@ -7,6 +7,7 @@
 	<link rel="stylesheet" href="style.css">
 	<script defer src="gears.js"></script>
 	<script defer src="camera.js"></script>
+	<script defer src="particles.js"></script>
 	<script defer src="ink.js"></script>
 	<script defer src="tools.js"></script>
 	<script defer src="brush-editor.js"></script>
@@ -75,7 +76,7 @@
 				<div class="plot-phase" id="plot-phase" role="status"></div>
 				</details>
 				<div class="source-actions"><button id="remove-source" type="button" disabled>Remove selected</button><button id="clear-sources" type="button" disabled>Remove all sources</button></div>
-				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear all ink</button>
+				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear material</button>
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
 			</div>
 			</section>
@@ -96,15 +97,21 @@
 			</section>
 			<section id="panel-settings" aria-label="Settings" hidden>
 			<details class="share-panel"><summary>Share scene <span>LINK</span></summary>
-				<p class="field-hint">Links include settings and Living brushes, but not ink.</p>
+				<p class="field-hint">Links include settings and Living brushes, but not ink or particles.</p>
 				<form id="share-form"><label for="share-url">Scene link</label><input id="share-url" type="text" placeholder="Paste a scene link" autocomplete="off" spellcheck="false"><div class="share-actions"><button id="share-copy" type="button">Copy link</button><button type="submit">Load link</button></div></form>
 				<p id="share-status" class="field-hint" role="status" aria-live="polite"></p>
 			</details>
-			<details open><summary>Ink <span>MATERIAL</span></summary>
+			<details open><summary>Material <span>LIVE</span></summary>
+				<div id="particle-controls"></div>
+				<label class="check-row">Mass / inertia<input id="particle-mass" type="checkbox" checked></label>
+				<label class="check-row">Surface friction<input id="particle-friction" type="checkbox" checked></label>
+				<p id="particle-hint" class="field-hint" role="status"></p>
+			</details>
+			<details open><summary>Ink & fade <span>MATERIAL</span></summary>
 				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option></select></label>
 				<div id="ink-controls"></div>
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
-				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
+				<p class="field-hint">Fade 0 keeps material <span>Rate: leveling only</span></p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
 				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
@@ -120,7 +127,7 @@
 			<details open><summary>Appearance <span>LIVE</span></summary>
 				<label class="check-row">Glass surface <span class="field-hint">Off = solid</span><input id="glass-surface" type="checkbox" checked></label>
 				<label class="check-row">Rotation marks<input id="rotation-marks" type="checkbox" checked></label>
-				<label class="check-row" title="Expanding ring pulse when a gear is filled">Fill flash<input id="fill-flash" type="checkbox" checked></label>
+				<label class="check-row" title="Expanding ring pulse when a gear is filled">Fill flash<input id="fill-flash" type="checkbox"></label>
 				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
 				<div id="tone-controls"></div>
 			</details>
