@@ -60,7 +60,7 @@ getObj().data().action()
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
 	render.js — owns glass/contour rendering. edit for appearance/connection overlays and highlights.
-	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map) and the switch to the CPU fallback. edit for GPU pipelines/WGSL and backend status.
+	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map, headroom) and the switch to the CPU fallback. edit for GPU pipelines/WGSL, HDR output and backend status.
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
 	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
@@ -144,7 +144,7 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md tracks implemented subjects (core visuals, particles, sound.1/2, color.1, preset.1, gpu.1 phase 1 render). Next: gpu.1 phase 1 manual pass on a real WebGPU machine, then device listening/tuning or gpu.1 phase 2 (particle compute).
+plan-roadmap.md tracks implemented subjects (core visuals, particles, sound.1/2, color.1, preset.1, gpu.1 phase 1 render with HDR output). Next: gpu.1 manual pass on a real HDR display, then gpu.1 phase 2 (particle compute). WebGPU runs headless here (findings: WebGPU validation without a GPU); `npm run test:gpu` checks GPU/CPU frame parity.
 
 ## housekeeping
 
