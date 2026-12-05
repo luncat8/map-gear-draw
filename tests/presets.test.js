@@ -58,9 +58,11 @@ global.share = share;
 global.shareValid = shareValid;
 
 test('all built-in presets validate, phase-align toothed trains and place Living brushes on valid targets', () => {
-	assert.ok(presets.list.length >= 8);
+	assert.ok(presets.list.length >= 12);
 	assert.equal(presets.base.id, 'base');
+	for (const id of ['undertow', 'veil', 'bloom', 'dust']) assert.ok(presets.find(id), `${id} preset registered`);
 	for (const entry of presets.list) {
+		if (entry.builtin) assert.ok(entry.description && entry.description.length > 10, `${entry.id} ships a hint description`);
 		const scene = presets.toScene(entry);
 		assert.equal(shareValid(scene), true, `built-in preset ${entry.id} produces a valid scene`);
 		assert.equal(presets.apply(entry.id, 'all'), true);
