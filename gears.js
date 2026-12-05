@@ -20,6 +20,7 @@ const gears = {
 	attachGeometry: gearAttachGeometry, applyProfile: gearApplyProfile,
 	setSpeed: gearSetSpeed, applySpeeds: gearApplySpeeds,
 	randomizePositions: gearRandomizePositions, randomizeSpeeds: gearRandomizeSpeeds,
+	setTint: gearSetTint, clearTints: gearClearTints,
 	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,
 	detach: gearDetach, relink: gearRelink,
 	minTeeth: gearMinTeeth, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
@@ -410,7 +411,7 @@ function gearCreate(x, y, shape, random, parent = null, kind = null) {
 		parent: parent ? parent.id : 0,
 		group: parent ? parent.group : gears.groups.length,
 		depth: kind === 'concentric' ? parent.depth + 1 : 0, neighbors: [],
-		speedFactor: factor, speedSign: sign
+		speedFactor: factor, speedSign: sign, tint: null, tintStyle: ''
 	});
 	if (!parent) gears.groups.push({members: [], driver: item});
 	gears.groups[item.group].members.push(item);
@@ -565,7 +566,8 @@ function gearSnapshot() {
 			link.a.id === item.parent && link.b === item || link.b.id === item.parent && link.a === item) : null;
 		if (edge) used.add(edge);
 		const {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign} = item;
-		return {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, kind: edge ? edge.kind : null};
+		const tint = item.tint ? Array.from(item.tint, channel => Math.round(channel * 255)) : null;
+		return {id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, kind: edge ? edge.kind : null, tint};
 	});
 	// edges outside the spanning tree close cycles; they ride along so a relinked scene round-trips
 	const cycles = [];
@@ -586,8 +588,11 @@ function gearBuildFrom(data) {
 	gears.activeModule = data.toothModule;
 	gears.activeAngle = data.toothAngle;
 	gears.applyPending = false;
-	gears.items = data.items.map(({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign}) =>
-		gearAttachGeometry({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, neighbors: []}));
+	gears.items = data.items.map(({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, tint}) => {
+		const item = gearAttachGeometry({id, x, y, r, teeth, angle, omega, parent, group, depth, speedFactor, speedSign, neighbors: [], tint: null, tintStyle: ''});
+		if (tint) gearSetTint(item, tint.map(channel => channel / 255));
+		return item;
+	});
 	gears.edges = [];
 	gears.groups = [];
 	const kinds = new Map(data.items.map(item => [item.id, item.kind]));
@@ -609,6 +614,26 @@ function gearBuildFrom(data) {
 		edge.b.neighbors.push(edge);
 	}
 	gears.actual = {...data.actual};
+}
+
+// a gear's own color: rim stroke and recolor target; null until a fill assigns one
+function gearSetTint(item, rgb) {
+	if (!rgb) {
+		item.tint = null;
+		item.tintStyle = '';
+		return;
+	}
+	item.tint = Float32Array.from(rgb);
+	item.tintStyle = `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
+}
+
+function gearClearTints() {
+	let cleared = 0;
+	for (const item of gears.items) {
+		if (item.tint) cleared++;
+		gearSetTint(item, null);
+	}
+	return cleared;
 }
 
 function gearSetSpeed(driver, omega) {
