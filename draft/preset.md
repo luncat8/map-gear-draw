@@ -16,7 +16,7 @@ use js objects syntax, not json to easy and compact save and keep storage just a
 
 do not need to save particles, textures, time. need only initial state to share scene.
 
-add button random settings.
+add button random settings. Live Settings tab only (keep gears & brushes)
 add presets to significant modes.
 
 
