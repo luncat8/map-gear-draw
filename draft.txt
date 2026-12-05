@@ -99,6 +99,11 @@ long press of move - random move
 long press of living - add random Living brushes to 50%: every press. without clear old
 long press of fill - random colors from palette fill 50% of gears every press. without clear old 
 
+### new color transfer mix mode: gear color to random redraw
+
+in this mode: gear has it own color - draw as rib border color. during time gear recolor it's random pixels or particles on it to gear's own color. 
+particle transfer - work as usual.
+to color transfer work good - maybe need to implement random color swap between gears - new mode with swaping color of intersected gear's pixels. need to think about this.
 
 ### brush edit and palette
 
@@ -172,7 +177,6 @@ think what be more interesting and good sound
 
 use :
 - color change | average color of gear | change of average color
-
 
 ## brush editor usability
 
