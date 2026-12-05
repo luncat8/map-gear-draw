@@ -63,3 +63,14 @@ than `ink.step(dt * sim.timeScale)`, because Fill and random actions run while p
 Contour ink masks must stay inside `outerR` (`0` outside) so unclipped additive `drawImage` never
 bleeds a halo past the glass rim; optional rim-contact trickle couples boundary body texels across
 the contact clearance instead of storing ink in an outer `SIL_PAD` band.
+
+## Particle layers, occupancy and dense emission
+
+Gear array order is render/picking Z order; `depth` is mechanical tree depth, and positive world Y is
+physical down. Gravity walls must use pitch-radius circles in rendering, hit tests and containment,
+without rebuilding tooth geometry. Projected particles on different Z layers must not collide.
+Keep spatial hash chains position-based and filter by live carrier index: a layer transfer then changes
+occupancy immediately without rehashing. Rebuild after movement/contact corrections. Insert accepted
+emissions incrementally and reject occupied same-layer positions with bounded attempts; a count cap alone
+still permits quadratic coincident clusters. World-space tangent velocity relaxation already produces
+inertial roll-off: adding explicit centrifugal acceleration would double-count the same effect.
