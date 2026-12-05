@@ -106,6 +106,19 @@ optimization, never a requirement for the product to function.
   the GPU and CPU paths produce the same tone-mapped output. The HDR-only "color pops above 1.0" is
   the visible difference: on the GPU path, dense overlaps may exceed 1.0 in the accumulation buffer
   before tone mapping, then fold back per the chosen curve; on CPU they clamp at 1.0 as today.
+- Disc bodies join the material pass on the GPU path: each gear quad samples its contour mask
+  (`item.mask`, same `ink.tex` grid as the ink) and blends source-over (opaque fill, 0.05 white in
+  glass mode, none in gravity mode) before ink and particles add on top. HDR alpha carries coverage
+  (body alpha, ink/particle presence with `max`), and the tone pass writes premultiplied output with
+  alpha = max(coverage, brightest tone-mapped channel).
+- Two stacked canvases: `#gpu-canvas` (WebGPU present, behind, no pointer events) and `#gear-canvas`
+  (Canvas2D overlays, input target). DOM order — not z-index — keeps the stage captions above both.
+  The GPU canvas copies the 2D canvas's device-pixel size each frame; WGSL `toScreen` mirrors the
+  camera world→screen transform so both layers register exactly.
+- Particle modes mirror the CPU path: the ink pass is skipped while particles replace the painted
+  material. Ink/mask textures are rgba16float, uploaded (half-float converted) only when a surface
+  is dirty or a mask changes; per-gear textures are created on first sight and destroyed when the
+  gear leaves `gears.items`.
 - Gear rims, connection overlays, hover/selection highlights, fill-flash rings, brush preview and the
   full marker remain Canvas2D, drawn over the GPU present. They are low-overlap UI and must not
   force a CPU readback of the HDR target (no `getImageData`-style stall in the frame).
@@ -131,6 +144,12 @@ optimization, never a requirement for the product to function.
   Canvas2D / JS-sim behavior. The product is fully functional on CPU; the GPU path is transparent.
 - No silent degradation: the chosen backend and (on fallback) the reason are recorded and exposed for
   a status readout, so a WebGPU machine that falls back is diagnosable.
+- Pipeline validation runs inside a `validation` error scope at init; an invalid pipeline, device
+  loss (also while init is still awaiting) or a present exception switches to CPU for the session:
+  the GPU canvas is hidden, every ink surface is re-dirtied (the GPU path consumed `surface.dirty`)
+  so the CPU image cache rebuilds, and `gpu.onChange` refreshes the readout.
+- Dev toggle: the "Force CPU renderer" checkbox reloads with `?forcecpu=1`, which sets
+  `gpu.forceCPU` before init.
 
 ## ownership
 
@@ -169,6 +188,8 @@ Manual pass:
 
 ## next
 
-Implement phase 1 (render: HDR additive composite + tone-map present) behind the backend
-abstraction with the CPU fallback intact, then validate parity before moving to compute. The deferred
+Phase 1 (render) is in place. Run its manual pass on a real WebGPU machine (headless sandboxes
+expose a SwiftShader adapter whose device is lost immediately, so only the fallback path is
+automated there), add a GPU-vs-CPU frame parity check on such a machine, then start phase 2
+(particle integration + contacts in compute). The deferred
 `hex.1` slot storage and ring-only material area remain independent subjects.
