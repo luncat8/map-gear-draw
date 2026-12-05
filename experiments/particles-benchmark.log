@@ -1,0 +1,2 @@
+plan=particles.1 mode=free count=4867 gears=33 frames=60 dt_s=0.016667 mean_ms=3.309
+plan=particles.1 mode=gravity count=4607 gears=33 frames=60 dt_s=0.016667 mean_ms=12.155
