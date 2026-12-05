@@ -61,7 +61,8 @@ getObj().data().action()
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
 	render.js — owns glass/contour rendering. edit for appearance/connection overlays and highlights.
 	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
-	sound.js — owns gesture-gated Web Audio and rim-contact voices. edit for synth mapping and audio lifecycle.
+	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
+	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
 	gui.js — owns settings DOM and scene actions. edit for panel/bindings.
 	share.js — owns versioned scene links, validation and restoration. edit for shared state.
 	style.css — owns responsive workspace styling. edit for visual layout.
@@ -139,9 +140,8 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. Gear mechanics, ink, Move/attach, contour ink,
-brush tools/editor, GUI feedback, sharing, particles.1 and sound.1 are implemented. Next: sound.2
-(color-driven instrument studies). GPU acceleration is deferred.
+plan-roadmap.md tracks implemented subjects. Core visuals, particles and sound.1/2 are implemented.
+Next: device listening/tuning; GPU acceleration remains deferred.
 
 ## housekeeping
 
