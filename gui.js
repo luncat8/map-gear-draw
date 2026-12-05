@@ -55,6 +55,7 @@ function guiRange(container, owner, key, label, min, max, step, mode) {
 		else if (mode === 'profile') guiProfileSoon();
 		else if (mode === 'speed') gearApplySpeeds();
 		else if (mode === 'motion') guiMotionStatus();
+		else if (mode === 'backend') guiBackendStatus();
 	});
 }
 
@@ -86,13 +87,15 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 	});
 }
 
-// render backend readout (WebGPU or CPU fallback reason); refreshed after async GPU init
+// render backend readout (WebGPU or CPU fallback reason); refreshed after async GPU init, on
+// fallback and when the display headroom changes. Headroom is a device setting, not scene state.
 function guiBackendStatus() {
 	$('gpu-status').textContent = 'Backend: ' + gpu.status();
+	guiSetRange('headroom', gpu.headroom);
+	$('setting-headroom').disabled = !gpu.available || !gpu.extended;
 }
 
 function guiInit() {
-	guiBackendStatus();
 	$('force-cpu').checked = gpu.forceCPU === true;
 	$('force-cpu').addEventListener('change', event => {
 		const params = new URLSearchParams(location.search);
@@ -129,6 +132,7 @@ function guiInit() {
 		['brush-controls', tools, 'flow', 'Ink flow', 0.001, 0.4, 0.001, 'paint'],
 		['sound-controls', sound, 'volume', 'Sound volume', 0, 1, 0.01, ''],
 		['tone-controls', render, 'exposure', 'Exposure', 0.5, 3, 0.1, ''],
+		['tone-controls', gpu, 'headroom', 'HDR headroom · ×', 1, 6, 0.5, 'backend'],
 		['particle-controls', particles, 'limit', 'Particle limit', 100, 20000, 100, ''],
 		['particle-controls', particles, 'lifetime', 'Lifetime · s (0 = unlimited)', 0, 120, 1, ''],
 		['particle-controls', particles, 'countPerStamp', 'Particles per stamp', 1, 100, 1, ''],
@@ -143,6 +147,7 @@ function guiInit() {
 	guiSelect('particle-controls', particles, 'mode', 'Material', [['off', 'Ink'], ['free', 'Free particles'], ['gravity', 'Gravity particles']]);
 	guiSelect('particle-controls', particles, 'layers', 'Free layers', [['top', 'Top of stack'], ['random', 'Random exchange']]);
 	for (const binding of bindings) guiRange(...binding);
+	guiBackendStatus();
 	guiSelect('sound-controls', sound, 'instrument', 'Instrument', [['mechanical', 'Mechanical'], ['color', 'Color drone']]);
 	guiSelect('tone-controls', render, 'toneMap', 'Tone map', [['hue', 'Hue'], ['reinhard', 'Reinhard'], ['clamp', 'Clamp']]);
 	$('composition-form').addEventListener('submit', event => {
