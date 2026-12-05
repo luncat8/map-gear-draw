@@ -1,20 +1,25 @@
-// owns: GPU backend selection, HDR present and CPU-fallback composite
-// edit for: GPU backend, HDR pipelines, compute dispatch and fallback
-// Backend is chosen once at boot (WebGPU with CPU Canvas2D fallback). The GPU path
-// composites the heavy per-pixel material (ink + particles) into a float HDR target and
-// tone-maps once to the canvas; the 2D layer draws the thin gear/UI overlays over it.
+// owns: WebGPU backend selection, HDR material present (bodies, ink, particles, tone map) and the switch to the CPU fallback
+// edit for: GPU pipelines/WGSL, HDR output/headroom and backend status
+// Backend is chosen once at boot (WebGPU with CPU Canvas2D fallback). The HDR target keeps
+// additive light (ink + particles) in rgb and disc-body coverage in alpha; the tone pass folds
+// light into the display headroom and writes premultiplied output to an extended float canvas.
 const gpu = {
-	available: false, reason: 'starting', forceCPU: false,
-	device: null, context: null, format: '', hdrTexture: null, hdrView: null,
-	sampler: null, toneSampler: null,
-	quadBuffer: null, gearBuffer: null, particleBuffer: null, globalsBuffer: null,
-	gearLayout: null, group1Layout: null, toneLayout: null,
-	materialPipeline: null, inkPipeline: null, particlePipeline: null, tonePipeline: null,
-	group0BindGroup: null, toneBindGroup: null,
+	available: false, reason: 'starting', forceCPU: false, extended: false, headroom: 1,
+	device: null, context: null, format: 'rgba16float', canvas: null, hostCanvas: null,
+	hdrTexture: null, sampler: null, quadBuffer: null, gearBuffer: null, particleBuffer: null, globalsBuffer: null,
+	gearLayout: null, textureLayout: null, toneLayout: null,
+	bodyPipeline: null, inkPipeline: null, particlePipeline: null, tonePipeline: null,
+	group0BindGroup: null, toneBindGroup: null, materialPass: null, tonePass: null, submitList: [null],
 	gearEntries: new Map(), gearFloat: null, particleFloat: null, globalsFloat: null,
-	gearCapacity: 0, materialActive: false, onChange: null,
-	init: gpuInit, present: gpuPresent, resize: gpuResize, reset: gpuReset, status: gpuStatus
+	gearCapacity: 0, frame: 0, materialActive: false, onChange: null,
+	init: gpuInit, present: gpuPresent, status: gpuStatus
 };
+
+// headroom = how far above SDR white the tone curves may reach; 4x matches common HDR displays
+// and the extended-canvas reference demo, 1x keeps SDR displays identical to the CPU look
+const gpuHdrHeadroom = 4;
+const gpuGearFloats = 8;
+const gpuGlobalsFloats = 16;
 
 // float32 -> float16 bit conversion (half) for rgba16float texture upload; ink values are
 // non-negative additive energy, so the standard routine without signed-edge tuning is enough.
@@ -35,28 +40,33 @@ function gpuToHalf(val) {
 	return bits;
 }
 
-// tone map replicated from render.renderTone so GPU and CPU share the math; exposure applies
-// only to reinhard, matching the CPU path (hue/clamp ignore it). Returns Straight rgb + coverage.
-function gpuTone(r, g, b, mode, exposure, out) {
+// JS mirror of toneFrag (the WGSL is the shipped code, this is its test reference). At headroom 1
+// modes 0-2 equal render.renderTone; above 1 the same curves reach up to `headroom`. Mode 3 (peak)
+// is the particle curve: unchanged up to the headroom, then every channel scales by one ratio so
+// dense overlaps keep their hue instead of clipping to white.
+function gpuTone(r, g, b, mode, exposure, headroom, out) {
 	if (mode === 1) {
-		const e = exposure;
-		out[0] = r * e / (1 + r * e);
-		out[1] = g * e / (1 + g * e);
-		out[2] = b * e / (1 + b * e);
+		out[0] = r * exposure / (1 + r * exposure / headroom);
+		out[1] = g * exposure / (1 + g * exposure / headroom);
+		out[2] = b * exposure / (1 + b * exposure / headroom);
 	} else if (mode === 2) {
-		out[0] = r > 1 ? 1 : r;
-		out[1] = g > 1 ? 1 : g;
-		out[2] = b > 1 ? 1 : b;
+		out[0] = r > headroom ? headroom : r;
+		out[1] = g > headroom ? headroom : g;
+		out[2] = b > headroom ? headroom : b;
+	} else if (mode === 3) {
+		const peak = Math.max(r, g, b);
+		const scale = peak > headroom ? headroom / peak : 1;
+		out[0] = r * scale; out[1] = g * scale; out[2] = b * scale;
 	} else {
-		const lum = r + g + b;
-		if (lum > 0) { const t = 1 / (1 + lum); out[0] = r * t; out[1] = g * t; out[2] = b * t; }
-		else { out[0] = out[1] = out[2] = 0; }
+		const t = 1 / (1 + (r + g + b) / headroom);
+		out[0] = r * t; out[1] = g * t; out[2] = b * t;
 	}
+	return out;
 }
 
 // ---- shader modules -------------------------------------------------------
 
-const gpuMaterialWGSL = `
+const gpuGlobalsWGSL = `
 struct Globals {
 	camCenter: vec2<f32>,
 	camScale: f32,
@@ -66,25 +76,27 @@ struct Globals {
 	toneMode: f32,
 	exposure: f32,
 	particleRadius: f32,
-	_pad: f32,
+	headroom: f32,
+	body: vec4<f32>,
 };
+@group(0) @binding(0) var<uniform> globals: Globals;
+`;
+
+const gpuMaterialWGSL = gpuGlobalsWGSL + `
 struct Gear {
 	center: vec2<f32>,
 	angle: f32,
 	extent: f32,
-	fill: vec4<f32>,
 	hasMask: f32,
-	// scalar pads keep the struct at 48 bytes (a vec3 pad would align to 16 and grow it to 64)
+	bodyAlpha: f32,
 	_p0: f32,
 	_p1: f32,
-	_p2: f32,
 };
 struct P {
 	pos: vec2<f32>,
 	color: vec3<f32>,
 	_pad: f32,
 };
-@group(0) @binding(0) var<uniform> globals: Globals;
 @group(0) @binding(1) var<storage, read> gears: array<Gear>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<storage, read> parts: array<P>;
@@ -94,99 +106,82 @@ struct VSOut {
 	@builtin(position) pos: vec4<f32>,
 	@location(0) uv: vec2<f32>,
 	@location(1) local: vec2<f32>,
-	@location(2) @interpolate(flat) gear: f32,
+	@location(2) @interpolate(flat) gear: u32,
 	@location(3) color: vec3<f32>,
 };
 
 fn toScreen(world: vec2<f32>) -> vec4<f32> {
-	let sx = (world.x - globals.camCenter.x) * globals.camScale + globals.canvasCss.x * 0.5;
-	let sy = (world.y - globals.camCenter.y) * globals.camScale + globals.canvasCss.y * 0.5;
-	let px = sx * globals.pixelRatio;
-	let py = sy * globals.pixelRatio;
-	return vec4<f32>(px / (globals.canvasPx.x * 0.5) - 1.0, 1.0 - py / (globals.canvasPx.y * 0.5), 0.0, 1.0);
+	let css = (world - globals.camCenter) * globals.camScale + globals.canvasCss * 0.5;
+	let px = css * globals.pixelRatio;
+	return vec4<f32>(px.x / (globals.canvasPx.x * 0.5) - 1.0, 1.0 - px.y / (globals.canvasPx.y * 0.5), 0.0, 1.0);
 }
 
-@vertex fn vsMain(@location(0) p: vec2<f32>, @builtin(instance_index) inst: u32) -> VSOut {
+@vertex fn vsGear(@location(0) p: vec2<f32>, @builtin(instance_index) inst: u32) -> VSOut {
 	let g = gears[inst];
 	let c = cos(g.angle);
 	let s = sin(g.angle);
-	let local = vec2<f32>(p.x * g.extent, p.y * g.extent);
+	let local = p * g.extent;
 	let world = vec2<f32>(g.center.x + local.x * c - local.y * s, g.center.y + local.x * s + local.y * c);
 	var out: VSOut;
 	out.pos = toScreen(world);
 	out.uv = p * 0.5 + 0.5;
 	out.local = p;
-	out.gear = f32(inst);
+	out.gear = inst;
 	out.color = vec3<f32>(0.0);
 	return out;
 }
 
+// body coverage only: its color is uniform per mode, so the tone pass rebuilds it from alpha
 @fragment fn bodyFrag(in: VSOut) -> @location(0) vec4<f32> {
-	let g = gears[u32(in.gear)];
+	let g = gears[in.gear];
 	// sample unconditionally: textureSample must stay in uniform control flow for WGSL validation
 	let m = textureSample(tex, samp, in.uv).r;
 	let disc = 1.0 - step(1.0, length(in.local));
-	let a = select(disc, m, g.hasMask > 0.5) * g.fill.a;
-	return vec4<f32>(g.fill.rgb, a);
+	return vec4<f32>(0.0, 0.0, 0.0, select(disc, m, g.hasMask > 0.5) * g.bodyAlpha);
 }
 
 @fragment fn inkFrag(in: VSOut) -> @location(0) vec4<f32> {
-	let c = textureSample(tex, samp, in.uv).rgb;
-	let present = step(0.0001, max(max(c.r, c.g), c.b));
-	return vec4<f32>(c, present);
+	return vec4<f32>(textureSample(tex, samp, in.uv).rgb, 0.0);
 }
 
 @vertex fn vsPart(@location(0) p: vec2<f32>, @builtin(instance_index) inst: u32) -> VSOut {
 	let pr = parts[inst];
-	let world = vec2<f32>(pr.pos.x + p.x * globals.particleRadius, pr.pos.y + p.y * globals.particleRadius);
 	var out: VSOut;
-	out.pos = toScreen(world);
+	out.pos = toScreen(pr.pos + p * globals.particleRadius);
 	out.uv = p * 0.5 + 0.5;
 	out.local = p;
-	out.gear = 0.0;
+	out.gear = 0u;
 	out.color = pr.color;
 	return out;
 }
 
+// one device pixel of edge falloff stands in for the 2D path's anti-aliased arc
 @fragment fn partFrag(in: VSOut) -> @location(0) vec4<f32> {
-	if (length(in.local) > 1.0) { return vec4<f32>(0.0); }
-	return vec4<f32>(in.color, 1.0);
+	let radiusPx = globals.particleRadius * globals.camScale * globals.pixelRatio;
+	let edge = clamp((1.0 - length(in.local)) * radiusPx + 0.5, 0.0, 1.0);
+	return vec4<f32>(in.color * edge, 0.0);
 }
 `;
 
-const gpuToneWGSL = `
-struct Globals {
-	camCenter: vec2<f32>,
-	camScale: f32,
-	pixelRatio: f32,
-	canvasCss: vec2<f32>,
-	canvasPx: vec2<f32>,
-	toneMode: f32,
-	exposure: f32,
-	particleRadius: f32,
-	_pad: f32,
-};
-@group(0) @binding(0) var<uniform> globals: Globals;
+const gpuToneWGSL = gpuGlobalsWGSL + `
 @group(0) @binding(1) var hdrTex: texture_2d<f32>;
-@group(0) @binding(2) var hdrSamp: sampler;
 @vertex fn vsFull(@location(0) p: vec2<f32>) -> @builtin(position) vec4<f32> {
 	return vec4<f32>(p, 0.0, 1.0);
 }
 @fragment fn toneFrag(@builtin(position) fragPos: vec4<f32>) -> @location(0) vec4<f32> {
-	let dim = vec2<f32>(textureDimensions(hdrTex));
-	let uv = fragPos.xy / dim;
-	let hdr = textureSample(hdrTex, hdrSamp, uv);
-	let e = hdr.rgb;
-	var t: vec3<f32>;
+	let hdr = textureLoad(hdrTex, vec2<i32>(fragPos.xy), 0);
+	let e = max(hdr.rgb, vec3<f32>(0.0));
+	let h = globals.headroom;
 	let mode = i32(globals.toneMode);
-	if (mode == 1) { t = e * globals.exposure / (1.0 + e * globals.exposure); }
-	else if (mode == 2) { t = min(e, vec3<f32>(1.0)); }
-	else { let lum = e.r + e.g + e.b; if (lum > 0.0) { t = e / (1.0 + lum); } else { t = vec3<f32>(0.0); } }
-	// coverage comes from the accumulated HDR alpha (body fill + ink presence), so solid discs stay
-	// opaque and empty regions stay transparent regardless of how dark the tone-mapped energy is
-	// (never below the brightest channel, keeping the premultiplied swapchain output valid)
-	let cover = clamp(max(hdr.a, max(max(t.r, t.g), t.b)), 0.0, 1.0);
-	return vec4<f32>(t, cover);
+	var t: vec3<f32>;
+	if (mode == 1) { let x = e * globals.exposure; t = x / (1.0 + x / h); }
+	else if (mode == 2) { t = min(e, vec3<f32>(h)); }
+	else if (mode == 3) { let peak = max(e.r, max(e.g, e.b)); t = e * min(1.0, h / max(peak, 1e-6)); }
+	else { t = e / (1.0 + (e.r + e.g + e.b) / h); }
+	// light adds over the body like the 2D 'lighter' composite: alpha grows with brightness, so faint
+	// ink stays translucent over the stage instead of turning into an opaque dark film
+	let cover = hdr.a;
+	return vec4<f32>(globals.body.rgb * cover + t, min(1.0, cover + max(t.r, max(t.g, t.b))));
 }
 `;
 
@@ -195,107 +190,110 @@ struct Globals {
 async function gpuInit(gpuCanvas, hostCanvas) {
 	gpu.canvas = gpuCanvas;
 	gpu.hostCanvas = hostCanvas;
-	if (gpu.forceCPU) { gpu.available = false; gpu.reason = 'forced CPU (dev toggle)'; return; }
-	if (typeof navigator === 'undefined' || !navigator.gpu) { gpu.available = false; gpu.reason = 'no navigator.gpu'; return; }
+	if (gpu.forceCPU) { gpu.reason = 'forced CPU (dev toggle)'; return; }
+	if (typeof navigator === 'undefined' || !navigator.gpu) { gpu.reason = 'no navigator.gpu'; return; }
 	let adapter;
 	try { adapter = await navigator.gpu.requestAdapter(); }
-	catch (err) { gpu.available = false; gpu.reason = 'requestAdapter threw'; return; }
-	if (!adapter) { gpu.available = false; gpu.reason = 'null adapter'; return; }
+	catch (err) { gpu.reason = 'requestAdapter threw'; return; }
+	if (!adapter) { gpu.reason = 'null adapter'; return; }
 	let device;
 	try { device = await adapter.requestDevice(); }
-	catch (err) { gpu.available = false; gpu.reason = 'device rejected'; return; }
-	const format = navigator.gpu.getPreferredCanvasFormat();
+	catch (err) { gpu.reason = 'device rejected'; return; }
 	try {
 		gpu.context = gpuCanvas.getContext('webgpu');
-		gpu.context.configure({device, format, alphaMode: 'premultiplied', usage: GPUTextureUsage.RENDER_ATTACHMENT});
-	} catch (err) { gpu.available = false; gpu.reason = 'context configure failed'; return; }
+		// a float canvas with extended tone mapping lets values above 1.0 reach HDR displays;
+		// browsers without it keep the configuration and clip at SDR white (gpu.extended false)
+		gpu.context.configure({device, format: gpu.format, alphaMode: 'premultiplied', toneMapping: {mode: 'extended'}, usage: GPUTextureUsage.RENDER_ATTACHMENT});
+	} catch (err) { gpu.reason = 'context configure failed'; return; }
+	const config = gpu.context.getConfiguration ? gpu.context.getConfiguration() : null;
+	gpu.extended = !!(config && config.toneMapping && config.toneMapping.mode === 'extended');
 	gpu.device = device;
-	gpu.format = format;
 	device.lost.then(info => gpuFallback('device lost: ' + (info && info.message || 'unknown')));
+	device.addEventListener('uncapturederror', event => gpuFallback('gpu error: ' + event.error.message));
 	// WGSL/pipeline validation errors are reported asynchronously, so catch them with an error scope
 	device.pushErrorScope('validation');
 	try { gpuBuildPipelines(device); }
-	catch (err) { await device.popErrorScope(); gpu.available = false; gpu.reason = 'pipeline build failed: ' + (err && err.message || err); return; }
+	catch (err) { await device.popErrorScope(); gpu.device = null; gpu.reason = 'pipeline build failed: ' + (err && err.message || err); return; }
 	const invalid = await device.popErrorScope();
 	if (invalid) { gpuFallback('pipeline invalid: ' + invalid.message); return; }
 	// the device can be lost while the awaits above were pending; only go live if it survived
 	if (gpu.device !== device) return;
+	gpuWatchHeadroom();
 	gpu.available = true;
 	gpu.reason = 'WebGPU';
+}
+
+// the default headroom follows the display (window moved between SDR and HDR screens)
+function gpuWatchHeadroom() {
+	if (typeof matchMedia !== 'function') return;
+	const query = matchMedia('(dynamic-range: high)');
+	gpu.headroom = query.matches ? gpuHdrHeadroom : 1;
+	query.addEventListener('change', () => {
+		gpu.headroom = query.matches ? gpuHdrHeadroom : 1;
+		if (gpu.onChange) gpu.onChange();
+	});
 }
 
 function gpuBuildPipelines(device) {
 	const material = device.createShaderModule({code: gpuMaterialWGSL});
 	const tone = device.createShaderModule({code: gpuToneWGSL});
-	const tex = ink.tex;
-	// group0: globals + gear storage + sampler + particle storage (shared by all material pipelines)
+	const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
 	gpu.gearLayout = device.createBindGroupLayout({entries: [
-		{binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {type: 'uniform'}},
-		{binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {type: 'read-only-storage'}},
+		{binding: 0, visibility: both, buffer: {type: 'uniform'}},
+		{binding: 1, visibility: both, buffer: {type: 'read-only-storage'}},
 		{binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {type: 'filtering'}},
 		{binding: 3, visibility: GPUShaderStage.VERTEX, buffer: {type: 'read-only-storage'}}
 	]});
-	gpu.group1Layout = device.createBindGroupLayout({entries: [
+	gpu.textureLayout = device.createBindGroupLayout({entries: [
 		{binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {sampleType: 'float'}}
 	]});
 	gpu.toneLayout = device.createBindGroupLayout({entries: [
 		{binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {type: 'uniform'}},
-		{binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {sampleType: 'float'}},
-		{binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {type: 'filtering'}}
+		{binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {sampleType: 'unfilterable-float'}}
 	]});
-	const materialPipelineLayout = device.createPipelineLayout({bindGroupLayouts: [gpu.gearLayout, gpu.group1Layout]});
+	const gearPipelineLayout = device.createPipelineLayout({bindGroupLayouts: [gpu.gearLayout, gpu.textureLayout]});
 	const particlePipelineLayout = device.createPipelineLayout({bindGroupLayouts: [gpu.gearLayout]});
 	const tonePipelineLayout = device.createPipelineLayout({bindGroupLayouts: [gpu.toneLayout]});
 
-	// additive material: HDR stores premultiplied energy in rgb, coverage in alpha (max).
+	// body: source-over coverage in alpha, and it occludes light already beneath it (opaque discs);
+	// light: rgb adds, alpha (body coverage) is left untouched
 	const bodyBlend = {
-		color: {srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add'},
+		color: {srcFactor: 'zero', dstFactor: 'one-minus-src-alpha', operation: 'add'},
 		alpha: {srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add'}
 	};
-	const addBlend = {
+	const lightBlend = {
 		color: {srcFactor: 'one', dstFactor: 'one', operation: 'add'},
-		alpha: {srcFactor: 'one', dstFactor: 'one', operation: 'max'}
+		alpha: {srcFactor: 'zero', dstFactor: 'one', operation: 'add'}
 	};
-	const target = {format: 'rgba16float'};
-	// every pipeline draws the shared unit quad: one float32x2 corner per vertex
 	const quadLayout = [{arrayStride: 8, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x2'}]}];
-	gpu.materialPipeline = device.createRenderPipeline({
-		layout: materialPipelineLayout, vertex: {module: material, entryPoint: 'vsMain', buffers: quadLayout},
-		fragment: {module: material, entryPoint: 'bodyFrag', targets: [Object.assign({blend: bodyBlend}, target)]},
-		primitive: {topology: 'triangle-list'}
+	const pipeline = (layout, module, vertex, fragment, target) => device.createRenderPipeline({
+		layout, vertex: {module, entryPoint: vertex, buffers: quadLayout},
+		fragment: {module, entryPoint: fragment, targets: [target]}, primitive: {topology: 'triangle-list'}
 	});
-	gpu.inkPipeline = device.createRenderPipeline({
-		layout: materialPipelineLayout, vertex: {module: material, entryPoint: 'vsMain', buffers: quadLayout},
-		fragment: {module: material, entryPoint: 'inkFrag', targets: [Object.assign({blend: addBlend}, target)]},
-		primitive: {topology: 'triangle-list'}
-	});
-	gpu.particlePipeline = device.createRenderPipeline({
-		layout: particlePipelineLayout, vertex: {module: material, entryPoint: 'vsPart', buffers: quadLayout},
-		fragment: {module: material, entryPoint: 'partFrag', targets: [Object.assign({blend: addBlend}, target)]},
-		primitive: {topology: 'triangle-list'}
-	});
-	gpu.tonePipeline = device.createRenderPipeline({
-		layout: tonePipelineLayout, vertex: {module: tone, entryPoint: 'vsFull', buffers: quadLayout},
-		fragment: {module: tone, entryPoint: 'toneFrag', targets: [{format: gpu.format}]},
-		primitive: {topology: 'triangle-list'}
-	});
+	gpu.bodyPipeline = pipeline(gearPipelineLayout, material, 'vsGear', 'bodyFrag', {format: 'rgba16float', blend: bodyBlend});
+	gpu.inkPipeline = pipeline(gearPipelineLayout, material, 'vsGear', 'inkFrag', {format: 'rgba16float', blend: lightBlend});
+	gpu.particlePipeline = pipeline(particlePipelineLayout, material, 'vsPart', 'partFrag', {format: 'rgba16float', blend: lightBlend});
+	gpu.tonePipeline = pipeline(tonePipelineLayout, tone, 'vsFull', 'toneFrag', {format: gpu.format});
 
-	// shared unit-quad (two triangles) reused by every material/tone draw
 	gpu.quadBuffer = device.createBuffer({size: 6 * 2 * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
 	device.queue.writeBuffer(gpu.quadBuffer, 0, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]));
-
 	gpu.sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge'});
-	gpu.toneSampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge'});
-
-	gpu.globalsBuffer = device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
-	gpu.globalsFloat = new Float32Array(12);
-	gpu.gearCapacity = 64;
-	gpu.gearBuffer = device.createBuffer({size: gpu.gearCapacity * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
-	gpu.gearFloat = new Float32Array(gpu.gearCapacity * 12);
+	gpu.globalsBuffer = device.createBuffer({size: gpuGlobalsFloats * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+	gpu.globalsFloat = new Float32Array(gpuGlobalsFloats);
 	gpu.particleBuffer = device.createBuffer({size: particleCap * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
 	gpu.particleFloat = new Float32Array(particleCap * 8);
+	gpuGrowGears(64);
+	gpu.materialPass = {colorAttachments: [{view: null, clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]};
+	gpu.tonePass = {colorAttachments: [{view: null, clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]};
+}
 
-	gpu.group0BindGroup = device.createBindGroup({layout: gpu.gearLayout, entries: [
+function gpuGrowGears(n) {
+	const cap = Math.max(gpu.gearCapacity * 2, n);
+	if (gpu.gearBuffer) gpu.gearBuffer.destroy();
+	gpu.gearBuffer = gpu.device.createBuffer({size: cap * gpuGearFloats * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+	gpu.gearFloat = new Float32Array(cap * gpuGearFloats);
+	gpu.gearCapacity = cap;
+	gpu.group0BindGroup = gpu.device.createBindGroup({layout: gpu.gearLayout, entries: [
 		{binding: 0, resource: {buffer: gpu.globalsBuffer}},
 		{binding: 1, resource: {buffer: gpu.gearBuffer}},
 		{binding: 2, resource: gpu.sampler},
@@ -306,36 +304,25 @@ function gpuBuildPipelines(device) {
 // ---- per-frame present ----------------------------------------------------
 
 function gpuResize() {
-	const device = gpu.device;
-	if (!device) return;
 	const w = gpu.hostCanvas.width, h = gpu.hostCanvas.height;
 	if (gpu.canvas.width === w && gpu.canvas.height === h && gpu.hdrTexture) return;
 	gpu.canvas.width = w;
 	gpu.canvas.height = h;
 	if (gpu.hdrTexture) gpu.hdrTexture.destroy();
-	gpu.hdrTexture = device.createTexture({
+	gpu.hdrTexture = gpu.device.createTexture({
 		size: [w, h], format: 'rgba16float',
 		usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
 	});
-	gpu.hdrView = gpu.hdrTexture.createView();
-	gpu.toneBindGroup = device.createBindGroup({layout: gpu.toneLayout, entries: [
+	gpu.materialPass.colorAttachments[0].view = gpu.hdrTexture.createView();
+	gpu.toneBindGroup = gpu.device.createBindGroup({layout: gpu.toneLayout, entries: [
 		{binding: 0, resource: {buffer: gpu.globalsBuffer}},
-		{binding: 1, resource: gpu.hdrView},
-		{binding: 2, resource: gpu.toneSampler}
+		{binding: 1, resource: gpu.materialPass.colorAttachments[0].view}
 	]});
 }
 
-function gpuGrowGears(n) {
-	const cap = Math.max(gpu.gearCapacity * 2, n);
-	gpu.gearBuffer = gpu.device.createBuffer({size: cap * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
-	gpu.gearFloat = new Float32Array(cap * 12);
-	gpu.gearCapacity = cap;
-	gpu.group0BindGroup = gpu.device.createBindGroup({layout: gpu.gearLayout, entries: [
-		{binding: 0, resource: {buffer: gpu.globalsBuffer}},
-		{binding: 1, resource: {buffer: gpu.gearBuffer}},
-		{binding: 2, resource: gpu.sampler},
-		{binding: 3, resource: {buffer: gpu.particleBuffer}}
-	]});
+function gpuToneMode() {
+	if (particles.mode !== 'off') return 3;
+	return render.toneMap === 'reinhard' ? 1 : render.toneMap === 'clamp' ? 2 : 0;
 }
 
 function gpuWriteGlobals() {
@@ -344,35 +331,39 @@ function gpuWriteGlobals() {
 	f[2] = camera.scale; f[3] = camera.pixelRatio;
 	f[4] = camera.width; f[5] = camera.height;
 	f[6] = gpu.canvas.width; f[7] = gpu.canvas.height;
-	f[8] = render.toneMap === 'reinhard' ? 1 : render.toneMap === 'clamp' ? 2 : 0;
+	f[8] = gpuToneMode();
 	f[9] = render.exposure;
-	f[10] = 2; // particle radius, matches particles.particleRadius
-	f[11] = 0;
+	f[10] = particleRadius;
+	f[11] = gpu.extended ? gpu.headroom : 1;
+	// body colors match the 2D fills: glass rgba(255,255,255,0.05), opaque rgb(10,12,16)
+	if (render.glass) { f[12] = 1; f[13] = 1; f[14] = 1; }
+	else { f[12] = 10 / 255; f[13] = 12 / 255; f[14] = 16 / 255; }
+	f[15] = 0;
 	gpu.device.queue.writeBuffer(gpu.globalsBuffer, 0, f);
 }
 
 function gpuWriteGears() {
 	const n = gears.items.length;
 	if (n > gpu.gearCapacity) gpuGrowGears(n);
+	// gravity mode draws no disc bodies on the CPU path either
+	const bodyAlpha = particles.mode === 'gravity' ? 0 : render.glass ? 0.05 : 1;
 	const f = gpu.gearFloat;
 	for (let i = 0; i < n; i++) {
 		const it = gears.items[i];
-		const o = i * 12;
+		const o = i * gpuGearFloats;
 		f[o] = it.x; f[o + 1] = it.y;
 		f[o + 2] = it.angle;
 		f[o + 3] = it.outerR ?? it.r;
-		if (render.glass) { f[o + 4] = 1; f[o + 5] = 1; f[o + 6] = 1; f[o + 7] = 0.05; }
-		else { f[o + 4] = 10 / 255; f[o + 5] = 12 / 255; f[o + 6] = 16 / 255; f[o + 7] = 1; }
-		// gravity mode draws no disc bodies on the CPU path either
-		if (particles.mode === 'gravity') f[o + 7] = 0;
-		f[o + 8] = it.mask ? 1 : 0;
-		f[o + 9] = 0; f[o + 10] = 0; f[o + 11] = 0;
+		f[o + 4] = it.mask ? 1 : 0;
+		f[o + 5] = bodyAlpha;
+		f[o + 6] = 0; f[o + 7] = 0;
 	}
-	gpu.device.queue.writeBuffer(gpu.gearBuffer, 0, f, 0, n * 12);
+	gpu.device.queue.writeBuffer(gpu.gearBuffer, 0, f, 0, n * gpuGearFloats);
 }
 
 function gpuWriteParticles() {
 	const n = particles.count;
+	if (n === 0) return;
 	const f = gpu.particleFloat;
 	for (let i = 0; i < n; i++) {
 		const o = i * 8;
@@ -382,120 +373,120 @@ function gpuWriteParticles() {
 	gpu.device.queue.writeBuffer(gpu.particleBuffer, 0, f, 0, n * 8);
 }
 
-function gpuCreateEntry(item) {
+// mask is single-channel r16float; ink keeps rgba16float (no renderable/filterable rgb16 format)
+function gpuCreateEntry() {
 	const device = gpu.device;
 	const tex = ink.tex;
-	const inkTexture = device.createTexture({size: [tex, tex], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-	const maskTexture = device.createTexture({size: [tex, tex], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-	const entry = {
-		inkTexture, inkView: inkTexture.createView(), inkHalf: new Uint16Array(tex * tex * 4),
-		maskTexture, maskView: maskTexture.createView(), maskHalf: new Uint16Array(tex * tex * 4),
-		maskKey: null, inkActive: false,
-		bodyBindGroup: null, inkBindGroup: null
+	const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+	const inkTexture = device.createTexture({size: [tex, tex], format: 'rgba16float', usage});
+	const maskTexture = device.createTexture({size: [tex, tex], format: 'r16float', usage});
+	return {
+		inkTexture, inkHalf: new Uint16Array(tex * tex * 4),
+		maskTexture, maskHalf: new Uint16Array(tex * tex),
+		mask: null, inked: false, frame: 0,
+		inkBindGroup: device.createBindGroup({layout: gpu.textureLayout, entries: [{binding: 0, resource: inkTexture.createView()}]}),
+		maskBindGroup: device.createBindGroup({layout: gpu.textureLayout, entries: [{binding: 0, resource: maskTexture.createView()}]})
 	};
-	entry.bodyBindGroup = device.createBindGroup({layout: gpu.group1Layout, entries: [{binding: 0, resource: entry.maskView}]});
-	entry.inkBindGroup = device.createBindGroup({layout: gpu.group1Layout, entries: [{binding: 0, resource: entry.inkView}]});
-	return entry;
 }
 
 function gpuUploadMask(entry, mask) {
 	const tex = ink.tex;
 	const half = entry.maskHalf;
-	for (let i = 0, n = tex * tex; i < n; i++) {
-		half[i * 4] = gpuToHalf(mask[i]);
-		half[i * 4 + 1] = 0; half[i * 4 + 2] = 0; half[i * 4 + 3] = 0;
-	}
-	gpu.device.queue.writeTexture({texture: entry.maskTexture}, half, {bytesPerRow: tex * 8, rowsPerImage: tex}, {width: tex, height: tex});
+	for (let i = 0, n = tex * tex; i < n; i++) half[i] = gpuToHalf(mask[i]);
+	gpu.device.queue.writeTexture({texture: entry.maskTexture}, half, {bytesPerRow: tex * 2, rowsPerImage: tex}, {width: tex, height: tex});
 }
 
 function gpuUploadInk(entry, data) {
 	const tex = ink.tex;
 	const half = entry.inkHalf;
-	for (let i = 0, n = tex * tex; i < n; i++) {
-		half[i * 4] = gpuToHalf(data[i * 3]);
-		half[i * 4 + 1] = gpuToHalf(data[i * 3 + 1]);
-		half[i * 4 + 2] = gpuToHalf(data[i * 3 + 2]);
-		half[i * 4 + 3] = 0;
-	}
+	if (data) {
+		for (let i = 0, p = 0, n = tex * tex * 3; i < n; i += 3, p += 4) {
+			half[p] = gpuToHalf(data[i]);
+			half[p + 1] = gpuToHalf(data[i + 1]);
+			half[p + 2] = gpuToHalf(data[i + 2]);
+		}
+	} else half.fill(0);
 	gpu.device.queue.writeTexture({texture: entry.inkTexture}, half, {bytesPerRow: tex * 8, rowsPerImage: tex}, {width: tex, height: tex});
 }
 
-function gpuClearInk(entry) {
-	const tex = ink.tex;
-	entry.inkHalf.fill(0);
-	gpu.device.queue.writeTexture({texture: entry.inkTexture}, entry.inkHalf, {bytesPerRow: tex * 8, rowsPerImage: tex}, {width: tex, height: tex});
-}
-
+// every dirty surface uploads as-is: the texel data is authoritative, the running total can
+// drift slightly negative after drains and must not decide whether the texture is refreshed
 function gpuSyncGears() {
 	const items = gears.items;
-	for (const [item, entry] of gpu.gearEntries) {
-		if (!items.includes(item)) { entry.inkTexture.destroy(); entry.maskTexture.destroy(); gpu.gearEntries.delete(item); }
-	}
+	gpu.frame++;
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
 		let entry = gpu.gearEntries.get(item);
-		if (!entry) { entry = gpuCreateEntry(item); gpu.gearEntries.set(item, entry); }
-		if (item.mask && entry.maskKey !== item.mask) { gpuUploadMask(entry, item.mask); entry.maskKey = item.mask; }
+		if (!entry) { entry = gpuCreateEntry(); gpu.gearEntries.set(item, entry); }
+		entry.frame = gpu.frame;
+		if (item.mask && entry.mask !== item.mask) gpuUploadMask(entry, item.mask);
+		entry.mask = item.mask;
 		const surface = ink.surfaces.get(item);
-		if (surface && surface.dirty && surface.total > 0) {
-			gpuUploadInk(entry, surface.data);
-			surface.dirty = false;
-			entry.inkActive = true;
-		} else if (!surface || surface.total === 0) {
-			if (entry.inkActive) { gpuClearInk(entry); entry.inkActive = false; }
-		}
+		if (surface && surface.dirty) { gpuUploadInk(entry, surface.data); surface.dirty = false; entry.inked = true; }
+		else if (!surface && entry.inked) { gpuUploadInk(entry, null); entry.inked = false; }
 	}
+	if (gpu.gearEntries.size > items.length) gpuPruneEntries();
+}
+
+function gpuPruneEntries() {
+	for (const [item, entry] of gpu.gearEntries) {
+		if (entry.frame === gpu.frame) continue;
+		entry.inkTexture.destroy();
+		entry.maskTexture.destroy();
+		gpu.gearEntries.delete(item);
+	}
+}
+
+function gpuDrawGear(pass, pipeline, body, index) {
+	const entry = gpu.gearEntries.get(gears.items[index]);
+	pass.setPipeline(pipeline);
+	pass.setBindGroup(1, body ? entry.maskBindGroup : entry.inkBindGroup);
+	pass.draw(6, 1, 0, index);
+}
+
+// draw order mirrors render.draw: opaque ink interleaves body+ink per gear (later discs hide
+// earlier ink), glass and particle modes lay all bodies first and add the light on top
+function gpuDrawMaterial(pass) {
+	const n = gears.items.length;
+	const inkMode = particles.mode === 'off';
+	pass.setVertexBuffer(0, gpu.quadBuffer);
+	pass.setBindGroup(0, gpu.group0BindGroup);
+	if (inkMode && !render.glass) {
+		for (let i = 0; i < n; i++) {
+			gpuDrawGear(pass, gpu.bodyPipeline, true, i);
+			gpuDrawGear(pass, gpu.inkPipeline, false, i);
+		}
+		return;
+	}
+	for (let i = 0; i < n; i++) gpuDrawGear(pass, gpu.bodyPipeline, true, i);
+	for (let i = 0; inkMode && i < n; i++) gpuDrawGear(pass, gpu.inkPipeline, false, i);
+	if (inkMode || particles.count === 0) return;
+	pass.setPipeline(gpu.particlePipeline);
+	pass.draw(6, particles.count, 0, 0);
 }
 
 function gpuPresent() {
 	gpu.materialActive = false;
-	if (!gpu.available || !gpu.device) return false;
-	const w = gpu.canvas.width, h = gpu.canvas.height;
-	if (w === 0 || h === 0) return false;
+	if (!gpu.available || !gpu.hostCanvas.width || !gpu.hostCanvas.height) return false;
 	try {
 		gpuResize();
 		gpuWriteGlobals();
 		gpuWriteGears();
 		gpuWriteParticles();
 		gpuSyncGears();
-		const device = gpu.device;
-		const encoder = device.createCommandEncoder();
-		const materialPass = encoder.beginRenderPass({
-			colorAttachments: [{view: gpu.hdrView, clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]
-		});
-		// bodies (source-over) then ink (additive) then particles (additive) — matches CPU draw order
-		materialPass.setVertexBuffer(0, gpu.quadBuffer);
-		materialPass.setPipeline(gpu.materialPipeline);
-		materialPass.setBindGroup(0, gpu.group0BindGroup);
-		for (let i = 0; i < gears.items.length; i++) {
-			const entry = gpu.gearEntries.get(gears.items[i]);
-			if (!entry || !entry.bodyBindGroup) continue;
-			materialPass.setBindGroup(1, entry.bodyBindGroup);
-			materialPass.draw(6, 1, 0, i);
-		}
-		// particle modes replace the painted material on the CPU path, so ink is skipped there too
-		if (particles.mode === 'off') materialPass.setPipeline(gpu.inkPipeline);
-		for (let i = 0; particles.mode === 'off' && i < gears.items.length; i++) {
-			const entry = gpu.gearEntries.get(gears.items[i]);
-			if (!entry || !entry.inkBindGroup) continue;
-			materialPass.setBindGroup(1, entry.inkBindGroup);
-			materialPass.draw(6, 1, 0, i);
-		}
-		if (particles.mode !== 'off' && particles.count > 0) {
-			materialPass.setPipeline(gpu.particlePipeline);
-			materialPass.setBindGroup(0, gpu.group0BindGroup);
-			materialPass.draw(6, particles.count, 0, 0);
-		}
+		const encoder = gpu.device.createCommandEncoder();
+		const materialPass = encoder.beginRenderPass(gpu.materialPass);
+		gpuDrawMaterial(materialPass);
 		materialPass.end();
-		const tonePass = encoder.beginRenderPass({
-			colorAttachments: [{view: gpu.context.getCurrentTexture().createView(), clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]
-		});
+		gpu.tonePass.colorAttachments[0].view = gpu.context.getCurrentTexture().createView();
+		const tonePass = encoder.beginRenderPass(gpu.tonePass);
 		tonePass.setPipeline(gpu.tonePipeline);
 		tonePass.setBindGroup(0, gpu.toneBindGroup);
 		tonePass.setVertexBuffer(0, gpu.quadBuffer);
 		tonePass.draw(6);
 		tonePass.end();
-		device.queue.submit([encoder.finish()]);
+		gpu.submitList[0] = encoder.finish();
+		gpu.device.queue.submit(gpu.submitList);
 		gpu.materialActive = true;
 		return true;
 	} catch (err) {
@@ -507,6 +498,7 @@ function gpuPresent() {
 // permanent switch to the CPU path for this session: hide the stale GPU frame and, because the
 // GPU path consumed surface.dirty, make the CPU cache rebuild every surface image
 function gpuFallback(reason) {
+	if (!gpu.device && !gpu.available) return;
 	gpu.available = false;
 	gpu.materialActive = false;
 	gpu.reason = reason;
@@ -516,13 +508,9 @@ function gpuFallback(reason) {
 	if (gpu.onChange) gpu.onChange();
 }
 
-function gpuReset() {
-	for (const entry of gpu.gearEntries.values()) { entry.inkTexture.destroy(); entry.maskTexture.destroy(); }
-	gpu.gearEntries.clear();
-}
-
 function gpuStatus() {
-	return gpu.available ? 'GPU · WebGPU' : 'CPU · ' + gpu.reason;
+	if (!gpu.available) return 'CPU · ' + gpu.reason;
+	return gpu.extended ? 'GPU · WebGPU HDR ' + gpu.headroom + '×' : 'GPU · WebGPU SDR';
 }
 
 if (typeof module !== 'undefined') module.exports = {gpu, gpuToHalf, gpuTone, gpuFallback};
