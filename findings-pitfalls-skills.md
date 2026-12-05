@@ -171,11 +171,32 @@ selected gears and Living targets. The mechanical connection container is `edges
 - Host-side mistakes naga cannot see: a vertex `@location` input needs a `buffers` layout in the pipeline;
   a storage binding read in a fragment shader needs FRAGMENT visibility; a `vec3` pad aligns to 16 and grows
   a struct (use scalar pads to keep a 48-byte stride).
-- Headless Chromium here (@sparticuz build) offers a SwiftShader adapter with `--enable-unsafe-webgpu
-  --use-webgpu-adapter=swiftshader`, but the device is lost ("destroyed") within milliseconds and nothing is
-  presented. Useful to exercise the device-lost fallback, useless for GPU pixel parity.
+- Headless Chromium here (@sparticuz build) presents real WebGPU canvases on CPU when ANGLE runs on
+  Vulkan: `--enable-unsafe-webgpu --use-angle=vulkan --enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE`
+  with `VK_ICD_FILENAMES=/tmp/vk_swiftshader_icd.json` (the ICD and `libvk_swiftshader.so` land in /tmp
+  when the binary self-extracts). `--use-webgpu-adapter=swiftshader` alone gets a device but canvas
+  presentation fails ("Could not find SharedImageBackingFactory ... WebgpuSwapChainTexture") and the
+  device dies — that, not the adapter, was the old "device lost in milliseconds". Screenshots then
+  carry GPU pixels, so GPU-vs-CPU frame parity is testable (`tests/gpu-browser.js`, ~90 s).
 - The @sparticuz chromium needs its bundled libs: brotli-decompress `bin/al2023.tar.br`, untar, and run with
   `LD_LIBRARY_PATH=<untarred>/lib:/tmp CHROMIUM_PATH=/tmp/chromium` (the binary self-extracts to /tmp).
+- Pin gear angles before comparing two page loads: frames run before the pause differ, and the notch
+  marks alone push the frame diff past tolerance.
+
+## HDR additive material over a transparent stage
+
+- Coverage alpha must follow brightness, like the 2D `lighter` composite (`alpha = max channel`).
+  Setting alpha to 1 wherever material is "present" turns faint ink (leveling halos, fades, partial
+  transfers) into an opaque near-black film over the stage background.
+- Keep body coverage and light apart in the HDR target (alpha vs rgb): with a uniform body color per
+  mode the tone pass can rebuild `bodyColor × coverage` and add tone-mapped light like `lighter`.
+- A `rgba16float` canvas with `colorSpace: 'srgb'` and `toneMapping: {mode: 'extended'}` is
+  extended-sRGB *encoded* (0.5 → 128, measured), not linear: the existing gamma-space tone curves pass
+  through unchanged and only values above 1.0 use the HDR range. Premultiplied alpha composites over
+  the page as expected (0.25 red at a = 0.5 over white → 191,128,128).
+- Generalize each SDR curve with a white level H (`x / (1 + x/H)`, `min(x, H)`) so H = 1 is
+  byte-identical to the CPU path; scale all channels by one ratio (peak or channel sum) so dense
+  overlaps keep hue instead of going white.
 
 ## Stacking a second canvas in the stage
 
