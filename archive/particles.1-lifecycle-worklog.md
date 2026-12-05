@@ -1,0 +1,15 @@
+# particles.1 lifecycle worklog
+
+plan id: particles.1 — population budget, reusable slots, lifetime and optional pair consolidation.
+review: dense swap-removal already reused buffers but could not identify oldest; Fade half-life was not a lifetime.
+changed: particles.js — feature: FIFO-linked dense pool, oldest eviction, live limit, simulation age, pair averaging and startup sizing.
+changed: gui.js + index.html — feature: limit/lifetime sliders, Combine 2 → 1 check, suggested budget and ink-only Fade.
+changed: main.js — wiring: calibrate fresh scenes before animation; restored explicit settings stay authoritative.
+changed: share.js — feature: validated lifecycle settings and defaults for earlier particle links.
+changed: tests/particles* — regressions: oldest order after swaps, pool reuse, lifetime/pause, same-layer averaging, calibration, live controls and links.
+changed: plan-particles.1.md + findings-pitfalls-skills.md — design and FIFO/hash invariants; benchmark keeps the uncapped comparison fixture.
+validation: node --check touched JS; npm test 108/108; test:browser desktop/mobile/file/workspace/particle links PASS; HTTP boot and screenshot/no-overflow PASS.
+validation: browser calibration 512 samples, 1.533 ms/step → suggested 500; full-count comparison free 4,867 / 3.191 ms, gravity 4,607 / 11.025 ms per step.
+decisions: lifetime 20 s (0 unlimited), limit 100–20,000; startup defaults 500–4,000 with conservative 3 ms estimate; same-layer oldest-pair consolidation renews survivor without moving it.
+pitfalls: maintain hash membership incrementally during compacting retirement; clear all calibration particles before the first visible frame.
+next: sound.1; optionally tune the startup sizing heuristic against a broader set of devices and dense piles.
