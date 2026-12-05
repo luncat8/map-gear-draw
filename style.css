@@ -35,9 +35,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #empty-scene { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 22px; font-weight: 300; color: #a3b2af; }
 #empty-scene span { display: block; font-size: 12px; margin-top: 12px; color: #7f9090; }
 .panel { grid-column: 1; grid-row: 1; background: #111b1f; border-right: 1px solid #2a3539; padding: 26px 23px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3b4b4c transparent; }
-.panel-heading { display: flex; align-items: center; justify-content: space-between; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sound-toggle { font-size: 11px; min-height: 36px; padding: 6px 10px; }
+.sound-toggle[aria-pressed="true"] { background: #284338; border-color: #86c9a4; color: #c9f6d9; }
+.sound-toggle:disabled { opacity: 0.5; cursor: default; }
 h2 { font-size: 18px; font-weight: 450; letter-spacing: -0.4px; margin: 0; }
-.section-number { font: 11px ui-monospace, monospace; color: #72817f; }
 .intro { color: #7f9292; font-size: 11px; margin: 6px 0 18px; }
 .seed-label { display: block; margin-bottom: 8px; font-size: 11px; }
 .seed-row { display: flex; gap: 8px; margin-bottom: 23px; }
