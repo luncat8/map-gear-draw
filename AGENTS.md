@@ -54,6 +54,7 @@ getObj().data().action()
 	main.js — owns boot/wiring only. edit for load order, boot, wiring.
 	gears.js — owns model, contact profiles, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit and camera gestures.
+	particles.js — owns typed-array particle material, layered contacts, spawning and additive dots. edit for particle physics.
 	ink.js — owns gear-local material buffers, painting, fill, overlap transfer and fade. edit for ink behavior.
 	tools.js — owns brush settings, brush shape timelines, Living sources and stamping actions. edit for drawing tools.
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
@@ -137,10 +138,9 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md lists subjects and deferred items. 0.1, paint.1/2, 0.2, ui.1, tools.1/4, gui.1,
-share.1 and teeth.1 are implemented. Next: ui.2 (single/group Move, attach/detach, ratio & axis
-speed match) -> teeth.2 (contour ink, optional rim trickle) -> gui.2 (tooth-shape buttons, live
-in-place apply, usability, optional fill flash) -> particles.1.
+plan-roadmap.md lists subjects and deferred items. Gear mechanics, ink, Move/attach, contour ink,
+brush tools/editor, GUI feedback, sharing and particles.1 are implemented. Next: sound.1 (simple
+connected-gear synthesis), then sound.2 (color-driven synthesis). GPU acceleration is deferred.
 
 ## housekeeping
 
