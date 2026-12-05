@@ -1,5 +1,5 @@
 // owns: GPU backend regression checks (pure-JS, no WebGPU needed)
-// edit for: half-float conversion, tone-map port and additive-HDR invariants
+// edit for: half-float conversion, tone-map port, headroom and additive-HDR invariants
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -39,27 +39,47 @@ test('half-float round-trips within float16 precision', () => {
 	}
 });
 
-test('gpu tone map is identical to the CPU renderTone', () => {
-	const modes = [0, 1, 2];
+test('gpu tone map at SDR headroom is identical to the CPU renderTone', () => {
 	const exposures = [0.5, 1, 1.6, 3];
 	const samples = [[0, 0, 0], [0.2, 0.4, 0.1], [1, 1, 1], [0.7, 0.3, 0.9], [2.2, 1.1, 0.4]];
-	for (const mode of modes) {
+	const cpu = new Float32Array(3);
+	const gpuOut = new Float32Array(3);
+	for (const [mode, name] of [[0, 'hue'], [1, 'reinhard'], [2, 'clamp']]) {
 		for (const exposure of exposures) {
 			for (const [r, g, b] of samples) {
-				const cpu = new Float32Array(3);
-				const gpuOut = new Float32Array(3);
-				renderTone(r, g, b, mode === 1 ? 'reinhard' : mode === 2 ? 'clamp' : 'hue', exposure, cpu);
-				gpuTone(r, g, b, mode, exposure, gpuOut);
-				assert.deepEqual(Array.from(gpuOut), Array.from(cpu),
-					`mode ${mode} exposure ${exposure} rgb ${r},${g},${b}`);
+				renderTone(r, g, b, name, exposure, cpu);
+				gpuTone(r, g, b, mode, exposure, 1, gpuOut);
+				assert.deepEqual(Array.from(gpuOut), Array.from(cpu), `${name} exposure ${exposure} rgb ${r},${g},${b}`);
 			}
 		}
 	}
 });
 
-test('backend reports CPU before any GPU device is acquired', () => {
+test('HDR headroom lets dense overlaps rise above SDR white without drifting to white', () => {
+	const out = new Float32Array(3);
+	for (const mode of [0, 3]) {
+		// a hot red-orange overlap: ten layers of the same ink
+		gpuTone(10, 2, 1, mode, 1.6, 4, out);
+		assert.ok(out[0] > 1, `mode ${mode} exceeds SDR white: ${out[0]}`);
+		assert.ok(Math.max(...out) <= 4, `mode ${mode} stays within headroom`);
+		assert.ok(Math.abs(out[1] / out[0] - 0.2) < 1e-6 && Math.abs(out[2] / out[0] - 0.1) < 1e-6, `mode ${mode} keeps channel ratios`);
+	}
+	gpuTone(0.6, 0.3, 0.1, 3, 1, 4, out);
+	assert.deepEqual(Array.from(out), Array.from(new Float32Array([0.6, 0.3, 0.1])), 'peak curve leaves single particles untouched');
+	gpuTone(9, 0, 0, 1, 1, 4, out);
+	assert.ok(out[0] > 1 && out[0] < 4, 'reinhard approaches the headroom');
+	gpuTone(9, 0.5, 0, 2, 1, 4, out);
+	assert.deepEqual(Array.from(out), [4, 0.5, 0], 'clamp clips at the headroom');
+});
+
+test('backend reports CPU before any GPU device is acquired, HDR or SDR once live', () => {
 	assert.equal(gpu.available, false);
 	assert.match(gpu.status(), /^CPU · /);
+	Object.assign(gpu, {available: true, extended: true, headroom: 4});
+	assert.equal(gpu.status(), 'GPU · WebGPU HDR 4×');
+	gpu.extended = false;
+	assert.equal(gpu.status(), 'GPU · WebGPU SDR');
+	Object.assign(gpu, {available: false, extended: false, headroom: 1});
 });
 
 test('fallback hides the GPU frame, re-dirties surfaces and notifies the readout', () => {
