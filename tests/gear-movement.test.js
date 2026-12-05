@@ -69,7 +69,7 @@ test('high-angle scene links validate and round-trip', () => {
 	global.gearProfiles = gearProfiles;
 	global.tools = tools;
 	global.render = {glass: true, notch: true, links: 'off', fillFlash: false, toneMap: 'hue', exposure: 1, refresh() {}};
-	global.ink = {redistMode: 'empty', transferRate: 0.1, fadeHalfLife: 1, brushMix: 'add', brushCap: true, reset() {}};
+	global.ink = {redistMode: 'empty', transferRate: 0.1, fadeHalfLife: 1, brushMix: 'add', brushCap: true, gearColor: false, recolorRate: 0.25, recolorKeep: false, reset() {}};
 	global.sim = {timeScale: 1};
 	global.gui = {resumeScale: 1};
 	Object.assign(camera, {x: 0, y: 0, scale: 1});
@@ -102,4 +102,30 @@ test('high-angle scene links validate and round-trip', () => {
 	render.fillFlash = false;
 	assert.equal(share.load(share.url()), true);
 	assert.equal(render.fillFlash, false, 'a link with the flash off restores off');
+});
+
+test('gear colors and recolor settings ride scene links; legacy links and bad tints are handled', () => {
+	const {share, shareValid} = require('../share');
+	Object.assign(ink, {gearColor: true, recolorRate: 0.5, recolorKeep: true, redistMode: 'swap'});
+	gears.setTint(gears.items[0], [1, 0.5, 0]);
+	const scene = share.snapshot();
+	assert.deepEqual(scene.gears.items[0].tint, [255, 128, 0]);
+	assert.equal(scene.gears.items[1].tint, null);
+	assert.equal(shareValid(scene), true);
+	const legacy = JSON.parse(JSON.stringify(scene));
+	for (const item of legacy.gears.items) delete item.tint;
+	for (const key of ['gearColor', 'recolorRate', 'recolorKeep']) delete legacy.settings.ink[key];
+	legacy.settings.ink.redistMode = 'level';
+	assert.equal(shareValid(legacy), true, 'links from before gear color still validate');
+	const bad = JSON.parse(JSON.stringify(scene));
+	bad.gears.items[0].tint = [256, 0, 0];
+	assert.equal(shareValid(bad), false);
+	const url = share.url();
+	gears.clearTints();
+	Object.assign(ink, {gearColor: false, recolorRate: 0.25, recolorKeep: false, redistMode: 'empty'});
+	assert.equal(share.load(url), true);
+	assert.deepEqual(Array.from(gears.items[0].tint, channel => Math.round(channel * 255)), [255, 128, 0]);
+	assert.equal(gears.items[0].tintStyle, 'rgb(255,128,0)');
+	assert.equal(gears.items[1].tint, null);
+	assert.deepEqual([ink.gearColor, ink.recolorRate, ink.recolorKeep, ink.redistMode], [true, 0.5, true, 'swap']);
 });
