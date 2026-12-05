@@ -1,0 +1,9 @@
+plan=particles.1 mode=gravity omega=0 count=1493 dt_s=0.00833 disp_mean_px=0.040 disp_max_px=0.639 vel_disp_mean_px=0.042 speed_max_pxs=82.5 pen_mean_px=0.069 pen_max_px=0.543
+plan=particles.1 mode=gravity omega=0 count=1493 dt_s=0.01667 disp_mean_px=0.078 disp_max_px=1.260 vel_disp_mean_px=0.083 speed_max_pxs=82.5 pen_mean_px=0.069 pen_max_px=0.543
+plan=particles.1 mode=gravity omega=0 count=1493 dt_s=0.03333 disp_mean_px=0.155 disp_max_px=2.407 vel_disp_mean_px=0.165 speed_max_pxs=74.9 pen_mean_px=0.069 pen_max_px=0.543
+plan=particles.1 mode=gravity omega=0 count=2987 dt_s=0.00833 disp_mean_px=0.060 disp_max_px=1.389 vel_disp_mean_px=0.064 speed_max_pxs=166.7 pen_mean_px=0.122 pen_max_px=1.321
+plan=particles.1 mode=gravity omega=0 count=2987 dt_s=0.01667 disp_mean_px=0.119 disp_max_px=2.131 vel_disp_mean_px=0.128 speed_max_pxs=166.7 pen_mean_px=0.122 pen_max_px=1.321
+plan=particles.1 mode=gravity omega=0 count=2987 dt_s=0.03333 disp_mean_px=0.234 disp_max_px=3.398 vel_disp_mean_px=0.254 speed_max_pxs=144.6 pen_mean_px=0.122 pen_max_px=1.321
+plan=particles.1 mode=gravity omega=2 count=1493 dt_s=0.00833 disp_mean_px=0.491 disp_max_px=2.452 vel_disp_mean_px=0.493 speed_max_pxs=294.3 pen_mean_px=0.080 pen_max_px=0.782
+plan=particles.1 mode=gravity omega=2 count=1493 dt_s=0.01667 disp_mean_px=0.978 disp_max_px=4.862 vel_disp_mean_px=0.985 speed_max_pxs=292.5 pen_mean_px=0.080 pen_max_px=0.782
+plan=particles.1 mode=gravity omega=2 count=1493 dt_s=0.03333 disp_mean_px=1.950 disp_max_px=9.553 vel_disp_mean_px=1.966 speed_max_pxs=289.1 pen_mean_px=0.080 pen_max_px=0.782
