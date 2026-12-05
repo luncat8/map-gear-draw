@@ -12,6 +12,8 @@ for (const mode of ['free', 'gravity']) {
 	gears.regenerate();
 	particles.reset();
 	particles.mode = mode;
+	particles.limit = 20000;
+	particles.lifetime = 0;
 	for (const item of gears.items) particles.fill(item, brush);
 	for (let frame = 0; frame < 10; frame++) particles.step(1 / 60);
 	const start = performance.now();
