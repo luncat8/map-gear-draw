@@ -25,6 +25,9 @@ h1 span { display: block; margin-top: 4px; color: #7c8b8d; font-size: 9px; lette
 .workspace { display: grid; grid-template-columns: 312px minmax(0, 1fr); height: calc(100dvh - 74px); min-height: 500px; }
 .stage { position: relative; grid-column: 2; overflow: hidden; background-color: #0c1519; background-image: radial-gradient(#293438 0.7px, transparent 0.7px), radial-gradient(ellipse at 45% 40%, #18262a, #0c1519 72%); background-size: 24px 24px, 100% 100%; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+/* gpu-canvas holds the HDR material present behind the 2D overlay; DOM order (no z-index) keeps the stage captions above both */
+#gpu-canvas { position: absolute; inset: 0; pointer-events: none; }
+#gear-canvas { position: relative; }
 .stage-caption, .stage-footer { position: absolute; left: 28px; right: 28px; display: flex; align-items: center; pointer-events: none; font: 9px ui-monospace, monospace; letter-spacing: 1px; color: #80918f; }
 .stage-caption { top: 26px; gap: 10px; }
 .live-dot { width: 5px; height: 5px; border-radius: 50%; background: #a8c4a4; box-shadow: 0 0 10px #a8c4a444; }
