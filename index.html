@@ -111,11 +111,18 @@
 				<label class="check-row">Surface friction<input id="particle-friction" type="checkbox" checked></label>
 				<p id="particle-hint" class="field-hint" role="status"></p>
 			</details>
+			<details open><summary>Gear color <span>LIVE</span></summary>
+				<label class="check-row" title="Fill gives a gear its own color, shown on its rim. Over time the gear recolors random ink texels or particles it carries to that color.">Gear color<input id="gear-color" type="checkbox"></label>
+				<div id="gear-color-controls"></div>
+				<label class="check-row" title="Recolor changes hue only and keeps each texel's or particle's brightness">Keep brightness<input id="recolor-keep" type="checkbox"></label>
+				<button id="clear-gear-colors" class="wide" type="button">Clear gear colors</button>
+				<p id="gear-color-hint" class="field-hint" role="status"></p>
+			</details>
 			<details open><summary>Ink & fade <span>MATERIAL</span></summary>
-				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option></select></label>
+				<label class="select-row" for="redist-mode" title="Swap pixels trades random texels between overlapping gears without blending; pairs well with Gear color">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option><option value="swap">Swap pixels</option></select></label>
 				<div id="ink-controls"></div>
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
-				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
+				<p class="field-hint">Fade 0 keeps ink <span>Rate: level and swap</span></p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
 				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
