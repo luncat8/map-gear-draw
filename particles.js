@@ -13,7 +13,7 @@ const particles = {
 	gearId: new Int32Array(particleCap), age: new Float64Array(particleCap), cooldown: new Float32Array(particleCap),
 	reset: particlesReset, setMode: particlesSetMode, paint: particlesPaint, fill: particlesFill,
 	setLimit: particlesSetLimit, calibrate: particlesCalibrate,
-	step: particlesStep, draw: particlesDraw, contains: particlesContains
+	summarize: particlesSummarize, step: particlesStep, draw: particlesDraw, contains: particlesContains
 };
 const particleFields = [particles.x, particles.y, particles.vx, particles.vy, particles.r, particles.g,
 	particles.b, particles.gearId, particles.age, particles.cooldown];
@@ -417,6 +417,19 @@ function particlesStep(dt) {
 		}
 	}
 	particleHashDirty = true;
+}
+
+function particlesSummarize(items, out) {
+	out.fill(0, 0, items.length * 4);
+	for (let i = 0; i < particles.count; i++) {
+		const layer = particles.gearId[i];
+		if (layer < 0 || layer >= items.length) continue;
+		const offset = layer * 4;
+		out[offset] += particles.r[i] / 128;
+		out[offset + 1] += particles.g[i] / 128;
+		out[offset + 2] += particles.b[i] / 128;
+		out[offset + 3] += 1 / 128;
+	}
 }
 
 function particlesDraw(ctx) {
