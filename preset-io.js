@@ -36,6 +36,7 @@ function presetFormatValue(value, depth, inline) {
 
 function presetExportObject(preset) {
 	const out = {name: preset.name};
+	if (preset.description) out.description = preset.description;
 	if (preset.id && preset.id !== 'custom') out.id = preset.id;
 	if (preset.hasComposition !== false) out.composition = preset.composition;
 	if (preset.hasSettings !== false) out.settings = preset.settings;
