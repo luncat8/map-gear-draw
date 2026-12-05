@@ -13,6 +13,7 @@
 	<script defer src="brush-editor.js"></script>
 	<script defer src="input.js"></script>
 	<script defer src="render.js"></script>
+	<script defer src="sound.js"></script>
 	<script defer src="simulation.js"></script>
 	<script defer src="gui.js"></script>
 	<script defer src="share.js"></script>
@@ -43,7 +44,7 @@
 			</div>
 		</section>
 		<aside class="panel" aria-label="Settings">
-			<div class="panel-heading"><h2>Workspace</h2><span class="section-number">CONTROL / 01</span></div>
+			<div class="panel-heading"><h2>Workspace</h2><button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false" title="Enable connected-gear sound">Sound off</button></div>
 			<nav class="panel-nav" aria-label="Workspace panels"><button type="button" data-panel="tools" aria-pressed="true">Tools</button><button type="button" data-panel="composition" aria-pressed="false">Composition</button><button type="button" data-panel="settings" aria-pressed="false">Settings</button></nav>
 			<section id="panel-tools" aria-label="Tools">
 			<p class="intro">Click or drag on a circle. Your marks turn with it.</p>
@@ -133,6 +134,7 @@
 				<label class="select-row" for="connection-style">Connections<select id="connection-style"><option value="off">Off</option><option value="rims" selected>Rims</option><option value="rims+axes">Rims + axes</option></select></label>
 				<div id="tone-controls"></div>
 			</details>
+			<details open><summary>Sound <span>LIVE</span></summary><div id="sound-controls"></div><p id="sound-status" class="field-hint" role="status" aria-live="polite">Muted. Only rim-connected gears produce sound.</p></details>
 			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
 			</section>
 			<p class="panel-note">Matching rims share a mechanical group.<br>Overlapping layers rotate independently.</p>
