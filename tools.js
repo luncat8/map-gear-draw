@@ -149,8 +149,18 @@ function toolsPlaceSource(x, y) {
 	return source;
 }
 
+function toolsPaintMaterial(item, x, y, brush) {
+	if (typeof particles !== 'undefined' && particles.mode !== 'off') particles.paint(item, x, y, brush);
+	else ink.paint(item, x, y, brush);
+}
+
+function toolsFillMaterial(item, brush, replace = false) {
+	if (typeof particles !== 'undefined' && particles.mode !== 'off') particles.fill(item, brush);
+	else ink.fill(item, brush, replace);
+}
+
 function toolsFillGear(gear) {
-	ink.fill(gear, toolsEditor());
+	toolsFillMaterial(gear, toolsEditor());
 	if (typeof render !== 'undefined' && render.flash) render.flash(gear.id);
 }
 
@@ -252,7 +262,7 @@ function toolsStampFor(brush, elapsed = tools.elapsed) {
 function toolsStamp(item, x, y, brush) {
 	const stamp = toolsStampFor(brush);
 	if (!stamp) return;
-	ink.paint(item, x, y, stamp);
+	toolsPaintMaterial(item, x, y, stamp);
 }
 
 // stroke interpolates from the previous stamp so fast drags leave no gaps; a
@@ -294,7 +304,7 @@ function toolsSourceStamp(source, x, y) {
 	toolsAutoStampBrush.flow = flow;
 	toolsAutoStampBrush.falloff = stamp.falloff;
 	toolsAutoStampBrush.rgb = stamp.rgb;
-	ink.paint(item, x, y, toolsAutoStampBrush);
+	toolsPaintMaterial(item, x, y, toolsAutoStampBrush);
 }
 
 function toolsDragSource(source, x, y) {
@@ -383,7 +393,7 @@ function toolsRandomFill() {
 	for (const item of toolsSampleGears()) {
 		const hex = tools.palette[Math.floor(Math.random() * tools.palette.length)];
 		toolsHexRgb(hex, toolsFillBrush.rgb);
-		ink.fill(item, toolsFillBrush, true);
+		toolsFillMaterial(item, toolsFillBrush, true);
 		if (typeof render !== 'undefined' && render.flash) render.flash(item.id);
 		painted++;
 	}
@@ -447,8 +457,10 @@ function toolsPreview(ctx) {
 	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
-	if (tools.active === 'fill') ctx.arc(input.hovered.x, input.hovered.y, input.hovered.outerR ?? input.hovered.r, 0, Math.PI * 2);
-	else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
+	if (tools.active === 'fill') {
+		const radius = typeof particles !== 'undefined' && particles.mode === 'gravity' ? input.hovered.r : (input.hovered.outerR ?? input.hovered.r);
+		ctx.arc(input.hovered.x, input.hovered.y, radius, 0, Math.PI * 2);
+	} else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
 	ctx.strokeStyle = editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
