@@ -82,3 +82,13 @@ remap both neighbors when the final dense slot moves. A renewed combine survivor
 FIFO tail, otherwise it can expire again in the same retirement batch. With a valid spatial hash,
 unlink both removed/moved indices before compaction, then reinsert the moved slot; rebuilding on
 every at-cap emission turns cheap pool reuse into O(emissions × capacity) work.
+
+## Web Audio consent and rim topology
+
+A group-change callback is not a complete topology signal: closing a rim cycle inside the same
+mechanical group adds an edge without changing groups. Compare cached edge references while audio
+is enabled; keep surviving voices and allocate/stop nodes only when topology changes. Smooth cached
+parameter targets, normalize per-connection envelopes, and silence pause separately from a zero-Hz LFO.
+Create/resume audio only from explicit Sound consent, never from shared state. A pending resume needs
+an activation generation: a later mute/dispose must win over stale promise resolution or rejection.
+Fade before suspending the context, and stop/disconnect retired oscillator chains after their tail.
