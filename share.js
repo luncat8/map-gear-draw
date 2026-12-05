@@ -16,6 +16,7 @@ function shareSnapshot() {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
 			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
+			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
 			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
 		},
@@ -79,6 +80,7 @@ function shareValid(data) {
 		const value = s.gears[key];
 		if (!shareNumber(value, range[0], range[1]) || range[2] && !Number.isInteger(value)) return false;
 	}
+	if (s.particles !== undefined && !shareParticlesValid(s.particles)) return false;
 	const r = s.render, i = s.ink, simSettings = s.sim, t = s.tools;
 	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || (r.fillFlash !== undefined && typeof r.fillFlash !== 'boolean') || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
 	if (!['empty', 'level'].includes(i.redistMode) || !shareNumber(i.transferRate, 0.01, 0.5) || !shareNumber(i.fadeHalfLife, 0, 4) || !['add', 'cover'].includes(i.brushMix) || typeof i.brushCap !== 'boolean') return false;
@@ -92,6 +94,12 @@ function shareValid(data) {
 	const ids = new Set(data.gears.items.map(item => item.id));
 	return Array.isArray(data.living) && data.living.length <= 1000 && data.living.every(source =>
 		shareBrushValid(source, t.palette.length) && shareNumber(source.x, -1e7, 1e7) && shareNumber(source.y, -1e7, 1e7) && (source.target === null || ids.has(source.target)));
+}
+
+function shareParticlesValid(settings) {
+	return settings && ['off', 'free', 'gravity'].includes(settings.mode) && ['top', 'random'].includes(settings.layers) &&
+		typeof settings.mass === 'boolean' && typeof settings.friction === 'boolean' &&
+		Number.isInteger(settings.countPerStamp) && shareNumber(settings.countPerStamp, 1, 100);
 }
 
 function shareEdgeValid(parent, item, toothed) {
@@ -163,6 +171,9 @@ function shareLoad(value) {
 	render.fillFlash = settings.render.fillFlash === true;
 	for (const key of ['redistMode', 'transferRate', 'fadeHalfLife', 'brushMix', 'brushCap']) ink[key] = settings.ink[key];
 	ink.rimTrickle = settings.ink.rimTrickle === true;
+	const particleSettings = settings.particles || {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12};
+	for (const key of ['mode', 'layers', 'mass', 'friction', 'countPerStamp']) particles[key] = particleSettings[key];
+	particles.reset();
 	sim.timeScale = settings.sim.timeScale;
 	sim.previous = null;
 	gui.resumeScale = settings.sim.resumeScale;
