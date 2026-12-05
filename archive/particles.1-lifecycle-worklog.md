@@ -30,3 +30,12 @@ validation: node --check touched JS; node --test tests/particles.test.js 25/25; 
 decisions: marker is screen-space (reset transform to pixelRatio) so it stays pinned to the canvas corner regardless of camera; only shown in limit-spawn mode at the cap, not when recyclining or in ink mode
 pitfalls: label/width depend only on count, so cache them and rebuild only on count change to stay allocation-free in the frame loop
 next: none; GPU acceleration (gpu.1) is the next deferred subject
+
+particles.1 — contact stability in overcrowded lakes
+changed: particles.js fix — contact projection absorbed into velocity (particleInvH, v += correction/h) before the e=0.08 impulse; settled piles no longer boil and full-diameter overlaps are gone
+changed: experiments/ — settle/dt-sweep stability script + machine log; pruned the one-off solver-variant probes
+validation: node --check; node --test tests/particles.test.js 25/25; particles-browser desktop/mobile/links pass; benchmark free 3.83 ms / gravity 14.54 ms per frame (before 3.95 / 14.44)
+validation: stability (1500 in r127, omega 0, dt 1/60): disp/frame mean 1.61→0.078 px, max 22.9→1.26, pen mean 1.17→0.069, pen max 3.99→0.54; omega 2 pen mean 0.87→0.080; disp now scales linearly with dt at 144 Hz–20 fps
+decisions: velocity absorbs the position projection before the impulse — impulse-first double-counts (effective e≈1, lakes stay warm at 6 px/s); the impulse stays as the fast-approach limiter and no-ops on consistent velocities
+pitfalls: position-only projection looks converged (borders hold) yet the phantom approach speed re-penetrates every substep; the frame-rate dependence showed as correction jumps growing with substeps-per-frame, not as velocity divergence
+next: gpu.1 compute port carries the same per-pair math (invH as a uniform); sweep pen_max in overcrowding if contact iterations are ever retuned
