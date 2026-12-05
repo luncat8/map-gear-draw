@@ -74,19 +74,19 @@ optimization, never a requirement for the product to function.
   - `ink.js` and `particles.js` expose read/write access to their backing typed arrays for the GPU
     to bind as storage buffers, but keep their CPU algorithms intact as the fallback and as the
     reference the GPU compute is validated against.
-- One backend interface, two implementations: `gpu.present`, `gpu.stepMaterial`, `gpu.resize`,
-  `gpu.reset`. The CPU implementation is a thin adapter over the current `render.draw`/`ink.step`/
-  `particles.step` paths so callers do not branch on backend at every site.
+- Backend interface: `gpu.present` (phase 1) and `gpu.stepMaterial` (phases 2-3). Per-gear GPU
+  resources follow `gears.items` and `ink.surfaces` on their own (created on first sight, pruned when
+  a gear leaves, cleared when its surface disappears), so no reset/resize call is exposed. Callers
+  branch once (`gpu.available && gpu.present()`) and otherwise run the current CPU paths.
 
 ## data mapping
 
 - **Ink**: each gear's `ink.surfaces` entry already owns a `tex × tex` `Float32Array(tex*tex*3)`
-  (RGB, premultiplied-ish additive) plus a contour mask. Map the RGB channels to an `rgba16float`
-  texture per gear (RGBA to keep the format renderable; alpha reused for the contour mask so a single
-  texture carries both). The CPU path's offscreen-canvas `drawImage` composite is replaced by a
-  fullscreen additive blend of each gear texture in Z order into an HDR accumulation target. The
-  contour mask (zero outside the silhouette) is baked into the texture, matching the CPU path's
-  "hard zero past the rim, no clip needed" rule.
+  (RGB additive energy). It maps to an `rgba16float` texture per gear (no filterable rgb16 format),
+  the contour mask to a separate `r16float` texture. Ink data is already zero past the silhouette,
+  matching the CPU path's "hard zero past the rim, no clip needed" rule; the mask drives the body.
+  A dirty surface always uploads from its texel data — the running `surface.total` can drift slightly
+  negative after drains and must never decide whether the texture refreshes.
 - **Particles**: the existing typed arrays (`x, y, vx, vy, r, g, b, gearId, age, cooldown`) map
   1:1 to a packed storage buffer (one `Float32`/`Float64`-backed buffer, interleaved or strided).
   Compute shaders read it, integrate, resolve contacts via a GPU spatial hash (or a coarse grid
@@ -99,29 +99,39 @@ optimization, never a requirement for the product to function.
 
 ## rendering
 
-- Accumulation target is a float texture (`rgba16float`), additive (`lighter`) blending, one fullscreen
-  quad per gear in Z order for ink, then particles as additive points (or a point-sprite pass).
-- Tone mapping runs as the final present pass from the HDR target to the canvas: the existing
-  `renderTone` modes (hue / reinhard / clamp) and exposure are ported to a WGSL fragment shader so
-  the GPU and CPU paths produce the same tone-mapped output. The HDR-only "color pops above 1.0" is
-  the visible difference: on the GPU path, dense overlaps may exceed 1.0 in the accumulation buffer
-  before tone mapping, then fold back per the chosen curve; on CPU they clamp at 1.0 as today.
-- Disc bodies join the material pass on the GPU path: each gear quad samples its contour mask
-  (`item.mask`, same `ink.tex` grid as the ink) and blends source-over (opaque fill, 0.05 white in
-  glass mode, none in gravity mode) before ink and particles add on top. HDR alpha carries coverage
-  (body alpha, ink/particle presence with `max`), and the tone pass writes premultiplied output with
-  alpha = max(coverage, brightest tone-mapped channel).
+- HDR target (`rgba16float`): rgb = additive light (ink, particles), alpha = disc-body coverage.
+  Bodies carry no color in the target because their color is uniform per mode (glass white at 0.05,
+  opaque rgb(10,12,16), none in gravity); the tone pass rebuilds `bodyColor × coverage`.
+- Blends: body = coverage source-over in alpha and `dst × (1 − a)` on rgb, so an opaque disc hides
+  light beneath it; light = rgb `one + one`, alpha untouched.
+- Draw order mirrors `render.draw`: opaque ink mode interleaves body + ink per gear (later discs hide
+  earlier ink); glass and particle modes draw all bodies, then all ink or the particle sprites.
+  Particles are instanced quads with a one-device-pixel edge falloff (WebGPU has no point size).
+- Tone pass: light `e` folds into the display headroom `H`, then composites like the 2D `lighter`
+  op: `rgb = bodyColor × cover + t`, `alpha = min(1, cover + max(t))`. Alpha follows brightness, so
+  faint ink (leveling halos, fades, partial transfers) stays translucent over the stage instead of
+  turning into an opaque dark film. Curves, all equal to `renderTone` at `H = 1`:
+  - hue `t = e / (1 + (r+g+b)/H)`; reinhard `x = e·exposure, t = x / (1 + x/H)`; clamp `min(e, H)`;
+  - peak (particle modes, where the 2D path draws raw colors): `t = e · min(1, H / max(e))` — single
+    particles unchanged, dense overlaps scale every channel by one ratio, so hue never drifts to white.
+- True HDR output: the canvas is configured `rgba16float` + `toneMapping: {mode: 'extended'}` +
+  premultiplied alpha. Its values are extended-sRGB encoded (0.5 shows as 128, as on 8-bit), so the
+  SDR range is byte-identical to the CPU look and only values above 1.0 use the HDR display range.
+  `H` defaults to 4× when `(dynamic-range: high)` matches and 1× otherwise, follows that media
+  query, and is adjustable (HDR headroom slider, 1-6×; disabled without an extended canvas). It is a
+  device setting: not in presets or share links. The backend readout shows `GPU · WebGPU HDR n×` or
+  `GPU · WebGPU SDR`.
 - Two stacked canvases: `#gpu-canvas` (WebGPU present, behind, no pointer events) and `#gear-canvas`
   (Canvas2D overlays, input target). DOM order — not z-index — keeps the stage captions above both.
   The GPU canvas copies the 2D canvas's device-pixel size each frame; WGSL `toScreen` mirrors the
   camera world→screen transform so both layers register exactly.
-- Particle modes mirror the CPU path: the ink pass is skipped while particles replace the painted
-  material. Ink/mask textures are rgba16float, uploaded (half-float converted) only when a surface
-  is dirty or a mask changes; per-gear textures are created on first sight and destroyed when the
-  gear leaves `gears.items`.
 - Gear rims, connection overlays, hover/selection highlights, fill-flash rings, brush preview and the
-  full marker remain Canvas2D, drawn over the GPU present. They are low-overlap UI and must not
-  force a CPU readback of the HDR target (no `getImageData`-style stall in the frame).
+  full marker remain Canvas2D, drawn over the GPU present. In opaque mode each disc first punches its
+  silhouette out of the 2D layer (`destination-out`), so rims of covered gears stay hidden as on CPU.
+  No CPU readback of the HDR target (no `getImageData`-style stall in the frame).
+- Frame path is allocation-free apart from the browser's per-frame texture view: pass descriptors and
+  the submit array are preallocated; stale gear entries are pruned only when the entry count exceeds
+  the gear count.
 
 ## simulation on GPU (compute)
 
@@ -145,7 +155,8 @@ optimization, never a requirement for the product to function.
 - No silent degradation: the chosen backend and (on fallback) the reason are recorded and exposed for
   a status readout, so a WebGPU machine that falls back is diagnosable.
 - Pipeline validation runs inside a `validation` error scope at init; an invalid pipeline, device
-  loss (also while init is still awaiting) or a present exception switches to CPU for the session:
+  loss (also while init is still awaiting), an uncaptured GPU error or a present exception switches
+  to CPU for the session:
   the GPU canvas is hidden, every ink surface is re-dirtied (the GPU path consumed `surface.dirty`)
   so the CPU image cache rebuilds, and `gpu.onChange` refreshes the readout.
 - Dev toggle: the "Force CPU renderer" checkbox reloads with `?forcecpu=1`, which sets
@@ -159,7 +170,7 @@ optimization, never a requirement for the product to function.
 - simulation.js — routes the material step through gpu.stepMaterial when active.
 - ink.js + particles.js — expose buffer access for GPU binding; keep CPU algorithms as fallback and
   reference.
-- gui.js + index.html — optional backend status readout and the `gpu.forceCPU` dev toggle.
+- gui.js + index.html — backend status readout, HDR headroom slider and the `gpu.forceCPU` dev toggle.
 - share.js — unchanged (backend is a device capability, not scene state; no backend field in links).
 
 ## validation
@@ -173,13 +184,17 @@ Automated:
   transfer, cap/retirement); ink ops parity (redistribution, fade, recolor, swap).
 - No per-frame allocation on the GPU hot path (buffer/texture/pipeline reuse); cold-load and
   resize behavior; fallback path exercises the full CPU app unchanged.
-- Real-browser: WebGPU present path and forced-CPU path both boot, paint, fill, toggle modes and
-  share without errors.
+- Real-browser (`npm run test:gpu`): GPU vs forced-CPU frame parity on a paused scene with strong
+  and faint ink, glass/hue and opaque/reinhard (mean delta < 0.5/255, < 0.1% pixels off by > 24);
+  extended canvas accepted; particle mode presents through the GPU with HDR headroom; destroying the
+  device falls back to CPU with the reason shown. Runs headless on SwiftShader via ANGLE-on-Vulkan.
 
 Manual pass:
 - On a WebGPU machine: paint/fill/random actions feel smooth at the top particle limit; dense
   additive overlaps show HDR pop above 1.0 under the chosen tone map; toggling tone-map modes and
   exposure changes the look as on CPU.
+- On an HDR display: headroom defaults to 4×, the slider visibly trades highlight brightness; faint
+  leveled/faded ink stays translucent; Level both ways, Fill empty gear and fade read like on CPU.
 - Force CPU (dev toggle): identical look and behavior to the current app, no HDR pop.
 - Resize, regenerate, attach/detach, profile edits, clear, share and a fresh link on both backends:
   no stale material, no backend switch mid-session, no readback stalls.
@@ -188,8 +203,7 @@ Manual pass:
 
 ## next
 
-Phase 1 (render) is in place. Run its manual pass on a real WebGPU machine (headless sandboxes
-expose a SwiftShader adapter whose device is lost immediately, so only the fallback path is
-automated there), add a GPU-vs-CPU frame parity check on such a machine, then start phase 2
-(particle integration + contacts in compute). The deferred
-`hex.1` slot storage and ring-only material area remain independent subjects.
+Phase 1 (render) is in place and frame parity is automated. Remaining for phase 1: the manual pass
+on a real HDR display (headroom feel, 4× default, HDR pop of dense overlaps per tone map). Then
+phase 2 (particle integration + contacts in compute). The deferred `hex.1` slot storage and
+ring-only material area remain independent subjects.
