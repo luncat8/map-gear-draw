@@ -162,3 +162,23 @@ must install temporary containers before regeneration and restore the original r
 `finally`. Saving array references alone restores already-mutated containers, invalidating ink maps,
 selected gears and Living targets. The mechanical connection container is `edges`, not `links` or
 `cycles`; cycles are derived by `gears.snapshot()`. See `presetBuildGears` and export-preservation tests.
+
+## WebGPU validation without a GPU
+
+- WGSL can be validated offline with naga compiled to WASI: `npx naga-wasi-cli shader.wgsl` (extract the
+  template string first). It catches unknown identifiers, uniformity errors (textureSample in non-uniform
+  control flow) and type errors that would otherwise surface only as async pipeline errors in the browser.
+- Host-side mistakes naga cannot see: a vertex `@location` input needs a `buffers` layout in the pipeline;
+  a storage binding read in a fragment shader needs FRAGMENT visibility; a `vec3` pad aligns to 16 and grows
+  a struct (use scalar pads to keep a 48-byte stride).
+- Headless Chromium here (@sparticuz build) offers a SwiftShader adapter with `--enable-unsafe-webgpu
+  --use-webgpu-adapter=swiftshader`, but the device is lost ("destroyed") within milliseconds and nothing is
+  presented. Useful to exercise the device-lost fallback, useless for GPU pixel parity.
+- The @sparticuz chromium needs its bundled libs: brotli-decompress `bin/al2023.tar.br`, untar, and run with
+  `LD_LIBRARY_PATH=<untarred>/lib:/tmp CHROMIUM_PATH=/tmp/chromium` (the binary self-extracts to /tmp).
+
+## Stacking a second canvas in the stage
+
+Giving stage canvases `z-index` lifts them above the absolutely positioned captions/empty-scene text, which then
+intercept nothing but disappear under painted pixels — and the browser smoke click test failed. Keep z-index auto:
+`#gpu-canvas` absolute first in DOM, `#gear-canvas` `position: relative`, overlays after them.
