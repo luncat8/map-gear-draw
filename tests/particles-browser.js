@@ -85,7 +85,7 @@ async function check(browser, viewport) {
 	});
 	assert.deepEqual(gravity, {paused: true, calls: 0, elapsed: true, total: true});
 	const expected = await page.evaluate(() => share.snapshot());
-	assert.deepEqual(expected.settings.particles, {mode: 'gravity', layers: 'random', mass: false, friction: false, countPerStamp: 24, limit: 20000, lifetime: 35, combine: true});
+	assert.deepEqual(expected.settings.particles, {mode: 'gravity', layers: 'random', mass: false, friction: false, countPerStamp: 24, limit: 20000, lifetime: 35, combine: true, recycle: true});
 	assert.equal('x' in expected.settings.particles, false);
 	const link = await page.evaluate(() => share.url());
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
@@ -106,7 +106,7 @@ async function check(browser, viewport) {
 		}
 		return [valid({mode: 'unknown'}), valid({mass: 1}), valid({friction: 'yes'}), valid({layers: 'depth'}),
 			valid({countPerStamp: 0}), valid({countPerStamp: 101}), valid({countPerStamp: 1.5}),
-			valid({limit: 0}), valid({limit: 20001}), valid({limit: 105}), valid({lifetime: -1}), valid({lifetime: 121}), valid({combine: 1})];
+			valid({limit: 0}), valid({limit: 20001}), valid({limit: 105}), valid({lifetime: -1}), valid({lifetime: 121}), valid({combine: 1}), valid({recycle: 'no'})];
 	});
 	assert.ok(malformed.every(value => !value));
 	const limited = await page.evaluate(() => {
@@ -116,6 +116,15 @@ async function check(browser, viewport) {
 	assert.ok(limited > 100);
 	await page.locator('#setting-limit').evaluate(el => { el.value = '100'; el.dispatchEvent(new Event('input', {bubbles: true})); });
 	assert.equal(await page.evaluate(() => particles.count), 100, 'lowering limit immediately returns excess slots to the pool');
+	await page.locator('#particle-recycle').uncheck();
+	assert.match(await page.locator('#particle-budget-hint').textContent(), /spawning stops/);
+	const blocked = await page.evaluate(() => {
+		const oldest = particles.x[0];
+		tools.randomFill();
+		return [particles.count, particles.x[0] === oldest];
+	});
+	assert.deepEqual(blocked, [100, true], 'limit spawn keeps existing particles and refuses new ones');
+	await page.locator('#particle-recycle').check();
 	await page.locator('#setting-lifetime').evaluate(el => { el.value = '1'; el.dispatchEvent(new Event('input', {bubbles: true})); });
 	await page.locator('#particle-combine').uncheck();
 	await page.evaluate(() => { for (let frame = 0; frame < 61; frame++) particles.step(1 / 60); });
@@ -125,10 +134,12 @@ async function check(browser, viewport) {
 		delete data.settings.particles.limit;
 		delete data.settings.particles.lifetime;
 		delete data.settings.particles.combine;
+		delete data.settings.particles.recycle;
+		particles.recycle = false;
 		return '#s=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 	});
 	assert.equal(await page.evaluate(link => share.load(link), previous), true);
-	assert.deepEqual(await page.evaluate(() => [particles.limit, particles.lifetime, particles.combine]), [suggested.limit, 20, false]);
+	assert.deepEqual(await page.evaluate(() => [particles.limit, particles.lifetime, particles.combine, particles.recycle]), [suggested.limit, 20, false, true]);
 	const old = await page.evaluate(() => {
 		const data = share.snapshot();
 		delete data.settings.particles;
