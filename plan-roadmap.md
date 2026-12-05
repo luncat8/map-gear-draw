@@ -46,10 +46,11 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - particles.1 — plan-particles.1.md — particle material modes: free (top-stack or random overlap exchange, inertial roll-off) and gravity (Y-down hollow circles, occupancy-aware Z transfers) — implemented
 - sound.1 — plan-sound.1.md — gesture-gated rim-contact synth, size pitch, speed tremolo, volume-only links — implemented
 - sound.2 — plan-sound.1.md — optional color drone: active ink/particles, amount gain, color timbre, change-rate modulation — implemented
+- color.1 — plan-color.1-gear-color.md — fill-assigned gear colors on rims, random-texel/particle recolor (full or keep brightness), Swap pixels overlap transfer — implemented
 
 ## order
 
-0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> ui.2 -> teeth.2 -> gui.2 -> particles.1 -> sound.1 -> sound.2
+0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> ui.2 -> teeth.2 -> gui.2 -> particles.1 -> sound.1 -> sound.2 -> color.1
 
 - 0.2 needs 0.1. ui.1 needs 0.1 (selection) and 0.2 (gated painting). tools.1 needs 0.2.
 - follow-up subjects ui.2, teeth.2 and gui.2 slot in after teeth.1 without reopening implemented plans:
