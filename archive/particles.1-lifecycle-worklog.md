@@ -13,3 +13,11 @@ validation: browser calibration 512 samples, 1.533 ms/step → suggested 500; fu
 decisions: lifetime 20 s (0 unlimited), limit 100–20,000; startup defaults 500–4,000 with conservative 3 ms estimate; same-layer oldest-pair consolidation renews survivor without moving it.
 pitfalls: maintain hash membership incrementally during compacting retirement; clear all calibration particles before the first visible frame.
 next: sound.1; optionally tune the startup sizing heuristic against a broader set of devices and dense piles.
+
+particles.1 — limit spawn option
+changed: particles.js feature (particles.recycle; spawn refuses at limit when off, emit loop exits early)
+changed: index.html/gui.js feature (Recycle oldest at limit checkbox, budget hint follows mode), share.js feature (optional recycle)
+changed: tests particles.test.js + particles-browser.js cases
+validation: npm test 137/137; particles-browser and browser-smoke pass
+decisions: default recycle on keeps prior behavior; lowering the limit still trims in both modes because the limit is a hard cap
+next: none required; a "full" indicator on the stage when spawning is blocked could help users notice the cap
