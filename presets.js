@@ -5,6 +5,7 @@ const presetPalette = ['#3dff9a', '#3d9aff', '#ff5a3d', '#ffd23d', '#c93dff', '#
 const presetBase = {
 	id: 'base',
 	name: 'Default study',
+	description: 'Dense glass gears, six animated brushes and level ink.',
 	builtin: true,
 	hasComposition: true,
 	hasSettings: true,
@@ -47,6 +48,7 @@ const presetBuiltins = [
 	presetBase,
 	{
 		id: 'teeth-trickle', name: 'Toothed rim trickle', builtin: true,
+		description: 'Toothed rims carry ink slowly along their edges.',
 		composition: {seed: 18427, placement: 'dense', grouping: 0.85, countConnected: 11, countConcentric: 3, countOverlapped: 2, radiusAvg: 84, radiusSpread: 0.5,
 			living: [presetLiving(2, 40, -10, 1), presetLiving(1, 112, 114, 3), presetLiving(0, 128, -94, 5)]},
 		settings: {gears: {profile: 'teeth', toothModule: 6, toothAngle: 20, speedAvg: 0.52, speedSpread: 0.5},
@@ -55,6 +57,7 @@ const presetBuiltins = [
 	},
 	{
 		id: 'color-swap', name: 'Gear color swap', builtin: true,
+		description: 'Overlapping gears trade color on contact; fill to retint.',
 		composition: {seed: 49213, placement: 'dense', grouping: 0.7, countConnected: 8, countConcentric: 5, countOverlapped: 7, radiusAvg: 92, radiusSpread: 0.5,
 			tints: [[1, [61, 255, 154]], [3, [255, 122, 61]], [5, [61, 154, 255]], [8, [255, 210, 61]], [11, [255, 61, 154]], [14, [168, 255, 61]]],
 			living: [presetLiving(0, 42, 18, 1), presetLiving(1, -122, 248, 11), presetLiving(3, 132, 192, 14)]},
@@ -64,6 +67,7 @@ const presetBuiltins = [
 	},
 	{
 		id: 'empty-cascade', name: 'Empty-gear cascade', builtin: true,
+		description: 'Ink drains into empty gears and trickles down the rims.',
 		composition: {seed: 62041, placement: 'dense', grouping: 0.8, countConnected: 8, countConcentric: 4, countOverlapped: 8, radiusAvg: 90, radiusSpread: 0.6,
 			living: [presetLiving(2, 52, 0, 1, {flow: 0.035}), presetLiving(4, -44, 18, 1)]},
 		settings: {gears: {profile: 'flat', speedAvg: 0.58, speedSpread: 0.75},
@@ -72,6 +76,7 @@ const presetBuiltins = [
 	},
 	{
 		id: 'free-particles', name: 'Free particle drift', builtin: true,
+		description: 'Loose grains drift and merge between overlapping gears.',
 		composition: {seed: 73519, placement: 'dense', grouping: 0.75, countConnected: 9, countConcentric: 4, countOverlapped: 6, radiusAvg: 86, radiusSpread: 0.55,
 			living: [presetLiving(1, 46, -12, 1), presetLiving(3, 148, 8, 2), presetLiving(5, -166, -6, 4)]},
 		settings: {gears: {profile: 'triangles', toothModule: 6, toothAngle: 24, speedAvg: 0.55, speedSpread: 0.7},
@@ -80,6 +85,7 @@ const presetBuiltins = [
 	},
 	{
 		id: 'gravity-wells', name: 'Gravity wells', builtin: true,
+		description: 'Falling grains pool in slow wells under solid gears.',
 		composition: {seed: 91408, placement: 'classic', grouping: 0.4, countConnected: 6, countConcentric: 3, countOverlapped: 4, radiusAvg: 82, radiusSpread: 0.65,
 			living: [presetLiving(0, 54, 0, 1), presetLiving(2, -102, 212, 4), presetLiving(4, -134, 76, 7)]},
 		settings: {gears: {profile: 'flat', speedAvg: 0.68, speedSpread: 0.8},
@@ -88,6 +94,7 @@ const presetBuiltins = [
 	},
 	{
 		id: 'solid-cover', name: 'Opaque poster', builtin: true,
+		description: 'Opaque poster discs with flat, chalky coverage.',
 		composition: {seed: 27654, placement: 'dense', grouping: 0.6, countConnected: 7, countConcentric: 6, countOverlapped: 5, radiusAvg: 96, radiusSpread: 0.5,
 			living: [presetLiving(4, 36, 10, 1), presetLiving(1, 38, -152, 2), presetLiving(2, -84, -64, 3)]},
 		settings: {gears: {profile: 'flat', speedAvg: 0.36, speedSpread: 0.55},
@@ -97,12 +104,57 @@ const presetBuiltins = [
 	},
 	{
 		id: 'color-drone', name: 'Chromatic drone', builtin: true,
+		description: 'Sine gears hum color through a gentle trickle.',
 		composition: {seed: 55102, placement: 'dense', grouping: 0.9, countConnected: 10, countConcentric: 4, countOverlapped: 5, radiusAvg: 86, radiusSpread: 0.5,
 			living: [presetLiving(3, 38, -14, 1), presetLiving(5, 84, -98, 2), presetLiving(0, 130, 68, 3)]},
 		settings: {gears: {profile: 'sine', toothModule: 5.5, toothAngle: 20, speedAvg: 0.44, speedSpread: 0.5},
 			ink: {redistMode: 'level', transferRate: 0.2, fadeHalfLife: 1.5, rimTrickle: true, brushCap: false},
 			render: {glass: true, links: 'rims', toneMap: 'hue', exposure: 1.75},
 			sound: {volume: 0.4, instrument: 'color'}, tools: {active: 'living', slot: 3}}
+	},
+	{
+		id: 'undertow', name: 'Undertow', builtin: true,
+		description: 'Slow teal currents drift beneath a heavy glassy surface.',
+		composition: {seed: 41703, placement: 'dense', grouping: 0.8, countConnected: 9, countConcentric: 6, countOverlapped: 8, radiusAvg: 100, radiusSpread: 0.55,
+			living: [presetLiving(0, 35, -10, 1, {color: '#79d0bd'}), presetLiving(1, 112, -55, 2, {color: '#477f8c'}), presetLiving(3, -125, -9, 4, {color: '#947fb5'})]},
+		settings: {gears: {profile: 'flat', speedAvg: 0.4, speedSpread: 0.3},
+			ink: {redistMode: 'level', transferRate: 0.4, fadeHalfLife: 3, brushMix: 'add', brushCap: true},
+			render: {links: 'rims', toneMap: 'reinhard', exposure: 1.5},
+			sound: {volume: 0.55, instrument: 'mechanical'},
+			tools: {active: 'living', slot: 0, palette: ['#79d0bd', '#477f8c', '#d5b58a', '#947fb5', '#d2fff3', '#0b2529']}}
+	},
+	{
+		id: 'veil', name: 'Veil', builtin: true,
+		description: 'A warm veil settles over gently undulating sine gears.',
+		composition: {seed: 30917, placement: 'dense', grouping: 0.7, countConnected: 7, countConcentric: 5, countOverlapped: 6, radiusAvg: 96, radiusSpread: 0.5,
+			living: [presetLiving(1, 30, 15, 1, {color: '#a46358'}), presetLiving(2, 24, 145, 2, {color: '#e2c892'}), presetLiving(4, -91, 85, 4, {color: '#ffe6c7'})]},
+		settings: {gears: {profile: 'sine', toothModule: 6, toothAngle: 20, speedAvg: 0.1, speedSpread: 0.4},
+			ink: {redistMode: 'level', transferRate: 0.3, fadeHalfLife: 2.5, brushMix: 'add', brushCap: true},
+			render: {links: 'rims', toneMap: 'hue', exposure: 1.45},
+			sound: {volume: 0.45, instrument: 'mechanical'},
+			tools: {active: 'living', slot: 1, palette: ['#e2a273', '#a46358', '#e2c892', '#668d91', '#ffe6c7', '#2b1716']}}
+	},
+	{
+		id: 'bloom', name: 'Bloom', builtin: true,
+		description: 'Fast violet ridges flash and bloom along toothed rims.',
+		composition: {seed: 60812, placement: 'dense', grouping: 0.85, countConnected: 10, countConcentric: 6, countOverlapped: 8, radiusAvg: 104, radiusSpread: 0.6,
+			living: [presetLiving(2, 50, -30, 1, {color: '#80c7cf'}), presetLiving(3, 139, 100, 2, {color: '#d29ac2'}), presetLiving(0, -116, -128, 5, {color: '#aa9bec'})]},
+		settings: {gears: {profile: 'teeth', toothModule: 6, toothAngle: 20, speedAvg: 0.6, speedSpread: 0.15},
+			ink: {redistMode: 'level', transferRate: 0.24, fadeHalfLife: 1.5, rimTrickle: true, brushMix: 'add', brushCap: false},
+			render: {fillFlash: true, links: 'rims', toneMap: 'hue', exposure: 1.75},
+			sound: {volume: 0.6, instrument: 'mechanical'},
+			tools: {active: 'living', slot: 2, palette: ['#aa9bec', '#6862a5', '#80c7cf', '#d29ac2', '#e5ddff', '#19152e']}}
+	},
+	{
+		id: 'dust', name: 'Dust', builtin: true,
+		description: 'Fine moss-colored dust settles over small triangular teeth.',
+		composition: {seed: 88231, placement: 'dense', grouping: 0.75, countConnected: 9, countConcentric: 5, countOverlapped: 7, radiusAvg: 76, radiusSpread: 0.6,
+			living: [presetLiving(0, 30, 15, 1, {color: '#a8ba7b'}), presetLiving(3, -61, 155, 4, {color: '#809e99'}), presetLiving(4, 114, 90, 5, {color: '#eff5cf'})]},
+		settings: {gears: {profile: 'triangles', toothModule: 6, toothAngle: 20, speedAvg: 0.3, speedSpread: 0.3},
+			ink: {redistMode: 'level', transferRate: 0.15, fadeHalfLife: 2, brushMix: 'add', brushCap: true},
+			render: {links: 'off', toneMap: 'clamp', exposure: 1.35},
+			sound: {volume: 0.5, instrument: 'mechanical'},
+			tools: {active: 'living', slot: 0, palette: ['#a8ba7b', '#628668', '#d0b97c', '#809e99', '#eff5cf', '#182419']}}
 	}
 ];
 
@@ -133,6 +185,7 @@ function presetMergeDefaults(raw) {
 	return {
 		id: typeof raw.id === 'string' && raw.id ? raw.id : 'custom',
 		name: typeof raw.name === 'string' && raw.name ? raw.name : 'Custom preset',
+		description: typeof raw.description === 'string' ? raw.description : '',
 		builtin: Boolean(raw.builtin),
 		hasComposition,
 		hasSettings,
