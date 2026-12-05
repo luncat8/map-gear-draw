@@ -41,14 +41,22 @@ function gpuToHalf(val) {
 }
 
 // JS mirror of toneFrag (the WGSL is the shipped code, this is its test reference). At headroom 1
-// modes 0-2 equal render.renderTone; above 1 the same curves reach up to `headroom`. Mode 3 (peak)
-// is the particle curve: unchanged up to the headroom, then every channel scales by one ratio so
-// dense overlaps keep their hue instead of clipping to white.
+// modes 0-2 equal render.renderTone; above 1 the same curves reach up to `headroom`. Above 1
+// reinhard compresses luminance with one scale factor so hot mixed overlaps keep their hue, at 1
+// it stays per-channel for CPU parity. Mode 3 (peak) is the particle curve: unchanged up to the
+// headroom, then every channel scales by one ratio so dense overlaps keep their hue instead of
+// clipping to white.
 function gpuTone(r, g, b, mode, exposure, headroom, out) {
 	if (mode === 1) {
-		out[0] = r * exposure / (1 + r * exposure / headroom);
-		out[1] = g * exposure / (1 + g * exposure / headroom);
-		out[2] = b * exposure / (1 + b * exposure / headroom);
+		const x0 = r * exposure, x1 = g * exposure, x2 = b * exposure;
+		if (headroom > 1) {
+			const s = 1 / (1 + (x0 + x1 + x2) / headroom);
+			out[0] = x0 * s; out[1] = x1 * s; out[2] = x2 * s;
+		} else {
+			out[0] = x0 / (1 + x0 / headroom);
+			out[1] = x1 / (1 + x1 / headroom);
+			out[2] = x2 / (1 + x2 / headroom);
+		}
 	} else if (mode === 2) {
 		out[0] = r > headroom ? headroom : r;
 		out[1] = g > headroom ? headroom : g;
@@ -174,7 +182,7 @@ const gpuToneWGSL = gpuGlobalsWGSL + `
 	let h = globals.headroom;
 	let mode = i32(globals.toneMode);
 	var t: vec3<f32>;
-	if (mode == 1) { let x = e * globals.exposure; t = x / (1.0 + x / h); }
+	if (mode == 1) { let x = e * globals.exposure; t = select(x / (1.0 + x / h), x / (1.0 + (x.r + x.g + x.b) / h), h > 1.0); }
 	else if (mode == 2) { t = min(e, vec3<f32>(h)); }
 	else if (mode == 3) { let peak = max(e.r, max(e.g, e.b)); t = e * min(1.0, h / max(peak, 1e-6)); }
 	else { t = e / (1.0 + (e.r + e.g + e.b) / h); }

@@ -72,6 +72,19 @@ test('HDR headroom lets dense overlaps rise above SDR white without drifting to 
 	assert.deepEqual(Array.from(out), [4, 0.5, 0], 'clamp clips at the headroom');
 });
 
+test('HDR reinhard compresses luminance only so hot mixed overlaps keep their hue', () => {
+	const out = new Float32Array(3);
+	// ten layers of a red-orange ink: per-channel reinhard would lift g and b toward white
+	gpuTone(10, 2, 1, 1, 1.6, 4, out);
+	assert.ok(Math.abs(out[1] / out[0] - 0.2) < 1e-6 && Math.abs(out[2] / out[0] - 0.1) < 1e-6,
+		`one scale factor keeps channel ratios: ${Array.from(out)}`);
+	assert.ok(out[0] > 1 && out[0] < 4, 'still pops above SDR white within the headroom');
+	const sdr = new Float32Array(3);
+	gpuTone(10, 2, 1, 1, 1.6, 1, sdr);
+	renderTone(10, 2, 1, 'reinhard', 1.6, out);
+	assert.deepEqual(Array.from(sdr), Array.from(out), 'at headroom 1 reinhard stays per-channel');
+});
+
 test('backend reports CPU before any GPU device is acquired, HDR or SDR once live', () => {
 	assert.equal(gpu.available, false);
 	assert.match(gpu.status(), /^CPU · /);

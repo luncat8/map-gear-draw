@@ -7,7 +7,7 @@ const inkRimRate = 0.15;
 const inkRecolorFloor = 0.03;
 const ink = {
 	tex: 160, surfaces: new Map(),
-	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false,
+	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, paintCeiling: 1, rimTrickle: false,
 	gearColor: false, recolorRate: 0.25, recolorKeep: false,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
@@ -109,10 +109,12 @@ function inkPaintSurface(surface, item, x, y, brush) {
 
 // brush mix is separate from overlap transfer: cover blends toward the brush color, add accumulates
 // light; the cap stops additive repeats at the brush channel so strokes never wash out toward white,
-// yet never darkens ink that was already brighter
+// yet never darkens ink that was already brighter. Uncapped add stores up to paintCeiling, so one
+// gear can hold energy above SDR white and HDR pop follows the brush, not only the overlap lenses.
 function inkMix(before, target, weight, cover, capped) {
 	if (cover) return before + (target - before) * weight;
-	return Math.min(capped ? Math.max(before, target) : 1, before + target * weight);
+	return capped ? Math.min(Math.max(before, target), before + target * weight)
+		: Math.max(before, Math.min(ink.paintCeiling, before + target * weight));
 }
 
 function inkFill(item, brush, replace = false) {

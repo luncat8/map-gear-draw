@@ -16,7 +16,7 @@ const presetBase = {
 	settings: {
 		gears: {profile: 'flat', toothModule: 6, toothAngle: 20, speedAvg: 0.35, speedSpread: 0.8},
 		particles: {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12, limit: 2000, lifetime: 20, combine: false, recycle: true},
-		ink: {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false, gearColor: false, recolorRate: 0.25, recolorKeep: false},
+		ink: {redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, paintCeiling: 1, rimTrickle: false, gearColor: false, recolorRate: 0.25, recolorKeep: false},
 		render: {glass: true, notch: true, fillFlash: false, links: 'rims', toneMap: 'hue', exposure: 1.6},
 		sound: {volume: 0.6, instrument: 'mechanical'},
 		sim: {timeScale: 1, resumeScale: 1},
@@ -145,6 +145,16 @@ const presetBuiltins = [
 			ink: {redistMode: 'level', transferRate: 0.2, fadeHalfLife: 1.5, rimTrickle: true, brushCap: false},
 			render: {glass: true, links: 'rims', toneMap: 'hue', exposure: 1.75},
 			sound: {volume: 0.4, instrument: 'color'}, tools: {active: 'living', slot: 3}}
+	},
+	{
+		id: 'hdr-pop', name: 'HDR pop', builtin: true,
+		settings: {
+			// settings only: keeps the current scene. Uncapped strokes store up to paintCeiling so
+			// painting itself exceeds SDR white, and reinhard 2.5 folds overlaps into the display
+			// headroom without washing the mixed hues toward white.
+			ink: {brushCap: false, paintCeiling: 4},
+			render: {toneMap: 'reinhard', exposure: 2.5}
+		}
 	}
 ];
 
@@ -357,7 +367,7 @@ function presetApplySettingsData(set, keepGears) {
 	Object.assign(render, {glass: set.render.glass, notch: set.render.notch, fillFlash: set.render.fillFlash === true,
 		links: set.render.links, toneMap: set.render.toneMap, exposure: set.render.exposure});
 	Object.assign(ink, {redistMode: set.ink.redistMode, transferRate: set.ink.transferRate, fadeHalfLife: set.ink.fadeHalfLife, fadeRandomHalfLife: set.ink.fadeRandomHalfLife ?? 0,
-		brushMix: set.ink.brushMix, brushCap: set.ink.brushCap, rimTrickle: set.ink.rimTrickle === true,
+		brushMix: set.ink.brushMix, brushCap: set.ink.brushCap, paintCeiling: set.ink.paintCeiling ?? 1, rimTrickle: set.ink.rimTrickle === true,
 		gearColor: set.ink.gearColor === true, recolorRate: set.ink.recolorRate ?? 0.25, recolorKeep: set.ink.recolorKeep === true});
 	particles.layers = set.particles.layers;
 	particles.mass = set.particles.mass;
@@ -492,6 +502,7 @@ function presetRandomSettings() {
 	ink.rimTrickle = Math.random() < 0.45;
 	ink.brushMix = Math.random() < 0.75 ? 'add' : 'cover';
 	ink.brushCap = Math.random() < 0.65;
+	ink.paintCeiling = presetRandomStep(1, 4, 0.5);
 	ink.gearColor = ink.redistMode === 'swap' ? Math.random() < 0.8 : Math.random() < 0.4;
 	ink.recolorRate = presetRandomStep(0.08, 1.2, 0.01);
 	ink.recolorKeep = Math.random() < 0.4;

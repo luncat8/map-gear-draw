@@ -83,6 +83,27 @@ test('all built-in presets validate, phase-align toothed trains and place Living
 	assert.match(tinted[0].tintStyle, /^rgb\(\d+,\d+,\d+\)$/);
 });
 
+test('HDR pop is a settings-only patch that survives share links, ceiling included', () => {
+	const entry = presets.find('hdr-pop');
+	assert.ok(entry && entry.builtin);
+	assert.deepEqual([entry.hasComposition, entry.hasSettings], [false, true]);
+	presets.apply('base', 'all');
+	const ids = gears.items.map(item => item.id);
+	assert.equal(presets.apply('hdr-pop'), true);
+	assert.deepEqual(gears.items.map(item => item.id), ids, 'settings-only apply keeps the scene');
+	assert.equal(render.toneMap, 'reinhard');
+	assert.equal(render.exposure, 2.5);
+	assert.equal(ink.brushCap, false);
+	assert.equal(ink.paintCeiling, 4);
+	const url = share.url();
+	presets.apply('base', 'all');
+	assert.equal(ink.paintCeiling, 1);
+	assert.equal(share.load(url), true);
+	assert.equal(render.toneMap, 'reinhard', 'the link restores the tone');
+	assert.equal(ink.paintCeiling, 4, 'the link restores the paint ceiling');
+	presets.apply('base', 'all');
+});
+
 test('compact JS literal formatter and eval-free parser round-trip files, arrays and comments while blocking unsafe input', () => {
 	presets.apply('teeth-trickle', 'all');
 	const captured = presets.capture('Workshop study');

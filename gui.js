@@ -139,6 +139,7 @@ function guiInit() {
 		['ink-controls', ink, 'fadeHalfLife', 'Fade half-life · s', 0, 7, 0.5, 'ink'],
 		['ink-controls', ink, 'fadeRandomHalfLife', 'Random removal half-life · s (0 = off)', 0, 7, 0.5, 'ink'],
 		['ink-controls', ink, 'transferRate', 'Transfer rate', 0.01, 0.5, 0.01, 'ink'],
+		['ink-controls', ink, 'paintCeiling', 'Paint ceiling · ×', 1, 4, 0.5, ''],
 		['gear-color-controls', ink, 'recolorRate', 'Recolor rate · /s', 0.01, 2, 0.01, 'ink'],
 		['simulation-controls', sim, 'timeScale', 'Time scale', 0, 8, 0.1, 'motion'],
 		['simulation-controls', gears, 'speedAvg', 'Average speed · rad/s', 0.05, 1.5, 0.05, 'speed'],
@@ -311,7 +312,8 @@ function guiSyncLive() {
 	$('glass-surface').disabled = gravity;
 	const cover = ink.brushMix === 'cover';
 	$('brush-cap').disabled = active || cover;
-	$('brush-mix-hint').textContent = cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light toward white.');
+	$('setting-paintCeiling').disabled = active || cover;
+	$('brush-mix-hint').textContent = cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light up to the paint ceiling.');
 	$('fill-flash').checked = render.fillFlash === true;
 	for (const profile of ['flat', 'teeth', 'triangles', 'sine']) {
 		$(`profile-${profile}`).setAttribute('aria-pressed', String(gears.profile === profile));
@@ -411,7 +413,7 @@ function guiRefresh() {
 	$('setting-placement').value = gears.placement;
 	for (const key of ['grouping', 'countConnected', 'countConcentric', 'countOverlapped', 'radiusAvg', 'radiusSpread', 'speedAvg', 'speedSpread', 'toothModule', 'toothAngle']) guiSetRange(key, gears[key]);
 	for (const key of ['exposure']) guiSetRange(key, render[key]);
-	for (const key of ['fadeHalfLife', 'fadeRandomHalfLife', 'transferRate', 'recolorRate']) guiSetRange(key, ink[key]);
+	for (const key of ['fadeHalfLife', 'fadeRandomHalfLife', 'transferRate', 'paintCeiling', 'recolorRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
 	guiSetRange('volume', sound.volume);
 	$('setting-instrument').value = sound.instrument;

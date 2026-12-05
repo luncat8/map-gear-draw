@@ -10,14 +10,22 @@ camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
 gpu.onChange = gui.backendStatus;
-gpu.init($('gpu-canvas'), $('gear-canvas')).then(gpu.onChange);
+gpu.init($('gpu-canvas'), $('gear-canvas')).then(() => {
+	gpu.onChange();
+	// an HDR display starts on the HDR pop look unless a share link restored its own tone settings
+	if (!restored && gpu.available && gpu.extended && gpu.headroom > 1) {
+		presets.selected = 'hdr-pop';
+		presets.apply('hdr-pop');
+	}
+});
 gears.onGroupMoved = tools.moveWithGroup;
 gears.onGroupsChanged = render.refresh;
 brushEditor.init();
 sound.init();
 gui.init();
 input.onSelect = guiGearStatus;
-if (!share.load(location.href)) {
+const restored = share.load(location.href);
+if (!restored) {
 	gui.regenerate();
 	particles.calibrate();
 	gui.refresh();

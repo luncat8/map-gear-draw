@@ -61,6 +61,23 @@ test('brush mix: capped add stops at the brush color, uncapped saturates, cover 
 	ink.brushCap = true;
 });
 
+test('paint ceiling lets uncapped add store energy above SDR white', () => {
+	const dim = {size: 24, flow: 0.5, falloff: 'flat', rgb: [0.4, 0.2, 0]};
+	const item = gear();
+	ink.reset();
+	ink.brushCap = false;
+	ink.paintCeiling = 4;
+	for (let i = 0; i < 30; i++) ink.paint(item, 60, 20, dim);
+	const stored = channelAt(item, 120, 80);
+	assert.ok(Math.abs(stored - 4) < 1e-3, `repeats accumulate to the ceiling, got ${stored}`);
+	ink.paintCeiling = 1;
+	ink.paint(item, 60, 20, dim);
+	assert.equal(channelAt(item, 120, 80), stored, 'a lower ceiling never darkens stored ink');
+	ink.reset();
+	ink.paintCeiling = 1;
+	ink.brushCap = true;
+});
+
 test('fill covers the disc and display preserves transparency', () => {
 	ink.reset();
 	const item = gear();

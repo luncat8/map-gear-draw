@@ -174,6 +174,11 @@ async function checkPage(browser, url, mobile) {
 	assert.equal(await page.locator('#setting-exposure').isDisabled(), true);
 	await page.selectOption('#setting-toneMap', 'hue');
 	assert.equal(await page.locator('#setting-exposure').isDisabled(), false);
+	await page.evaluate(() => presets.apply('hdr-pop'));
+	assert.equal(await page.locator('#setting-paintCeiling').inputValue(), '4', 'preset apply syncs the paint ceiling slider');
+	assert.equal(await page.locator('#setting-toneMap').inputValue(), 'reinhard');
+	assert.equal(await page.evaluate(() => presets.selected), 'base', 'apply does not move the preset bar');
+	await page.evaluate(() => presets.apply('base', 'all'));
 	await page.locator('[data-panel="composition"]').click();
 	for (const key of ['countConnected', 'countConcentric', 'countOverlapped']) await range(page, key, 0);
 	await page.waitForTimeout(300);

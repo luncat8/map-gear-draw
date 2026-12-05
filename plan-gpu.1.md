@@ -111,7 +111,9 @@ optimization, never a requirement for the product to function.
   op: `rgb = bodyColor × cover + t`, `alpha = min(1, cover + max(t))`. Alpha follows brightness, so
   faint ink (leveling halos, fades, partial transfers) stays translucent over the stage instead of
   turning into an opaque dark film. Curves, all equal to `renderTone` at `H = 1`:
-  - hue `t = e / (1 + (r+g+b)/H)`; reinhard `x = e·exposure, t = x / (1 + x/H)`; clamp `min(e, H)`;
+  - hue `t = e / (1 + (r+g+b)/H)`; reinhard `x = e·exposure, t = x / (1 + x/H)` (above `H = 1`
+    reinhard scales luminance only, one factor for all channels, so mixed hues survive the shoulder);
+    clamp `min(e, H)`;
   - peak (particle modes, where the 2D path draws raw colors): `t = e · min(1, H / max(e))` — single
     particles unchanged, dense overlaps scale every channel by one ratio, so hue never drifts to white.
 - True HDR output: the canvas is configured `rgba16float` + `toneMapping: {mode: 'extended'}` +
@@ -203,7 +205,10 @@ Manual pass:
 
 ## next
 
-Phase 1 (render) is in place and frame parity is automated. Remaining for phase 1: the manual pass
+Phase 1 (render) is in place and frame parity is automated. HDR pop follow-up done (worklog):
+'HDR pop' preset that auto-selects on boot when an HDR display is detected (unless a share link
+brings its own tone settings), a paint energy ceiling so strokes store values above SDR white, and
+the hue-preserving reinhard shoulder above headroom 1. Remaining for phase 1: the manual pass
 on a real HDR display (headroom feel, 4× default, HDR pop of dense overlaps per tone map). Then
 phase 2 (particle integration + contacts in compute). The deferred `hex.1` slot storage and
 ring-only material area remain independent subjects.
