@@ -154,7 +154,9 @@ function toolsPaintMaterial(item, x, y, brush) {
 	else ink.paint(item, x, y, brush);
 }
 
+// with gear color on, every fill (manual or random) also assigns the gear its own color
 function toolsFillMaterial(item, brush, replace = false) {
+	if (ink.gearColor) gears.setTint(item, brush.rgb);
 	if (typeof particles !== 'undefined' && particles.mode !== 'off') particles.fill(item, brush);
 	else ink.fill(item, brush, replace);
 }
