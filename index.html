@@ -9,6 +9,7 @@
 	<script defer src="camera.js"></script>
 	<script defer src="particles.js"></script>
 	<script defer src="ink.js"></script>
+	<script defer src="gpu.js"></script>
 	<script defer src="tools.js"></script>
 	<script defer src="brush-editor.js"></script>
 	<script defer src="input.js"></script>
@@ -29,8 +30,9 @@
 		<div class="header-actions"><span id="mode-label" class="mode-label">FLAT / FRICTION</span><button id="fit-view" title="Fit all gears in view">Fit view ↗</button></div>
 	</header>
 	<main class="workspace">
-		<section class="stage" aria-label="Gear composition">
-			<canvas id="gear-canvas" aria-label="Animated gears. Press and drag on a gear to paint; drag the background to pan; wheel to zoom or to change a gear's speed."></canvas>
+			<section class="stage" aria-label="Gear composition">
+				<canvas id="gpu-canvas" aria-hidden="true"></canvas>
+				<canvas id="gear-canvas" aria-label="Animated gears. Press and drag on a gear to paint; drag the background to pan; wheel to zoom or to change a gear's speed."></canvas>
 			<div class="stage-caption"><span class="live-dot"></span><span id="motion-status">IN MOTION</span><span class="caption-rule"></span><span>01 — PAINT & MOTION</span></div>
 			<div id="empty-scene" hidden>No gears yet<span>Increase a relation count to create gears.</span></div>
 			<div class="stage-footer"><span id="scene-summary" role="status" aria-live="polite"></span><span id="gear-status"></span><span>RIM CONTACT · SHARED MOTION</span></div>
@@ -176,7 +178,7 @@
 				<div id="tone-controls"></div>
 			</details>
 			<details open><summary>Sound <span>LIVE</span></summary><div id="sound-controls"></div><p id="sound-status" class="field-hint" role="status" aria-live="polite">Muted. Only rim-connected gears produce sound.</p></details>
-			<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button></details>
+				<details open><summary>Simulation <span>LIVE</span></summary><div id="simulation-controls"></div><button id="pause-motion" class="wide" aria-pressed="false">Ⅱ Pause motion</button><p id="gpu-status" class="field-hint" role="status" aria-live="polite">Backend: starting…</p><label class="check-row" title="Reload the page using the CPU Canvas2D renderer even on WebGPU machines (dev)">Force CPU renderer<input id="force-cpu" type="checkbox"></label></details>
 			</section>
 			<p class="panel-note">Matching rims share a mechanical group.<br>Overlapping layers rotate independently.</p>
 		</aside>
