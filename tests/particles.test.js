@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {gears} = require('../gears');
 const {particles: p, particlesSpawn: spawn, particleCap, particlesBuildHash: hash,
-	particlesGravityLayer: transfer, particlesContacts: contacts, particlesRetire: retire} = require('../particles');
+	particlesGravityLayer: transfer, particlesContacts: contacts, particlesRetire: retire, particlesFull} = require('../particles');
 global.gears = gears;
 global.ink = {fadeHalfLife: 0};
 const brush = {size: 30, flow: 0.02, falloff: 'flat', rgb: new Float32Array([0.2, 0.6, 1])};
@@ -287,6 +287,21 @@ test('limit spawn refuses new particles at the limit instead of recycling the ol
 	p.recycle = true;
 	assert.equal(spawn(700, 0, 0, brush), true);
 	assert.equal(p.count, 100);
+});
+
+test('particlesFull reports the blocked-spawn state the on-canvas marker keys off', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	assert.equal(particlesFull(), false, 'ink mode never blocks');
+	p.mode = 'free';
+	assert.equal(particlesFull(), false, 'empty pool never blocks');
+	p.setLimit(100);
+	p.recycle = true;
+	for (let i = 0; i < 100; i++) spawn((i % 10) * 50, Math.floor(i / 10) * 50, 0, brush);
+	assert.equal(particlesFull(), false, 'recycling at the limit still spawns, so it is not full');
+	p.recycle = false;
+	assert.equal(particlesFull(), true, 'limit-spawn at the cap blocks and trips the marker');
+	p.setLimit(200);
+	assert.equal(particlesFull(), false, 'raising the limit opens room again');
 });
 
 test('combine averages two colors at the limit and renews the same-layer survivor in place', () => {

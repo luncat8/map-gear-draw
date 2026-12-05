@@ -4,7 +4,8 @@ const render = {
 	glass: true, notch: true, links: 'rims', context: null, fillFlash: false,
 	toneMap: 'hue', exposure: 1.6, toneOut: new Float32Array(3),
 	colors: [], init: renderInit, refresh: renderRefresh, draw: renderDraw,
-	flash: renderFlash, flashStep: renderFlashStep, flashCount: renderFlashCount
+	flash: renderFlash, flashStep: renderFlashStep, flashCount: renderFlashCount,
+	fullMarker: renderFullMarker
 };
 
 // preallocated fill-flash slots (id + age): zero per-frame object or string allocations
@@ -12,6 +13,14 @@ const renderFlashMax = 64;
 const renderFlashIds = new Int32Array(renderFlashMax);
 const renderFlashAges = new Float32Array(renderFlashMax);
 const renderFlashDuration = 0.3;
+
+// screen-space "full" badge cache: label and width depend only on the count, so they are rebuilt
+// only when the count changes, keeping the per-frame draw allocation-free
+const renderFullMargin = 16;
+const renderFullFont = '600 12px ui-sans-serif, system-ui, -apple-system, sans-serif';
+let renderFullCount = -1;
+let renderFullLabel = '';
+let renderFullWidth = 0;
 
 function renderFlash(id) {
 	if (!render.fillFlash || !id) return;
@@ -66,6 +75,42 @@ function renderFlashRings(ctx) {
 			break;
 		}
 	}
+	ctx.globalAlpha = 1;
+}
+
+// small screen-space badge shown only when particle spawning is blocked at the cap, so a brush
+// that suddenly paints nothing explains itself; a gentle pulse draws the eye while it is full
+function renderFullMarker(ctx) {
+	if (!particlesFull()) return;
+	const count = particles.count;
+	if (count !== renderFullCount) {
+		renderFullCount = count;
+		renderFullLabel = 'FULL ' + count;
+		ctx.font = renderFullFont;
+		renderFullWidth = ctx.measureText(renderFullLabel).width;
+	}
+	const padX = 9;
+	const padY = 6;
+	const width = renderFullWidth + padX * 2;
+	const height = 12 + padY * 2;
+	const x = renderFullMargin;
+	const y = renderFullMargin;
+	ctx.font = renderFullFont;
+	ctx.globalAlpha = 0.82 + 0.18 * Math.sin(performance.now() * 0.004);
+	ctx.fillStyle = 'rgba(24,26,32,0.82)';
+	ctx.strokeStyle = 'rgba(255,110,80,0.95)';
+	ctx.lineWidth = 1;
+	ctx.beginPath();
+	ctx.moveTo(x + 5, y);
+	ctx.arcTo(x + width, y, x + width, y + height, 5);
+	ctx.arcTo(x + width, y + height, x, y + height, 5);
+	ctx.arcTo(x, y + height, x, y, 5);
+	ctx.arcTo(x, y, x + width, y, 5);
+	ctx.closePath();
+	ctx.fill();
+	ctx.stroke();
+	ctx.fillStyle = '#ffd9d0';
+	ctx.fillText(renderFullLabel, x + padX, y + padY + 9);
 	ctx.globalAlpha = 1;
 }
 
@@ -261,6 +306,8 @@ function renderDraw() {
 	renderHighlights(ctx);
 	renderFlashRings(ctx);
 	tools.preview(ctx);
+	ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+	renderFullMarker(ctx);
 }
 
 if (typeof module !== 'undefined') module.exports = {render, renderTone};

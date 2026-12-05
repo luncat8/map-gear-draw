@@ -21,3 +21,12 @@ changed: tests particles.test.js + particles-browser.js cases
 validation: npm test 137/137; particles-browser and browser-smoke pass
 decisions: default recycle on keeps prior behavior; lowering the limit still trims in both modes because the limit is a hard cap
 next: none required; a "full" indicator on the stage when spawning is blocked could help users notice the cap
+
+particles.1 — full marker on canvas
+changed: particles.js feature (particlesFull predicate: limit-spawn mode at the cap)
+changed: render.js feature (screen-space FULL badge, count cached per draw, gentle pulse), wired in renderDraw after world drawing
+changed: tests particles.test.js regression (particlesFull states)
+validation: node --check touched JS; node --test tests/particles.test.js 25/25; marker draw path exercised against a stubbed ctx (draws when full, returns early otherwise)
+decisions: marker is screen-space (reset transform to pixelRatio) so it stays pinned to the canvas corner regardless of camera; only shown in limit-spawn mode at the cap, not when recyclining or in ink mode
+pitfalls: label/width depend only on count, so cache them and rebuild only on count change to stay allocation-free in the frame loop
+next: none; GPU acceleration (gpu.1) is the next deferred subject

@@ -190,6 +190,12 @@ function particlesSetLimit(limit) {
 	while (particles.count > particles.limit) particlesRetire(particleOldest);
 }
 
+// spawning is blocked: limit-spawn mode (recycle off) sitting exactly at the cap, so a silent brush
+// needs an on-canvas signal instead of an invisible no-op
+function particlesFull() {
+	return particles.mode !== 'off' && !particles.recycle && particles.count >= particles.limit;
+}
+
 function particlesCalibrate(clock = performance) {
 	if (!gears.items.length || particles.count) return;
 	const mode = particles.mode;
@@ -477,4 +483,4 @@ function particlesDraw(ctx) {
 }
 
 if (typeof module !== 'undefined') module.exports = {particles, particleCap, particleRadius, particlesSpawn,
-	particlesBuildHash, particlesGravityLayer, particlesContacts, particlesRetire, particlesRecolor};
+	particlesBuildHash, particlesGravityLayer, particlesContacts, particlesRetire, particlesRecolor, particlesFull};
