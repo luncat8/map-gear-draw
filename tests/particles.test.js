@@ -11,7 +11,7 @@ const brush = {size: 30, flow: 0.02, falloff: 'flat', rgb: new Float32Array([0.2
 const disc = (x = 0, y = 0, r = 100, omega = 0) => ({x, y, r, omega, angle: 0, neighbors: []});
 function reset(mode = 'free', items = [disc()]) {
 	p.reset();
-	Object.assign(p, {mode, layers: 'top', mass: true, friction: true, countPerStamp: 12, limit: particleCap, lifetime: 0, combine: false});
+	Object.assign(p, {mode, layers: 'top', mass: true, friction: true, countPerStamp: 12, limit: particleCap, lifetime: 0, combine: false, recycle: true});
 	gears.items = items;
 	ink.fadeHalfLife = 0;
 }
@@ -269,6 +269,24 @@ test('lifetime is exact simulation time, live, independent from ink fade, and ze
 	assert.equal(p.count, 0, 'lowering lifetime expires already-old particles');
 	spawn(0, 0, 0, brush);
 	assert.equal(p.age[0], 0, 'a pooled slot starts a fresh lifetime');
+});
+
+test('limit spawn refuses new particles at the limit instead of recycling the oldest; lowering the limit still trims', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.setLimit(200);
+	p.recycle = false;
+	for (let i = 0; i < 200; i++) spawn((i % 100) * 5, Math.floor(i / 100) * 5, 0, brush);
+	assert.equal(spawn(600, 0, 0, brush), false);
+	assert.equal(p.count, 200);
+	assert.equal(p.x[0], 0, 'the oldest particle survives');
+	p.fill(gears.items[0], brush);
+	assert.equal(p.count, 200, 'fills stop at the limit too');
+	p.setLimit(100);
+	assert.equal(p.count, 100);
+	assert.equal(Array.from(p.y.subarray(0, p.count)).includes(0), false, 'trimming removes the oldest');
+	p.recycle = true;
+	assert.equal(spawn(700, 0, 0, brush), true);
+	assert.equal(p.count, 100);
 });
 
 test('combine averages two colors at the limit and renews the same-layer survivor in place', () => {
