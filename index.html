@@ -103,6 +103,8 @@
 			</details>
 			<details open><summary>Material <span>LIVE</span></summary>
 				<div id="particle-controls"></div>
+				<label class="check-row" title="At the limit or end of life, average two particles on the same layer into one. A lone particle is recycled.">Combine 2 → 1<input id="particle-combine" type="checkbox"></label>
+				<p id="particle-budget-hint" class="field-hint"></p>
 				<label class="check-row">Mass / inertia<input id="particle-mass" type="checkbox" checked></label>
 				<label class="check-row">Surface friction<input id="particle-friction" type="checkbox" checked></label>
 				<p id="particle-hint" class="field-hint" role="status"></p>
@@ -111,7 +113,7 @@
 				<label class="select-row" for="redist-mode">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option></select></label>
 				<div id="ink-controls"></div>
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
-				<p class="field-hint">Fade 0 keeps material <span>Rate: leveling only</span></p>
+				<p class="field-hint">Fade 0 keeps ink <span>Rate: leveling only</span></p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
 				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
