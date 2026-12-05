@@ -16,7 +16,7 @@ function shareSnapshot() {
 			gears: gearSettings,
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
 			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
-			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp},
+			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp, limit: particles.limit, lifetime: particles.lifetime, combine: particles.combine},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
 			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
 		},
@@ -99,7 +99,10 @@ function shareValid(data) {
 function shareParticlesValid(settings) {
 	return settings && ['off', 'free', 'gravity'].includes(settings.mode) && ['top', 'random'].includes(settings.layers) &&
 		typeof settings.mass === 'boolean' && typeof settings.friction === 'boolean' &&
-		Number.isInteger(settings.countPerStamp) && shareNumber(settings.countPerStamp, 1, 100);
+		Number.isInteger(settings.countPerStamp) && shareNumber(settings.countPerStamp, 1, 100) &&
+		(settings.limit === undefined || Number.isInteger(settings.limit) && settings.limit % 100 === 0 && shareNumber(settings.limit, 100, 20000)) &&
+		(settings.lifetime === undefined || shareNumber(settings.lifetime, 0, 120)) &&
+		(settings.combine === undefined || typeof settings.combine === 'boolean');
 }
 
 function shareEdgeValid(parent, item, toothed) {
@@ -173,6 +176,9 @@ function shareLoad(value) {
 	ink.rimTrickle = settings.ink.rimTrickle === true;
 	const particleSettings = settings.particles || {mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12};
 	for (const key of ['mode', 'layers', 'mass', 'friction', 'countPerStamp']) particles[key] = particleSettings[key];
+	particles.limit = particleSettings.limit ?? particles.defaultLimit;
+	particles.lifetime = particleSettings.lifetime ?? 20;
+	particles.combine = particleSettings.combine ?? false;
 	particles.reset();
 	sim.timeScale = settings.sim.timeScale;
 	sim.previous = null;
