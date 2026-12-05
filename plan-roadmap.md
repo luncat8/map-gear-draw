@@ -7,7 +7,8 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - paint is gear-local: ink is stored in each gear's rotating local frame, strokes travel with the surface.
 - material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
 - render is additive ('lighter') with per-gear tone mapping on the CPU path; the gpu.1 WebGPU path accumulates
-  bodies, ink and particles in an rgba16float target and tone-maps once (true HDR pop above 1.0).
+  light (ink, particles) and body coverage in an rgba16float target, tone-maps once into the display headroom
+  and presents on an extended float canvas (true HDR pop above 1.0 on HDR displays, CPU look at 1×).
 - redistribution: empty-gear rule default (latched full-side drain through the lens — additive display unchanged at the swap), continuous leveling as a setting. optional rim-contact trickle (`ink.rimTrickle = false`, off by default) lets connected rims exchange a subtle trickle across mesh clearance.
 - contact profiles: flat / teeth / triangles / sine teeth. 4-button switcher applies profile, module and angle changes in place without rebuilding whenever mechanically compatible; explicit Regenerate handles conflicting closed cycles and fresh compositions.
 - Move has two explicit tool buttons (`Move` drags one gear to attach/detach and match speed by ratio or axis; `Move group` drags a gear with all connected/concentric gears and Living brushes) plus three adjacent random icon buttons (Living positions, gear positions, rotation speeds). tool selection is independent of random actions.
