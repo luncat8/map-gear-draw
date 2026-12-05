@@ -1,11 +1,12 @@
 // owns: gesture-gated Web Audio, rim voices, modulation and audio lifecycle
 // edit for: pitch/tremolo mapping, volume, smoothing, visibility and voice cleanup
 const sound = {
-	muted: true, volume: 0.6, available: true, error: '', paused: false,
+	muted: true, volume: 0.6, instrument: 'mechanical', available: true, error: '', paused: false,
 	context: null, master: null, voices: [], starting: false, onChange: null,
-	init: soundInit, toggle: soundToggle, mute: soundMute, step: soundStep, dispose: soundDispose
+	setInstrument: soundSetInstrument, init: soundInit, toggle: soundToggle, mute: soundMute, step: soundStep, dispose: soundDispose
 };
 const soundEdges = [];
+let soundInstrument = '';
 let soundSuspendTimer = 0;
 let soundMasterTarget = -1;
 let soundActivation = 0;
@@ -19,6 +20,14 @@ function soundInit() {
 
 function soundNotify() {
 	if (sound.onChange) sound.onChange();
+}
+
+function soundSetInstrument(instrument) {
+	if (sound.instrument === instrument) return;
+	sound.instrument = instrument;
+	soundColor.reset();
+	soundStep();
+	soundNotify();
 }
 
 function soundPitch(a, b) {
@@ -61,6 +70,7 @@ async function soundToggle() {
 		if (!sound.context || sound.context.state === 'closed') soundCreateContext();
 		sound.muted = false;
 		sound.starting = true;
+		if (sound.instrument === 'color') soundColor.reset();
 		soundStep();
 		soundNotify();
 		const context = sound.context;
@@ -111,10 +121,22 @@ function soundVisibility() {
 		return;
 	}
 	clearTimeout(soundSuspendTimer);
-	if (!sound.muted) sound.context.resume().catch(soundFailed);
+	if (sound.instrument === 'color') soundColor.reset();
+	if (!sound.muted) soundResumeVisible();
+}
+
+async function soundResumeVisible() {
+	const context = sound.context;
+	const activation = soundActivation;
+	try {
+		await context.resume();
+	} catch {
+		if (context === sound.context && activation === soundActivation) soundFailed();
+	}
 }
 
 function soundGraphChanged() {
+	if (soundInstrument !== sound.instrument) return true;
 	if (soundEdges.length !== gears.edges.length) return true;
 	for (let i = 0; i < soundEdges.length; i++) if (soundEdges[i] !== gears.edges[i]) return true;
 	return false;
@@ -133,8 +155,8 @@ function soundCreateVoice(edge) {
 	const amplitude = context.createGain();
 	const envelope = context.createGain();
 	tone.type = tremolo.type = 'sine';
-	tone.frequency.value = soundPitch(edge.a, edge.b);
-	tremolo.frequency.value = soundRate(edge, sim.timeScale);
+	tone.frequency.value = sound.instrument === 'color' ? 110 : soundPitch(edge.a, edge.b);
+	tremolo.frequency.value = sound.instrument === 'color' ? 0.35 : soundRate(edge, sim.timeScale);
 	depth.gain.value = 0.4;
 	amplitude.gain.value = 0.6;
 	envelope.gain.value = 0;
@@ -143,9 +165,48 @@ function soundCreateVoice(edge) {
 	depth.connect(amplitude.gain);
 	amplitude.connect(envelope);
 	envelope.connect(sound.master);
+	const voice = {edge, tone, tremolo, depth, amplitude, envelope, instrument: sound.instrument,
+		pitch: -1, rate: -1, level: -1, cutoff: -1, mix: -1, modulation: -1, base: -1, harmonic: null};
+	if (sound.instrument === 'color') soundColorVoice(voice);
 	tone.start();
 	tremolo.start();
-	return {edge, tone, tremolo, depth, amplitude, envelope, pitch: -1, rate: -1, level: -1};
+	return voice;
+}
+
+function soundColorVoice(voice) {
+	const context = sound.context;
+	voice.harmonic = context.createOscillator();
+	voice.harmonic.type = 'triangle';
+	voice.harmonic.frequency.value = 110;
+	voice.sineMix = context.createGain();
+	voice.triangleMix = context.createGain();
+	voice.filter = context.createBiquadFilter();
+	voice.filter.type = 'lowpass';
+	voice.filter.Q.value = 0.5;
+	voice.triangleMix.gain.value = 0;
+	voice.colorTargets = new Float64Array(7);
+	voice.tone.disconnect();
+	voice.tone.connect(voice.sineMix);
+	voice.harmonic.connect(voice.triangleMix);
+	voice.sineMix.connect(voice.filter);
+	voice.triangleMix.connect(voice.filter);
+	voice.filter.connect(voice.amplitude);
+	voice.harmonic.start();
+}
+
+function soundColorUpdate(voice, now) {
+	const target = voice.colorTargets;
+	if (voice.cutoff !== target[1]) soundTarget(voice.filter.frequency, target[1], now);
+	if (voice.mix !== target[2]) {
+		soundTarget(voice.sineMix.gain, 1 - target[2], now);
+		soundTarget(voice.triangleMix.gain, target[2], now);
+	}
+	if (voice.modulation !== target[4]) soundTarget(voice.depth.gain, target[4], now);
+	if (voice.base !== target[5]) soundTarget(voice.amplitude.gain, target[5], now);
+	voice.cutoff = target[1];
+	voice.mix = target[2];
+	voice.modulation = target[4];
+	voice.base = target[5];
 }
 
 function soundReleaseVoice(voice, immediate) {
@@ -158,18 +219,26 @@ function soundReleaseVoice(voice, immediate) {
 		voice.depth.disconnect();
 		voice.amplitude.disconnect();
 		voice.envelope.disconnect();
+		if (!voice.harmonic) return;
+		voice.harmonic.disconnect();
+		voice.sineMix.disconnect();
+		voice.triangleMix.disconnect();
+		voice.filter.disconnect();
 	};
 	voice.tone.stop(stop);
 	voice.tremolo.stop(stop);
+	if (voice.harmonic) voice.harmonic.stop(stop);
 }
 
 function soundReconcile() {
 	for (let i = sound.voices.length - 1; i >= 0; i--) {
 		const voice = sound.voices[i];
-		if (gears.edges.includes(voice.edge) && voice.edge.kind === 'connected') continue;
+		if (gears.edges.includes(voice.edge) && voice.edge.kind === 'connected' && voice.instrument === sound.instrument) continue;
 		soundReleaseVoice(voice, false);
 		sound.voices.splice(i, 1);
 	}
+	soundInstrument = sound.instrument;
+	if (sound.instrument === 'color') soundColor.reset();
 	soundEdges.length = gears.edges.length;
 	for (let i = 0; i < gears.edges.length; i++) {
 		const edge = gears.edges[i];
@@ -189,13 +258,23 @@ function soundStep() {
 	if (soundGraphChanged()) soundReconcile();
 	const now = sound.context.currentTime;
 	const count = sound.voices.length;
+	const color = sound.instrument === 'color';
+	if (color && !paused && count) soundColor.sample(now);
 	for (let i = 0; i < count; i++) {
 		const voice = sound.voices[i];
 		const edge = voice.edge;
-		const pitch = soundPitch(edge.a, edge.b);
-		const rate = soundRate(edge, sim.timeScale);
-		const level = !paused && Math.abs(edge.a.omega) > 0 && Math.abs(edge.b.omega) > 0 ? 1 / count : 0;
-		if (voice.pitch !== pitch) soundTarget(voice.tone.frequency, pitch, now);
+		if (color) {
+			soundColor.targets(edge, voice.colorTargets);
+			soundColorUpdate(voice, now);
+		}
+		const pitch = color ? voice.colorTargets[0] : soundPitch(edge.a, edge.b);
+		const rate = color ? voice.colorTargets[3] : soundRate(edge, sim.timeScale);
+		const moving = Math.abs(edge.a.omega) > 0 && Math.abs(edge.b.omega) > 0;
+		const level = paused ? 0 : color ? voice.colorTargets[6] / count : moving ? 1 / count : 0;
+		if (voice.pitch !== pitch) {
+			soundTarget(voice.tone.frequency, pitch, now);
+			if (voice.harmonic) soundTarget(voice.harmonic.frequency, pitch, now);
+		}
 		if (voice.rate !== rate) soundTarget(voice.tremolo.frequency, rate, now);
 		if (voice.level !== level) soundTarget(voice.envelope.gain, level, now);
 		voice.pitch = pitch;
