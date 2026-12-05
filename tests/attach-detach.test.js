@@ -10,6 +10,7 @@ global.document = {activeElement: null, addEventListener() {}, createElement() {
 }};
 const {gears, gearRanges, gearProfiles} = require('../gears');
 global.gears = gears;
+global.particles = require('../particles').particles;
 global.gearRanges = gearRanges;
 global.gearProfiles = gearProfiles;
 const {camera} = require('../camera');
