@@ -40,6 +40,16 @@ async function check(browser, viewport) {
 	assert.equal(await page.evaluate(() => render.glass), false);
 	await page.locator('#glass-surface').check();
 	assert.equal(await page.evaluate(() => render.glass), true);
+	assert.equal(await page.locator('#setting-recolorRate').isDisabled(), true, 'recolor controls wait for gear color');
+	assert.equal(await page.locator('#setting-recolorRate').inputValue(), '0.25');
+	await page.locator('#gear-color').check();
+	await page.selectOption('#redist-mode', 'swap');
+	assert.deepEqual(await page.evaluate(() => [ink.gearColor, ink.redistMode, $('setting-recolorRate').disabled, $('setting-transferRate').disabled]), [true, 'swap', false, false]);
+	assert.equal(await page.evaluate(() => { tools.randomFill(); return gears.items.filter(item => item.tintStyle).length; }), Math.ceil(await page.evaluate(() => gears.items.length) / 2));
+	await page.locator('#clear-gear-colors').click();
+	assert.equal(await page.evaluate(() => gears.items.some(item => item.tint)), false);
+	await page.locator('#gear-color').uncheck();
+	await page.selectOption('#redist-mode', 'level');
 	await page.locator('#profile-teeth').click();
 	assert.equal(await page.evaluate(() => gears.activeProfile), 'teeth');
 	await page.evaluate(() => {
