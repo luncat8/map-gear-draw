@@ -17,6 +17,7 @@ function shareSnapshot() {
 			render: {glass: render.glass, notch: render.notch, links: render.links, fillFlash: render.fillFlash === true, toneMap: render.toneMap, exposure: render.exposure},
 			ink: {redistMode: ink.redistMode, transferRate: ink.transferRate, fadeHalfLife: ink.fadeHalfLife, brushMix: ink.brushMix, brushCap: ink.brushCap, rimTrickle: ink.rimTrickle === true},
 			particles: {mode: particles.mode, layers: particles.layers, mass: particles.mass, friction: particles.friction, countPerStamp: particles.countPerStamp, limit: particles.limit, lifetime: particles.lifetime, combine: particles.combine},
+			sound: {volume: sound.volume},
 			sim: {timeScale: sim.timeScale, resumeScale: gui.resumeScale},
 			tools: {active: tools.active, slot: tools.slot, palette: tools.palette.slice(), slots: tools.slots.map(shareBrush), autoFlow: tools.autoFlow, elapsed: tools.elapsed}
 		},
@@ -80,6 +81,7 @@ function shareValid(data) {
 		const value = s.gears[key];
 		if (!shareNumber(value, range[0], range[1]) || range[2] && !Number.isInteger(value)) return false;
 	}
+	if (s.sound !== undefined && (!s.sound || !shareNumber(s.sound.volume, 0, 1))) return false;
 	if (s.particles !== undefined && !shareParticlesValid(s.particles)) return false;
 	const r = s.render, i = s.ink, simSettings = s.sim, t = s.tools;
 	if (typeof r.glass !== 'boolean' || typeof r.notch !== 'boolean' || (r.fillFlash !== undefined && typeof r.fillFlash !== 'boolean') || !['off', 'rims', 'rims+axes'].includes(r.links) || !['hue', 'reinhard', 'clamp'].includes(r.toneMap) || !shareNumber(r.exposure, 0.5, 3)) return false;
@@ -167,6 +169,8 @@ function shareLoad(value) {
 	const data = shareParse(value);
 	if (!data) return false;
 	const settings = data.settings;
+	sound.mute();
+	sound.volume = settings.sound ? settings.sound.volume : 0.6;
 	gears.configure('profile', settings.gears.profile);
 	gears.configure('placement', settings.gears.placement || 'classic');
 	for (const [key, entry] of Object.entries(settings.gears)) if (gearRanges[key]) gears.configure(key, entry);
