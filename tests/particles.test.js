@@ -4,14 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {gears} = require('../gears');
 const {particles: p, particlesSpawn: spawn, particleCap, particlesBuildHash: hash,
-	particlesGravityLayer: transfer, particlesContacts: contacts} = require('../particles');
+	particlesGravityLayer: transfer, particlesContacts: contacts, particlesRetire: retire} = require('../particles');
 global.gears = gears;
 global.ink = {fadeHalfLife: 0};
 const brush = {size: 30, flow: 0.02, falloff: 'flat', rgb: new Float32Array([0.2, 0.6, 1])};
 const disc = (x = 0, y = 0, r = 100, omega = 0) => ({x, y, r, omega, angle: 0, neighbors: []});
 function reset(mode = 'free', items = [disc()]) {
 	p.reset();
-	Object.assign(p, {mode, layers: 'top', mass: true, friction: true, countPerStamp: 12});
+	Object.assign(p, {mode, layers: 'top', mass: true, friction: true, countPerStamp: 12, limit: particleCap, lifetime: 0, combine: false});
 	gears.items = items;
 	ink.fadeHalfLife = 0;
 }
@@ -185,7 +185,7 @@ test('rim-touching circles cannot pass finite-size particles through zero-width 
 	assert.ok(p.y[0] <= 48.000001);
 });
 
-test('cap drops new emissions, mode switches clear particles, fade swap-removes every field together', () => {
+test('cap recycles old slots, mode switches clear particles, lifetime swap-removes every field together', () => {
 	reset();
 	for (let i = 0; i < particleCap + 2; i++) spawn(0, 0, 0, brush);
 	assert.equal(p.count, particleCap);
@@ -196,9 +196,9 @@ test('cap drops new emissions, mode switches clear particles, fade swap-removes 
 	p.friction = false;
 	spawn(0, 0, 0, brush);
 	spawn(30, 0, 0, {rgb: [0.9, 0.4, 0.1]});
-	p.life[0] = 0.0001;
-	p.life[1] = 100;
-	ink.fadeHalfLife = 1;
+	p.age[0] = 20;
+	p.age[1] = 0;
+	p.lifetime = 20;
 	p.step(1 / 60);
 	assert.equal(p.count, 1);
 	assert.ok(Math.abs(p.r[0] - 0.9) < 1e-6);
@@ -209,10 +209,10 @@ test('pause and inactive mode do not move, age or remove particles; off-scene fl
 	reset();
 	spawn(0, 0, 0, brush);
 	p.vx[0] = 100;
-	const life = p.life[0];
+	const age = p.age[0];
 	p.step(0);
 	assert.equal(p.x[0], 0);
-	assert.equal(p.life[0], life);
+	assert.equal(p.age[0], age);
 	p.mode = 'off';
 	p.step(0.1);
 	assert.equal(p.x[0], 0);
@@ -231,4 +231,121 @@ test('repeated dense emission rejects occupied space without removing existing p
 	p.paint(gears.items[0], 50, 0, smallBrush);
 	assert.ok(p.count > count);
 	for (let i = 0; i < count; i++) assert.equal(p.r[i], brush.rgb[0]);
+});
+
+test('a full pool evicts oldest, not the dense-array last, and reuses the same buffers', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.setLimit(100);
+	const buffer = p.x.buffer;
+	for (let i = 0; i < 105; i++) spawn(i * 5, 0, 0, brush);
+	assert.equal(p.count, 100);
+	const xs = Array.from(p.x.subarray(0, p.count));
+	assert.equal(Math.min(...xs), 25);
+	assert.equal(Math.max(...xs), 520);
+	assert.equal(p.x.buffer, buffer);
+	p.setLimit(200);
+	for (let i = 0; i < 100; i++) spawn(600 + i, 0, 0, brush);
+	p.setLimit(100);
+	assert.equal(p.count, 100);
+	assert.ok(Array.from(p.x.subarray(0, p.count)).every(x => x >= 600));
+});
+
+test('lifetime is exact simulation time, live, independent from ink fade, and zero is unlimited', () => {
+	reset();
+	p.friction = false;
+	p.lifetime = 2;
+	ink.fadeHalfLife = 0.01;
+	spawn(0, 0, 0, brush);
+	advance(1);
+	assert.equal(p.count, 1);
+	assert.ok(Math.abs(p.age[0] - 1) < 1e-8);
+	p.step(0);
+	assert.ok(Math.abs(p.age[0] - 1) < 1e-8);
+	p.lifetime = 0;
+	advance(3);
+	assert.equal(p.count, 1);
+	p.lifetime = 1;
+	p.step(1 / 60);
+	assert.equal(p.count, 0, 'lowering lifetime expires already-old particles');
+	spawn(0, 0, 0, brush);
+	assert.equal(p.age[0], 0, 'a pooled slot starts a fresh lifetime');
+});
+
+test('combine averages two colors at the limit and renews the same-layer survivor in place', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.setLimit(100);
+	p.combine = true;
+	spawn(0, 0, 0, {rgb: [1, 0, 0]});
+	spawn(5, 0, 0, {rgb: [0, 0, 1]});
+	for (let i = 2; i < 100; i++) spawn(i * 5, 0, 0, brush);
+	p.age[1] = 5;
+	spawn(600, 0, 0, brush);
+	assert.equal(p.count, 100);
+	assert.equal(p.r[1], 0.5);
+	assert.equal(p.g[1], 0);
+	assert.equal(p.b[1], 0.5);
+	assert.equal(p.x[1], 5);
+	assert.equal(p.age[1], 0);
+	spawn(610, 0, 0, brush);
+	assert.ok(Array.from(p.x.subarray(0, p.count)).includes(5), 'renewed survivor is no longer oldest');
+});
+
+test('lifetime combine works for same-layer pairs, never crosses Z, and lone particles recycle', () => {
+	reset('free', [disc(), disc()]);
+	p.combine = true;
+	p.friction = false;
+	p.lifetime = 1;
+	spawn(0, 0, 0, {rgb: [1, 0, 0]});
+	spawn(10, 0, 1, {rgb: [0, 1, 0]});
+	spawn(20, 0, 0, {rgb: [0, 0, 1]});
+	p.age[0] = 1;
+	p.step(1 / 60);
+	assert.equal(p.count, 2);
+	const survivor = Array.from(p.x.subarray(0, p.count)).indexOf(20);
+	assert.ok(survivor >= 0);
+	assert.equal(p.r[survivor], 0.5);
+	assert.equal(p.b[survivor], 0.5);
+	assert.equal(p.g[survivor], 0);
+	advance(2);
+	assert.equal(p.count, 0);
+});
+
+test('arbitrary retirement maintains FIFO links and spatial hash during dense swap-removal', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.friction = false;
+	p.setLimit(100);
+	for (let i = 0; i < 100; i++) spawn(i * 5, 0, 0, brush);
+	hash();
+	retire(45);
+	retire(0);
+	spawn(600, 0, 0, brush);
+	spawn(610, 0, 0, brush);
+	spawn(620, 0, 0, brush);
+	assert.equal(p.count, 100);
+	const xs = Array.from(p.x.subarray(0, p.count));
+	assert.equal(xs.includes(0), false);
+	assert.equal(xs.includes(5), false);
+	assert.equal(xs.includes(225), false);
+	assert.ok(xs.includes(495), 'the moved dense-array last is still alive');
+	p.paint(gears.items[0], 600, 0, {...brush, size: 0.01});
+	assert.equal(p.count, 100);
+	assert.equal(p.x.buffer.byteLength, particleCap * 8);
+});
+
+test('startup measurement bounds the suggested limit, clears samples and preserves scene state', () => {
+	reset('off', [disc(0, 0, 100), disc(0, 80, 80)]);
+	p.combine = true;
+	const items = gears.items;
+	let calls = 0;
+	p.calibrate({now() { return calls++ ? 6 : 0; }});
+	assert.equal(p.calibrationMs, 2);
+	assert.equal(p.defaultLimit, 500);
+	assert.equal(p.limit, 500);
+	assert.equal(p.mode, 'off');
+	assert.equal(p.combine, true);
+	assert.equal(p.count, 0);
+	assert.equal(gears.items, items);
+	calls = 0;
+	p.calibrate({now() { return calls++ ? 0.3 : 0; }});
+	assert.equal(p.defaultLimit, 4000);
 });
