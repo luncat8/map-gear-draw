@@ -25,8 +25,9 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
   every gear silhouette; gravity uses separate hollow-circle occupancy per layer, with empty-space
   transfer in true overlaps. Top-only and random-exchange are explicit free-mode policies.
 
-- sound starts muted and is enabled only by its own toggle; links carry volume, never playback consent.
-  One normalized sine/tremolo voice per moving rim edge; pause and hidden tabs are silent.
+- sound starts muted and is enabled only by its own toggle; links carry instrument/volume, never playback consent.
+  One normalized voice per rim edge: Mechanical maps motion/size; Color drone maps active material
+  and stays silent when empty. Pause and hidden tabs are silent in both instruments.
 
 ## subjects
 
@@ -44,7 +45,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - teeth.2 — plan-teeth.2-tooth-surface-ink.md — ink on the tooth silhouette, world-space reframing on live profile edits, optional rim-contact trickle (off by default) — implemented
 - particles.1 — plan-particles.1.md — particle material modes: free (top-stack or random overlap exchange, inertial roll-off) and gravity (Y-down hollow circles, occupancy-aware Z transfers) — implemented
 - sound.1 — plan-sound.1.md — gesture-gated rim-contact synth, size pitch, speed tremolo, volume-only links — implemented
-- sound.2 — plan-sound.1.md — color-driven synth, same file, later subject — planned
+- sound.2 — plan-sound.1.md — optional color drone: active ink/particles, amount gain, color timbre, change-rate modulation — implemented
 
 ## order
 
