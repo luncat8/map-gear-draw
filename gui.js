@@ -80,7 +80,8 @@ function guiSelect(container, owner, key, label, options, mode = '') {
 			particles.setMode(select.value);
 			tools.strokeEnd();
 			guiSceneStatus();
-		} else owner[key] = select.value;
+		} else if (owner === sound && key === 'instrument') sound.setInstrument(select.value);
+		else owner[key] = select.value;
 		guiSyncLive();
 	});
 }
@@ -127,6 +128,7 @@ function guiInit() {
 	guiSelect('particle-controls', particles, 'mode', 'Material', [['off', 'Ink'], ['free', 'Free particles'], ['gravity', 'Gravity particles']]);
 	guiSelect('particle-controls', particles, 'layers', 'Free layers', [['top', 'Top of stack'], ['random', 'Random exchange']]);
 	for (const binding of bindings) guiRange(...binding);
+	guiSelect('sound-controls', sound, 'instrument', 'Instrument', [['mechanical', 'Mechanical'], ['color', 'Color drone']]);
 	guiSelect('tone-controls', render, 'toneMap', 'Tone map', [['hue', 'Hue'], ['reinhard', 'Reinhard'], ['clamp', 'Clamp']]);
 	$('composition-form').addEventListener('submit', event => {
 		event.preventDefault();
@@ -204,12 +206,16 @@ function guiSoundStatus() {
 	button.title = sound.muted ? 'Enable connected-gear sound' : !running && !sound.starting ? 'Resume connected-gear sound' : 'Mute connected-gear sound';
 	const status = $('sound-status');
 	if (sound.error) { status.textContent = sound.error; return; }
-	if (sound.muted) { status.textContent = 'Muted. Only rim-connected gears produce sound.'; return; }
+	if (sound.muted) {
+		status.textContent = sound.instrument === 'color' ? 'Muted. Color drone follows active ink or particles; empty gears are silent.' : 'Muted. Only rim-connected gears produce sound.';
+		return;
+	}
 	if (sound.starting) { status.textContent = 'Starting audio… Tap Sound again to cancel.'; return; }
 	if (!running) { status.textContent = 'Audio suspended. Tap Sound to resume.'; return; }
 	if (sound.paused) { status.textContent = 'Paused — sound is silent.'; return; }
 	const count = sound.voices.length;
-	status.textContent = count ? `${count} rim ${count === 1 ? 'voice' : 'voices'} · size sets pitch, speed sets tremolo.` : 'No rim contacts — silent.';
+	const mapping = sound.instrument === 'color' ? 'material amount, color and change shape the sound; empty gears are silent.' : 'size sets pitch, speed sets tremolo.';
+	status.textContent = count ? `${count} rim ${count === 1 ? 'voice' : 'voices'} · ${mapping}` : 'No rim contacts — silent.';
 }
 
 // sliders that a sibling setting makes meaningless stay disabled so the panel reads truthfully
@@ -342,6 +348,7 @@ function guiRefresh() {
 	for (const key of ['fadeHalfLife', 'transferRate']) guiSetRange(key, ink[key]);
 	guiSetRange('timeScale', sim.timeScale);
 	guiSetRange('volume', sound.volume);
+	$('setting-instrument').value = sound.instrument;
 	for (const key of ['countPerStamp', 'limit', 'lifetime']) guiSetRange(key, particles[key]);
 	$('composition-seed').value = gears.seed;
 	$('setting-toneMap').value = render.toneMap;
