@@ -1,11 +1,14 @@
-// owns: gear-local material buffers and brush/fill operations
-// edit for: ink storage, stamps, fade, transfer and rim trickle
+// owns: gear-local material buffers, brush/fill operations and gear-color recolor settings
+// edit for: ink storage, stamps, fade, transfer, swap, recolor and rim trickle
 // world px a rim pair may bridge, and the per-step drain fraction through that contact map
 const inkRimClearance = 3.75; // +50% over the plan's 2.5 px per user request
 const inkRimRate = 0.15;
+// texel sum below which recolor treats a texel as empty, so faint leveling halos are not promoted to full color
+const inkRecolorFloor = 0.03;
 const ink = {
 	tex: 160, surfaces: new Map(),
 	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, brushMix: 'add', brushCap: true, rimTrickle: false,
+	gearColor: false, recolorRate: 0.25, recolorKeep: false,
 	pairs: [], pairsDirty: true, elapsed: 0,
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reframeScratch: null, rimFine: null, rimCoarse: null, rimMaskA: null, rimMaskB: null,
@@ -238,10 +241,12 @@ function inkStep(dt) {
 		ink.elapsed -= 1 / 30;
 		if (ink.pairsDirty) inkRebuild();
 		inkFade();
+		if (ink.gearColor) inkRecolor();
 		for (let i = 0; i < ink.pairs.length; i++) {
 			const pair = ink.pairs[i];
 			if (pair.kind === 'rim') inkRim(pair);
 			else if (ink.redistMode === 'level') inkLevel(pair.fine, pair.coarse);
+			else if (ink.redistMode === 'swap') inkSwap(pair.fine, pair.coarse);
 			else inkEmpty(pair.fine, pair.coarse, pair);
 		}
 	}
@@ -266,6 +271,75 @@ function inkFadeSurface(surface, factor = ink.fadeHalfLife > 0 ? Math.exp(-Math.
 		surface.total = 0;
 	} else for (let j = 0; j < surface.data.length; j++) surface.data[j] *= factor;
 	surface.dirty = true;
+}
+
+// uniform texel samples: each painted texel converts with probability recolorRate per second,
+// so the pace looks the same on sparse and fully painted gears
+function inkRecolor() {
+	const expected = ink.recolorRate * ink.tex * ink.tex / 30;
+	const items = gears.items;
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i];
+		if (!item.tint) continue;
+		const surface = ink.surfaces.get(item);
+		if (!surface || surface.total === 0) continue;
+		inkRecolorSurface(surface, item, Math.floor(expected) + (Math.random() < expected % 1 ? 1 : 0));
+	}
+}
+
+// full mode jumps a painted texel to the gear color at mask coverage; keep mode swaps hue only and
+// preserves the channel sum, so total material is unchanged
+function inkRecolorSurface(surface, item, samples) {
+	const data = surface.data;
+	const tint = item.tint;
+	const tintSum = tint[0] + tint[1] + tint[2];
+	const mask = item.mask;
+	const texels = ink.tex * ink.tex;
+	let added = 0;
+	for (let s = 0; s < samples; s++) {
+		const texel = Math.floor(Math.random() * texels);
+		const index = texel * 3;
+		const sum = data[index] + data[index + 1] + data[index + 2];
+		if (sum < inkRecolorFloor) continue;
+		const scale = ink.recolorKeep ? (tintSum > 0 ? sum / tintSum : 0) : (mask ? mask[texel] : 1);
+		for (let channel = 0; channel < 3; channel++) data[index + channel] = tint[channel] * scale;
+		added += tintSum * scale - sum;
+	}
+	surface.total += added;
+	surface.dirty = true;
+}
+
+function inkSwap(fine, coarse) {
+	const rate = ink.transferRate;
+	if (!(rate > 0)) return;
+	const fineSurface = ink.surfaces.get(fine);
+	const coarseSurface = ink.surfaces.get(coarse);
+	if ((!fineSurface || fineSurface.total === 0) && (!coarseSurface || coarseSurface.total === 0)) return;
+	const count = inkLensMap(fine, coarse);
+	if (count) inkSwapPairs(inkSurface(fine), inkSurface(coarse), ink.mapFine, ink.mapCoarse, count, rate);
+}
+
+// a random subset of mapped texel pairs trade values: a permutation, so colors stay crisp instead of
+// blending, and rotation carries swapped texels away for the owner's recolor to win back
+function inkSwapPairs(fineBuffer, coarseBuffer, mapFine, mapCoarse, count, chance) {
+	const a = fineBuffer.data;
+	const b = coarseBuffer.data;
+	let moved = 0;
+	for (let i = 0; i < count; i++) {
+		if (Math.random() >= chance) continue;
+		const f = mapFine[i];
+		const c = mapCoarse[i];
+		for (let channel = 0; channel < 3; channel++) {
+			const value = a[f + channel];
+			a[f + channel] = b[c + channel];
+			b[c + channel] = value;
+			moved += value - a[f + channel];
+		}
+	}
+	if (moved === 0) return;
+	fineBuffer.total -= moved;
+	coarseBuffer.total += moved;
+	fineBuffer.dirty = coarseBuffer.dirty = true;
 }
 
 // fills ink.mapFine/mapCoarse with texel index pairs for the lens, walking the finer (smaller) gear
@@ -521,7 +595,18 @@ function inkRimMap(fine, coarse) {
 
 function inkRim(pair) {
 	if (ink.redistMode === 'level') inkRimLevel(pair);
+	else if (ink.redistMode === 'swap') inkRimSwap(pair);
 	else inkRimEmpty(pair);
+}
+
+function inkRimSwap(pair) {
+	const rate = ink.transferRate;
+	if (!(rate > 0)) return;
+	const fineSurface = ink.surfaces.get(pair.fine);
+	const coarseSurface = ink.surfaces.get(pair.coarse);
+	if ((!fineSurface || fineSurface.total === 0) && (!coarseSurface || coarseSurface.total === 0)) return;
+	const count = inkRimMap(pair.fine, pair.coarse);
+	if (count) inkSwapPairs(inkSurface(pair.fine), inkSurface(pair.coarse), ink.rimFine, ink.rimCoarse, count, inkRimRate * rate);
 }
 
 // bidirectional flux through the contact map at a conservative fraction of the transfer rate,
