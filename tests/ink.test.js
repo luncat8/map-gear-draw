@@ -465,3 +465,69 @@ test('reframe keeps strokes at their world radii across flat -> teeth -> sine', 
 	realGears.profile = 'flat';
 	realGears.regenerate();
 });
+
+test('swap trades whole texels between overlapping gears: no blends, counts and caches hold', () => {
+	const [a, b] = layout({x: 0, y: 0, r: 60, angle: 0.2}, {x: 70, y: 0, r: 60, angle: 1.3});
+	ink.redistMode = 'swap';
+	ink.fill(a, {rgb: [1, 0, 0]});
+	ink.fill(b, {rgb: [0, 0, 1]});
+	const tally = () => {
+		let red = 0, blue = 0, blended = 0;
+		for (const item of [a, b]) {
+			const data = ink.surfaces.get(item).data;
+			for (let i = 0; i < data.length; i += 3) {
+				if (data[i] === 0.5 && data[i + 1] === 0 && data[i + 2] === 0) red++;
+				else if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 0.5) blue++;
+				else if (data[i] || data[i + 1] || data[i + 2]) blended++;
+			}
+		}
+		return {red, blue, blended};
+	};
+	const before = tally();
+	for (let i = 0; i < 6; i++) {
+		a.angle += 0.05;
+		ink.step(1 / 30);
+	}
+	assert.deepEqual(tally(), before, 'a permutation keeps every texel value');
+	const blueInA = ink.surfaces.get(a).data.reduce((total, value, index) => total + (index % 3 === 2 ? value : 0), 0);
+	assert.ok(blueInA > 0, 'swapped texels arrive on the other gear');
+	close(ink.surfaces.get(a).total, sum(a), 'a total cache');
+	close(ink.surfaces.get(b).total, sum(b), 'b total cache');
+	ink.redistMode = 'level';
+});
+
+test('gear color recolors painted texels only: full color by default, keep brightness preserves sums', () => {
+	const [item] = layout(gear());
+	ink.redistMode = 'level';
+	const painted = () => ink.surfaces.get(item).data.reduce((count, value, index, data) =>
+		count + (index % 3 === 0 && data[index] + data[index + 1] + data[index + 2] > 0 ? 1 : 0), 0);
+	const green = () => ink.surfaces.get(item).data.reduce((count, value, index, data) =>
+		count + (index % 3 === 0 && data[index] === 0 && data[index + 1] > 0 ? 1 : 0), 0);
+	ink.paint(item, 40, 20, {size: 60, flow: 0.4, falloff: 'flat', rgb: [1, 0, 0]});
+	const area = painted();
+	ink.step(1);
+	assert.equal(green(), 0, 'a gear without its own color never recolors');
+	gears.setTint = (target, rgb) => { target.tint = Float32Array.from(rgb); };
+	gears.setTint(item, [0, 1, 0]);
+	ink.gearColor = true;
+	ink.recolorRate = 2;
+	for (let i = 0; i < 90; i++) ink.step(1 / 30);
+	assert.equal(painted(), area, 'empty texels stay empty');
+	assert.ok(green() > area * 0.95, `most painted texels converted: ${green()} of ${area}`);
+	const data = ink.surfaces.get(item).data;
+	for (let i = 0; i < data.length; i += 3) {
+		if (data[i + 1] > 0) assert.deepEqual([data[i], data[i + 1], data[i + 2]], [0, 1, 0], 'full mode sets the gear color');
+	}
+	close(ink.surfaces.get(item).total, sum(item), 'full mode total cache');
+	ink.reset();
+	ink.recolorKeep = true;
+	ink.paint(item, 40, 20, {size: 60, flow: 0.4, falloff: 'cone', rgb: [1, 0.5, 0]});
+	const before = sum(item);
+	for (let i = 0; i < 90; i++) ink.step(1 / 30);
+	assert.ok(green() > area * 0.5, 'keep mode recolors too');
+	close(sum(item), before, 'keep mode conserves material');
+	close(ink.surfaces.get(item).total, sum(item), 'keep mode total cache');
+	ink.gearColor = false;
+	ink.recolorKeep = false;
+	ink.recolorRate = 0.25;
+});
