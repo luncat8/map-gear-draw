@@ -430,6 +430,9 @@ function guiPresetSync() {
 	select.value = presets.selected;
 	const loadAll = $('preset-all').checked;
 	const current = presets.find(presets.selected);
+	const hint = $('preset-hint');
+	const hintText = current ? current.description || 'Saved scene preset.' : '';
+	if (hint.textContent !== hintText) hint.textContent = hintText;
 	$('preset-reload').hidden = !loadAll;
 	$('preset-load-composition').hidden = loadAll;
 	$('preset-load-settings').hidden = loadAll;
