@@ -25,6 +25,10 @@ and simulation step through exactly one model. Clear affects the active model; R
 - `particles.limit`: 100–20,000, step 100. The slider applies immediately, including while paused.
   New accepted emissions at the limit retire the oldest particle first, so Living sources never stall
   just because the pool is full. Lowering the limit retires excess immediately; raising it retains material.
+- `particles.recycle`: on by default (Recycle oldest at limit). Off = limit spawn: at the limit new
+  emissions are refused and existing particles keep living until lifetime or Clear frees slots; emission
+  loops stop early instead of burning attempts. Lowering the limit still trims oldest-first in both modes.
+  Shared links carry it; links without the field load with recycle on.
 - A fresh scene measures one warm-up plus three 1/60-s gravity steps with 512 temporary particles on
   the generated gears. Estimate a 3 ms integration budget with 50% headroom, round down to 100 and
   clamp the suggested/default limit to 500–4,000. Clear all samples before the first rendered frame;
@@ -109,6 +113,7 @@ Manual pass:
 - Gravity shows toothless hollow rims, particles pile at +Y bottoms and spinning walls mix them.
 - Overlapping/concentric circles accept particles only when there is room; no fall caused by Z order.
 - Lower/raise the count limit while paused: excess retires oldest-first and new paint reuses the slots.
+- Recycle off at the limit: painting adds nothing and the oldest particles stay; recycle on resumes replacement.
 - Lifetime 1 expires old particles; lifetime 0 persists; pause freezes ages. Ink Fade does not change particles.
 - Combine preserves an equal-average color in a same-layer survivor; a lone particle expires normally.
 - Toggle controls, pause/speed, Move, profile edits, clear, regenerate and share; no stale particles or ink updates.
