@@ -349,3 +349,32 @@ test('startup measurement bounds the suggested limit, clears samples and preserv
 	p.calibrate({now() { return calls++ ? 0.3 : 0; }});
 	assert.equal(p.defaultLimit, 4000);
 });
+
+test('gear color recolors carried particles: full color, keep brightness clamps, untinted gears untouched', () => {
+	const tinted = disc(0, 0, 100);
+	const plain = disc(400, 0, 100);
+	reset('free', [tinted, plain]);
+	gears.setTint(tinted, [1, 0.2, 0]);
+	const dim = {rgb: new Float32Array([0.1, 0.1, 0.2])};
+	for (let i = 0; i < 20; i++) {
+		spawn(-50 + i * 5, 0, 0, dim);
+		spawn(350 + i * 5, 0, 1, dim);
+	}
+	Object.assign(ink, {gearColor: true, recolorRate: 500, recolorKeep: false});
+	p.step(1 / 10);
+	for (let i = 0; i < p.count; i++) {
+		const expected = p.gearId[i] === 0 ? [1, 0.2, 0] : [0.1, 0.1, 0.2];
+		assert.deepEqual([p.r[i], p.g[i], p.b[i]].map(value => Math.round(value * 100) / 100), expected);
+	}
+	reset('free', [tinted, plain]);
+	const bright = {rgb: new Float32Array([1, 1, 1])};
+	spawn(0, 0, 0, dim);
+	spawn(10, 0, 0, bright);
+	ink.recolorKeep = true;
+	p.step(1 / 10);
+	assert.ok(Math.abs(p.r[0] - 0.4 / 1.2) < 1e-6 && Math.abs(p.g[0] - 0.08 / 1.2) < 1e-6, 'keep mode preserves the channel sum');
+	assert.equal(p.r[1], 1, 'keep mode clamps each channel for dot quantization');
+	assert.equal(p.b[1], 0);
+	Object.assign(ink, {gearColor: false, recolorKeep: false});
+	gears.setTint(tinted, null);
+});
