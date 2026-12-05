@@ -5,14 +5,25 @@ const assert = require('node:assert/strict');
 const listeners = {};
 global.document = {hidden: false, addEventListener(name, handler) { listeners[name] = handler; }};
 global.window = {addEventListener(name, handler) { listeners[name] = handler; }};
-global.gears = {edges: []};
+global.gears = {edges: [], items: []};
+const materials = new Map();
+function summarize(items, out) {
+	out.fill(0);
+	for (let i = 0; i < items.length; i++) {
+		const data = materials.get(items[i]);
+		if (data) out.set(data, i * 4);
+	}
+}
+global.ink = {summarize};
+global.particles = {mode: 'off', summarize};
+global.soundColor = require('../sound-color').soundColor;
 global.sim = {timeScale: 1};
 class Parameter {
 	constructor() { this.value = 0; this.calls = []; }
 	setTargetAtTime(value, time, smoothing) { this.value = value; this.calls.push({value, time, smoothing}); }
 }
 class AudioNode {
-	constructor() { this.gain = new Parameter(); this.frequency = new Parameter(); this.targets = []; this.disconnected = false; }
+	constructor() { this.Q = new Parameter(); this.gain = new Parameter(); this.frequency = new Parameter(); this.targets = []; this.disconnected = false; }
 	connect(node) { this.targets.push(node); return node; }
 	disconnect() { this.disconnected = true; }
 	start() { this.started = true; }
@@ -21,6 +32,7 @@ class AudioNode {
 }
 class Context {
 	constructor() { this.state = 'suspended'; this.currentTime = 1; this.destination = {}; this.nodes = []; this.oscillators = []; Context.instances.push(this); }
+	createBiquadFilter() { const node = new AudioNode(); this.nodes.push(node); return node; }
 	createGain() { const node = new AudioNode(); this.nodes.push(node); return node; }
 	createOscillator() { const node = new AudioNode(); this.nodes.push(node); this.oscillators.push(node); return node; }
 	resume() {
@@ -40,11 +52,15 @@ const edge = (id = 1, kind = 'connected') => ({a: gear(id), b: gear(id + 1, 110,
 
 test.beforeEach(() => {
 	sound.dispose();
-	Object.assign(sound, {muted: true, volume: 0.6, available: true, error: '', paused: false, onChange: null});
+	Object.assign(sound, {muted: true, volume: 0.6, instrument: 'mechanical', available: true, error: '', paused: false, onChange: null});
 	Context.instances.length = 0;
 	global.AudioContext = Context;
 	document.hidden = false;
 	gears.edges = [];
+	gears.items = [];
+	materials.clear();
+	particles.mode = 'off';
+	soundColor.reset();
 	sim.timeScale = 1;
 });
 test.afterEach(() => sound.dispose());
@@ -239,4 +255,68 @@ test('closed contexts can be re-created and page disposal stops active oscillato
 	assert.equal(sound.voices.length, 0);
 	assert.equal(sound.context, null);
 	assert.equal(sound.muted, true);
+});
+
+test('color selection is silent before consent; filled stationary contacts use material, not radius or speed', async () => {
+	const contact = edge();
+	gears.edges = [contact];
+	gears.items = [contact.a, contact.b];
+	sound.setInstrument('color');
+	assert.equal(sound.context, null);
+	await sound.toggle();
+	const voice = sound.voices[0];
+	assert.equal(voice.level, 0, 'empty gears are silent');
+	materials.set(contact.a, [0.5, 0, 0, 0.5]);
+	sound.context.currentTime += 0.11;
+	sound.step();
+	assert.ok(voice.level > 0);
+	assert.equal(voice.cutoff, 220);
+	assert.equal(voice.harmonic.type, 'triangle');
+	assert.equal(voice.filter.type, 'lowpass');
+	for (let i = 0; i < 40; i++) { sound.context.currentTime += 0.11; sound.step(); }
+	const rate = voice.rate;
+	contact.a.r = contact.b.r = 500;
+	contact.a.omega = contact.b.omega = 0;
+	sound.step();
+	assert.equal(voice.pitch, 110);
+	assert.equal(voice.rate, rate);
+	assert.ok(voice.level > 0, 'stopping a painted gear does not drive color sound');
+	materials.clear(); sound.context.currentTime += 0.11; sound.step();
+	assert.equal(voice.level, 0);
+});
+
+test('switching instruments fades and cleans all color nodes while preserving master volume', async () => {
+	const contact = edge();
+	gears.edges = [contact]; gears.items = [contact.a, contact.b];
+	await sound.toggle();
+	const mechanical = sound.voices[0];
+	sound.setInstrument('color');
+	const color = sound.voices[0];
+	assert.notEqual(color, mechanical);
+	assert.equal(mechanical.envelope.gain.value, 0);
+	materials.set(contact.a, [0, 0, 1, 1]); sound.context.currentTime += 0.11; sound.step();
+	assert.equal(color.cutoff, 2120);
+	assert.ok(Math.abs(color.sineMix.gain.value + color.triangleMix.gain.value - 1) < 1e-8);
+	assert.ok(Math.abs(color.depth.gain.value + color.amplitude.gain.value - 1) < 1e-8);
+	sound.setInstrument('mechanical');
+	assert.equal(color.envelope.gain.value, 0);
+	assert.ok(color.harmonic.stopTime !== undefined);
+	color.tone.finish();
+	assert.ok([color.harmonic, color.sineMix, color.triangleMix, color.filter].every(node => node.disconnected));
+	assert.equal(sound.voices.length, 1);
+	assert.equal(sound.volume, 0.6);
+});
+
+test('a stale visibility resume rejection cannot mute a later enabled context', async () => {
+	await sound.toggle();
+	const old = sound.context;
+	let reject;
+	old.resume = () => new Promise((resolve, fail) => { reject = fail; });
+	soundVisibility();
+	sound.dispose();
+	await sound.toggle();
+	reject(new Error('Old context closed'));
+	await Promise.resolve(); await Promise.resolve();
+	assert.equal(sound.muted, false);
+	assert.equal(sound.error, '');
 });
