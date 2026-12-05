@@ -9,6 +9,7 @@ input.init($('gear-canvas'));
 gears.onGroupMoved = tools.moveWithGroup;
 gears.onGroupsChanged = render.refresh;
 brushEditor.init();
+sound.init();
 gui.init();
 input.onSelect = guiGearStatus;
 if (!share.load(location.href)) {
