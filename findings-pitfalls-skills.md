@@ -12,7 +12,26 @@ SSL error 35.
 The `@sparticuz/chromium` npm package includes `al2023.tar.br` with NSS libraries. When its Chromium
 executable reports missing `libnspr4.so`/`libnss3.so`, inflate that archive with the package's `inflate`
 function and run Playwright with `LD_LIBRARY_PATH=/tmp/al2023/lib` and `CHROMIUM_PATH=/tmp/chromium`.
-The package is only a local test aid; do not add it to runtime dependencies.
+The package is only a local test aid; do not add it to runtime dependencies. Pitfall: in this sandbox
+`inflate()` resolved to `/tmp/al2023` but left it empty, so the recipe does not reliably produce the
+lib dir — `ls /tmp/al2023/lib` before relying on it, and fall back to node/stubbed-ctx validation when
+the libs are absent rather than blocking on a broken browser run.
+
+## WebGPU vs WebGL for a compute-heavy sim
+
+WebGPU is the right GPU backend when the per-frame work includes a real simulation (particle
+integration/contacts, per-pixel material ops) because compute shaders and writable storage buffers
+express scatter/gather that WebGL cannot (no compute; render-to-texture ping-pong is awkward and
+precision/draw-call bound). WebGL is only a rendering API here, so a WebGL middle tier would not
+accelerate the sim and duplicates WebGPU rendering for a partial audience — prefer one GPU backend
+(WebGPU) plus the always-present CPU fallback. Detect the backend by a successful
+`adapter.requestAdapter()` + `requestDevice()`, never by the presence of `navigator.gpu`: the object
+exists on machines whose driver/hardware returns null, so `navigator.gpu` alone lets through devices
+that render nothing. WebGPU ships by default in Chrome/Edge, Safari 26 and Firefox 141+ (~84% of page
+views) but desktop Safari is partial and Firefox still lacks Linux/Android, so a CPU fallback is a
+primary path, not a contingency. Float `rgba16float` textures give true HDR additive (values above
+1.0) with a tone-map present pass; WebGL2 float textures lack broad linear filtering, which breaks
+the soft additive blending ink and particle dots need.
 
 ## Headless glyph fonts
 
