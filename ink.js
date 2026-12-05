@@ -10,7 +10,7 @@ const ink = {
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reframeScratch: null, rimFine: null, rimCoarse: null, rimMaskA: null, rimMaskB: null,
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild,
-	reframe: inkReframe,
+	reframe: inkReframe, summarize: inkSummarize,
 	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface
 };
 
@@ -142,6 +142,26 @@ function inkFill(item, brush, replace = false) {
 	}
 	surface.total = total;
 	surface.dirty = true;
+}
+
+function inkSummarize(items, out) {
+	out.fill(0, 0, items.length * 4);
+	for (let i = 0; i < items.length; i++) {
+		const surface = ink.surfaces.get(items[i]);
+		if (!surface || surface.total <= 0) continue;
+		let r = 0, g = 0, b = 0;
+		const data = surface.data;
+		for (let p = 0; p < data.length; p += 3) {
+			r += data[p];
+			g += data[p + 1];
+			b += data[p + 2];
+		}
+		const area = ink.tex * ink.tex * Math.PI / 4;
+		out[i * 4] = r / area;
+		out[i * 4 + 1] = g / area;
+		out[i * 4 + 2] = b / area;
+		out[i * 4 + 3] = (r + g + b) / area;
+	}
 }
 
 function inkImage(item) {
