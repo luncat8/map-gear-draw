@@ -102,3 +102,14 @@ exclude airborne particles from gear voices. Measure per-gear deltas before comb
 otherwise redistribution can cancel out and sound inactive. Aggregate concentric stacks separately
 from rim topology so painting a concentric child drives its parent's existing voice, not an extra one.
 The 33-gear/4,867-particle benchmark supports ten-Hz exact analysis (2.187/0.045 ms per pass here).
+
+## Range defaults must sit on the slider step
+
+An `<input type=range>` snaps its value to `min + n*step`, so a default off that grid (0.25 with min/step 0.02)
+displays and writes back a different number (0.26). Pick min/step so every default is reachable.
+
+## Statistical material tests
+
+Recolor and swap use Math.random. Assert invariants that hold for every sample (every converted texel is exactly
+the tint, a swap keeps the multiset of texel values) or saturate the chance (rate·dt ≫ 1); asserting one fixed
+texel was sampled is flaky.
