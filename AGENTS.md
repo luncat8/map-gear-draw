@@ -55,7 +55,7 @@ getObj().data().action()
 	gears.js — owns model, contact profiles, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit and camera gestures.
 	particles.js — owns typed-array particle material, layered contacts, spawning and additive dots. edit for particle physics.
-	ink.js — owns gear-local material buffers, painting, fill, overlap transfer and fade. edit for ink behavior.
+	ink.js — owns gear-local material buffers, painting, fill, overlap transfer/swap, fade and gear-color recolor settings. edit for ink behavior.
 	tools.js — owns brush settings, brush shape timelines, Living sources and stamping actions. edit for drawing tools.
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
