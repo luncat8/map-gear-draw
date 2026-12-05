@@ -6,7 +6,8 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 
 - paint is gear-local: ink is stored in each gear's rotating local frame, strokes travel with the surface.
 - material = per-pixel premultiplied float buffers per gear (hex.1 slots are a deferred alternative).
-- render is additive ('lighter') with per-gear tone mapping until gpu.1 brings true HDR.
+- render is additive ('lighter') with per-gear tone mapping on the CPU path; the gpu.1 WebGPU path accumulates
+  bodies, ink and particles in an rgba16float target and tone-maps once (true HDR pop above 1.0).
 - redistribution: empty-gear rule default (latched full-side drain through the lens — additive display unchanged at the swap), continuous leveling as a setting. optional rim-contact trickle (`ink.rimTrickle = false`, off by default) lets connected rims exchange a subtle trickle across mesh clearance.
 - contact profiles: flat / teeth / triangles / sine teeth. 4-button switcher applies profile, module and angle changes in place without rebuilding whenever mechanically compatible; explicit Regenerate handles conflicting closed cycles and fresh compositions.
 - Move has two explicit tool buttons (`Move` drags one gear to attach/detach and match speed by ratio or axis; `Move group` drags a gear with all connected/concentric gears and Living brushes) plus three adjacent random icon buttons (Living positions, gear positions, rotation speeds). tool selection is independent of random actions.
@@ -64,7 +65,7 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - gpu.1 — plan-gpu.1.md — GPU engine with CPU fallback. Decision: WebGPU primary (compute shaders
   accelerate the particle sim and per-pixel ink ops; float HDR textures give true additive pop above
   1.0), CPU/Canvas2D as the always-present fallback; no WebGL middle tier. Phased: render first, then
-  particle compute, then ink compute. Not yet implemented.
+  particle compute, then ink compute. Phase 1 (render) implemented; phases 2–3 (compute) pending.
 - hex.1 — hexagonal slot material storage as a setting-selectable alternative model (low priority).
 - ring-only material area — ink restricted to a rim band, exposed as a setting (whole disc stays default).
 - dust/relief speckle — local-frame texture variant of the rotation aid; the notch already covers it.
