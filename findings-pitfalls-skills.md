@@ -92,3 +92,13 @@ parameter targets, normalize per-connection envelopes, and silence pause separat
 Create/resume audio only from explicit Sound consent, never from shared state. A pending resume needs
 an activation generation: a later mute/dispose must win over stale promise resolution or rejection.
 Fade before suspending the context, and stop/disconnect retired oscillator chains after their tail.
+
+## Active-material audio analysis
+
+Use read-only summary APIs owned by ink/particles rather than reading another feature's buffers from
+an audio file. Sum exact material at a bounded cadence: striding can miss narrow strokes or add
+sampling noise as material moves between cells. Ignore dormant ink when particle mode is active, and
+exclude airborne particles from gear voices. Measure per-gear deltas before combining rim endpoints,
+otherwise redistribution can cancel out and sound inactive. Aggregate concentric stacks separately
+from rim topology so painting a concentric child drives its parent's existing voice, not an extra one.
+The 33-gear/4,867-particle benchmark supports ten-Hz exact analysis (2.187/0.045 ms per pass here).
