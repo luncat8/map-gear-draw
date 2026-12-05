@@ -1,0 +1,2 @@
+plan=sound.2 candidate=drone sweep_samples=6001 pitch_step_max_cents=0.000 unfiltered_peak=0.149630 modulation_gain_max=1.000
+plan=sound.2 candidate=notes sweep_samples=6001 pitch_step_max_cents=200.000 unfiltered_peak=0.149136 modulation_gain_max=1.000
