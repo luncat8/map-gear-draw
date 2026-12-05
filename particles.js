@@ -6,7 +6,7 @@ const particleDiameter = particleRadius * 2;
 const particleHashSize = 65536;
 const particles = {
 	mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12, count: 0,
-	limit: 2000, defaultLimit: 2000, lifetime: 20, combine: false, calibrationMs: 0,
+	limit: 2000, defaultLimit: 2000, lifetime: 20, combine: false, recycle: true, calibrationMs: 0,
 	x: new Float64Array(particleCap), y: new Float64Array(particleCap),
 	vx: new Float64Array(particleCap), vy: new Float64Array(particleCap),
 	r: new Float32Array(particleCap), g: new Float32Array(particleCap), b: new Float32Array(particleCap),
@@ -73,7 +73,10 @@ function particlesCarrier(x, y, preferred, random) {
 
 function particlesSpawn(x, y, layer, brush) {
 	if (layer < 0) return false;
-	if (particles.count >= particles.limit) particlesRetire(particleOldest);
+	if (particles.count >= particles.limit) {
+		if (!particles.recycle) return false;
+		particlesRetire(particleOldest);
+	}
 	if (particles.count >= particleCap) return false;
 	const i = particles.count++;
 	const item = gears.items[layer];
@@ -98,6 +101,7 @@ function particlesEmit(item, x, y, radius, count, brush, fill) {
 	if (particleHashDirty) particlesBuildHash();
 	let emitted = 0;
 	for (let attempt = 0; attempt < Math.min(4096, count * 12) && emitted < count; attempt++) {
+		if (!particles.recycle && particles.count >= particles.limit) return;
 		const angle = Math.random() * Math.PI * 2;
 		const distance = Math.sqrt(Math.random()) * radius;
 		if (!fill && brush.falloff === 'cone' && Math.random() > 1 - distance / radius) continue;
@@ -180,6 +184,7 @@ function particlesCombine(index) {
 	particlesQueueAppend(partner);
 }
 
+// lowering the limit always trims the oldest: the limit is a hard cap, recycle only decides who yields to new spawns
 function particlesSetLimit(limit) {
 	particles.limit = Math.max(100, Math.min(particleCap, Math.round(limit / 100) * 100));
 	while (particles.count > particles.limit) particlesRetire(particleOldest);
