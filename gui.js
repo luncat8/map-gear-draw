@@ -1,6 +1,6 @@
 // owns: settings panel bindings and explicit scene actions
 // edit for: controls, immediate updates and regeneration wiring
-const gui = {init: guiInit, regenerate: guiRegenerate, refresh: guiRefresh, backendStatus: guiBackendStatus, resumeScale: 1};
+const gui = {init: guiInit, regenerate: guiRegenerate, refresh: guiRefresh, backendStatus: guiBackendStatus, sceneStatus: guiSceneStatus, resumeScale: 1};
 
 let guiRegenTimer = 0;
 let guiProfileTimer = 0;
@@ -197,6 +197,21 @@ function guiInit() {
 	});
 	$('random-speeds').addEventListener('click', () => guiFeedback(`Respun ${gears.randomizeSpeeds()} drivers`));
 	$('random-fill').addEventListener('click', () => guiFeedback(`Painted ${tools.randomFill()} of ${gears.items.length} gears`));
+	$('remove-gear').addEventListener('click', () => {
+		const gear = input.selected || input.hovered || gears.items[gears.items.length - 1];
+		if (!gear || !gears.remove(gear)) return;
+		input.dropGear(gear);
+		guiFeedback(`Removed #${gear.id} · r ${Math.round(gear.r)}`);
+	});
+	$('remove-gears-all').addEventListener('click', () => {
+		const count = gears.items.length;
+		gears.removeAll();
+		ink.reset();
+		particles.reset();
+		tools.reset();
+		input.reset();
+		guiFeedback(count ? `Removed ${count} gears` : 'No gears to remove');
+	});
 	$('remove-source').addEventListener('click', tools.removeSelected);
 	$('auto-flow').addEventListener('click', tools.toggleAutoFlow);
 	$('clear-sources').addEventListener('click', tools.clearSources);
@@ -393,6 +408,7 @@ function guiSceneStatus() {
 	guiGearList();
 	guiGearStatus();
 	$('empty-scene').hidden = gears.items.length !== 0;
+	for (const id of ['remove-gear', 'remove-gears-all']) $(id).disabled = !gears.items.length;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }
 

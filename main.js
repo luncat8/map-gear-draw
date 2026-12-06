@@ -19,7 +19,11 @@ gpu.init($('gpu-canvas'), $('gear-canvas')).then(() => {
 	}
 });
 gears.onGroupMoved = tools.moveWithGroup;
-gears.onGroupsChanged = render.refresh;
+// structural changes (place, remove, attach, detach) refresh group colors and the gear list/status
+gears.onGroupsChanged = () => {
+	render.refresh();
+	gui.sceneStatus();
+};
 brushEditor.init();
 sound.init();
 gui.init();

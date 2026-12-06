@@ -22,7 +22,8 @@ const input = {
 	pinchDist: INPUT_PINCH_MIN, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep,
-	hitGear: inputHitGear, drawOpen: inputDrawOpen, select: gear => inputSelect(gear, input.now())
+	hitGear: inputHitGear, drawOpen: inputDrawOpen, select: gear => inputSelect(gear, input.now()),
+	dropGear: inputDropGear
 };
 
 function inputInit(canvas) {
@@ -87,6 +88,12 @@ function inputSelect(gear, now) {
 	input.stamped = false;
 	tools.strokeEnd();
 	if (input.onSelect) input.onSelect();
+}
+
+// structural gear removal clears hover/selection so highlights and the readout never go stale
+function inputDropGear(gear) {
+	if (input.hovered === gear) input.hovered = null;
+	if (input.selected === gear) inputSelect(null, input.now());
 }
 
 function inputDrawOpen() {
