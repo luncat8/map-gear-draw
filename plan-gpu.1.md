@@ -213,3 +213,26 @@ re-syncs every frame; the parity fixtures in tests/gpu-browser.js pin free and t
 tolerance. Remaining: phase 3 (ink material in compute) and the manual pass on a real HDR display
 (headroom feel, 4x default, HDR pop of dense overlaps per tone map). The deferred `hex.1` slot
 storage and ring-only material area remain independent subjects.
+
+## phase 3 — ink material in compute (incremental)
+
+Shipped: GPU compute for the deterministic ops — exponential **fade** and **level** redistribution —
+over a per-gear `f32` ink buffer (slot = index in `gears.items`), following the phase-2 pattern
+(CPU arrays stay the source of truth; compute mutates values; awaited readback re-syncs each frame;
+the `inkEpoch` bump discards a readback that landed after a structural change). The lens maps are built
+CPU-side by the same `ink.lensMap` the CPU path uses, so the transfer is parity-by-construction; the
+coarse side of a level transfer rides i32 atomics (fixed-point, scale 1024) because several fine texels
+drain into one coarse texel. `gpu.stepInk` falls back to the CPU `ink.step` for any stochastic or
+not-yet-ported op: `swap` mode, `gearColor` recolor, random fade, or a `rim` contact pair.
+
+Deferred to later increments (still CPU, same fallback): `empty`/`rim` redistribution drains (the
+latched source/receiver state and the bilinear splat need per-substep readback of totals), and bringing
+`swap`/`recolor` onto the device. The on-device check is `tests/gpu-browser.js -> checkInkParity`;
+`tests/ink-gpu-math.test.js` validates the ported algorithm against `ink.step` in plain Node.
+
+Readback hardening learned from device-dying environments: the staging buffer is reused but a failed
+`mapAsync` retries once on a fresh per-readback staging buffer (labeled `ink-read-adhoc`) before the
+ink path falls back, an in-flight guard skips a readback rather than resubmitting into a pending-map
+buffer, and a stale-epoch readback unmaps before returning (a mapped buffer must not be referenced by
+the next submit). `gpu.inkGpuSteps`/`gpu.inkCpuSteps` counters let the fixture prove the device really
+executed the compute instead of passing through a silent CPU fallback.
