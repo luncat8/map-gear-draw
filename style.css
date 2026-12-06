@@ -229,3 +229,20 @@ input[type="range"]:disabled, select:disabled, input[type="checkbox"]:disabled, 
 #save-menu button { display: block; width: 100%; padding: 7px 12px; border: 0; border-radius: 5px; background: transparent; color: #d3ddd7; text-align: left; }
 #save-menu button:hover { background: #243438; }
 #save-menu button[hidden] { display: none; }
+
+/* saved-file HDR preview panel (hdr-view.js) */
+#hdr-view-panel { position: fixed; left: 16px; bottom: 16px; z-index: 31; width: 372px; max-width: calc(100vw - 32px); padding: 10px; background: #111b1f; border: 1px solid #324044; border-radius: 10px; box-shadow: 0 12px 36px #000b; font-size: 11px; color: #d3ddd7; }
+#hdr-view-panel .hv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#hdr-view-panel h3 { margin: 0; font-size: 10px; letter-spacing: 0.8px; text-transform: uppercase; color: #9ab0ac; }
+#hdr-view-panel #hv-close { width: 22px; min-height: 22px; padding: 0; border: 1px solid #324044; border-radius: 5px; background: #172226; color: #d3ddd7; }
+#hdr-view-panel #hv-close:hover { border-color: #7fd4ff; }
+#hdr-view-panel #hv-canvas { display: block; width: 100%; border: 1px solid #324044; border-radius: 6px; background: #0e1117; }
+#hdr-view-panel #hv-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 8px 0 6px; }
+#hdr-view-panel #hv-views button { padding: 5px 2px; min-height: 26px; border: 1px solid #324044; border-radius: 5px; background: #172226; color: #d3ddd7; }
+#hdr-view-panel #hv-views button:hover { border-color: #7fd4ff; }
+#hdr-view-panel .hv-row { display: grid; grid-template-columns: 64px 1fr 52px; gap: 6px; align-items: center; padding: 2px 0 6px; }
+#hdr-view-panel .hv-row span:first-child { color: #8c9f9c; }
+#hdr-view-panel .hv-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#hdr-view-panel input[type=range] { width: 100%; accent-color: #7fd4ff; }
+#hdr-view-panel #hv-meta { white-space: pre-line; color: #8c9f9c; line-height: 1.5; }
+#hdr-view-panel #hv-status { margin-top: 6px; color: #d3ddd7; min-height: 14px; }
