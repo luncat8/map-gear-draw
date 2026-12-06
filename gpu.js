@@ -21,7 +21,7 @@ const gpu = {
 	simUp: null, simSeed: 0,
 	init: gpuInit, present: gpuPresent, status: gpuStatus, stepMaterial: gpuStepMaterial, stepInk: gpuStepInk,
 	inkEpoch: 0, inkPipelines: null, inkLayout: null, inkParamsBuffer: null,
-	inkBuffer: null, inkDeltaBuffer: null, inkReadBuffer: null,
+	inkBuffer: null, inkReadBuffer: null,
 	inkMapFineBuffer: null, inkMapCoarseBuffer: null, inkPairBuffer: null, inkBindGroup: null,
 	inkParamU32: null, inkParamF32: null,
 	inkCapacity: 0, inkMapCap: 0, inkPairCap: 0, inkGpuSteps: 0, inkCpuSteps: 0, inkReadAdhoc: null, inkReadItems: null,
@@ -641,16 +641,9 @@ struct InkPair {
 };
 @group(0) @binding(0) var<uniform> params: InkParams;
 @group(0) @binding(1) var<storage, read_write> ink: array<f32>;
-@group(0) @binding(2) var<storage, read_write> delta: array<atomic<i32>>;
-@group(0) @binding(3) var<storage, read> pairs: array<InkPair>;
-@group(0) @binding(4) var<storage, read> mapFine: array<u32>;
-@group(0) @binding(5) var<storage, read> mapCoarse: array<u32>;
-
-// the coarse side of a transfer is written by several fine texels at once, so it rides i32 atomics
-// (f32 atomics are not core WebGPU); fixed-point keeps the fine/course totals conserved
-const FIX = 1024.0;
-fn toFixed(v: f32) -> i32 { return i32(floor(v * FIX + 0.5)); }
-fn fromFixed(v: i32) -> f32 { return f32(v) / FIX; }
+@group(0) @binding(2) var<storage, read> pairs: array<InkPair>;
+@group(0) @binding(3) var<storage, read> mapFine: array<u32>;
+@group(0) @binding(4) var<storage, read> mapCoarse: array<u32>;
 
 @compute @workgroup_size(256)
 fn fadePass(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -659,12 +652,17 @@ fn fadePass(@builtin(global_invocation_id) gid: vec3<u32>) {
 \tink[idx] = ink[idx] * params.fadeFactor;
 }
 
+// sequential over pairs and texels in CPU order: several fine texels share one coarse texel, so a
+// deferred (Jacobi) coarse update overshoots and oscillates, and fixed-point quantization of the
+// deferred deltas biases the total when many transfers share one value. Direct f32 updates keep
+// the area-weighted total conserved and match inkLevel texel for texel; one thread owns the whole
+// loop, so shared coarse texels and cross-pair overlaps never race.
 @compute @workgroup_size(256)
 fn transferPass(@builtin(global_invocation_id) gid: vec3<u32>) {
-\tlet i = gid.x;
-\tif (i >= params.pairCount) { return; }
-\tlet p = pairs[i];
-\tif (p.mode == 0u) {
+\tif (gid.x != 0u) { return; }
+\tfor (var pi: u32 = 0u; pi < params.pairCount; pi = pi + 1u) {
+\t\tlet p = pairs[pi];
+\t\tif (p.mode != 0u) { continue; }
 \t\tlet stride = params.stride;
 \t\tlet fineBase = p.fineSlot * stride;
 \t\tlet coarseBase = p.coarseSlot * stride;
@@ -677,18 +675,10 @@ fn transferPass(@builtin(global_invocation_id) gid: vec3<u32>) {
 \t\t\tfor (var ch: u32 = 0u; ch < 3u; ch = ch + 1u) {
 \t\t\t\tlet m = rate * (ink[f + ch] - ink[c + ch]);
 \t\t\t\tink[f + ch] = ink[f + ch] - m;
-\t\t\t\tatomicAdd(&delta[c + ch], toFixed(m * k));
+\t\t\t\tink[c + ch] = ink[c + ch] + m * k;
 \t\t\t}
 \t\t}
 \t}
-}
-
-@compute @workgroup_size(256)
-fn applyDelta(@builtin(global_invocation_id) gid: vec3<u32>) {
-\tlet idx = gid.x;
-\tif (idx >= params.totalTexels) { return; }
-\tlet d = atomicExchange(&delta[idx], 0);
-\tink[idx] = ink[idx] + fromFixed(d);
 }
 `;
 
@@ -1218,17 +1208,15 @@ async function gpuBuildInkPipelines(device) {
 		gpu.inkLayout = device.createBindGroupLayout({entries: [
 			{binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'uniform'}},
 			{binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
-			{binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
+			{binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
 			{binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
-			{binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
-			{binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}}
+			{binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}}
 		]});
 		const layout = device.createPipelineLayout({bindGroupLayouts: [gpu.inkLayout]});
 		gpu.inkParamsBuffer = device.createBuffer({size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
 		gpu.inkPipelines = {
 			fade: device.createComputePipeline({layout, compute: {module, entryPoint: 'fadePass'}}),
-			transfer: device.createComputePipeline({layout, compute: {module, entryPoint: 'transferPass'}}),
-			apply: device.createComputePipeline({layout, compute: {module, entryPoint: 'applyDelta'}})
+			transfer: device.createComputePipeline({layout, compute: {module, entryPoint: 'transferPass'}})
 		};
 		gpu.inkParamU32 = new Uint32Array(8);
 		gpu.inkParamF32 = new Float32Array(gpu.inkParamU32.buffer);
@@ -1253,9 +1241,8 @@ function gpuEnsureInkBuffers(n) {
 	if (gpu.inkBuffer && n <= gpu.inkCapacity) return;
 	const cap = Math.max(gpu.inkCapacity * 2, n, 64);
 	const bytes = cap * stride * 4;
-	if (gpu.inkBuffer) { gpu.inkBuffer.destroy(); gpu.inkDeltaBuffer.destroy(); gpu.inkReadBuffer.destroy(); }
+	if (gpu.inkBuffer) { gpu.inkBuffer.destroy(); gpu.inkReadBuffer.destroy(); }
 	gpu.inkBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 'ink-storage'});
-	gpu.inkDeltaBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-delta'});
 	gpu.inkReadBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'ink-read'});
 	if (gpu.inkMapFineBuffer) { gpu.inkMapFineBuffer.destroy(); gpu.inkMapCoarseBuffer.destroy(); }
 	if (gpu.inkMapCap < cap * tex * tex) gpu.inkMapCap = cap * tex * tex;
@@ -1275,15 +1262,14 @@ function gpuEnsureInkBuffers(n) {
 	gpu.inkBindGroup = device.createBindGroup({layout: gpu.inkLayout, entries: [
 		{binding: 0, resource: {buffer: gpu.inkParamsBuffer}},
 		{binding: 1, resource: {buffer: gpu.inkBuffer}},
-		{binding: 2, resource: {buffer: gpu.inkDeltaBuffer}},
-		{binding: 3, resource: {buffer: gpu.inkPairBuffer}},
-		{binding: 4, resource: {buffer: gpu.inkMapFineBuffer}},
-		{binding: 5, resource: {buffer: gpu.inkMapCoarseBuffer}}
+		{binding: 2, resource: {buffer: gpu.inkPairBuffer}},
+		{binding: 3, resource: {buffer: gpu.inkMapFineBuffer}},
+		{binding: 4, resource: {buffer: gpu.inkMapCoarseBuffer}}
 	]});
 }
 
 // one fixed 1/30 substep on the device: snapshot the CPU ink into the GPU buffer (first substep only),
-// build every pair's lens map on the CPU, dispatch fade + level transfer + delta apply, then read back
+// build every pair's lens map on the CPU, dispatch fade + level transfer, then read back
 // once after the whole frame so the CPU arrays stay the source of truth.
 function gpuInkBuildStep(first) {
 	const device = gpu.device;
@@ -1343,11 +1329,10 @@ function gpuInkDispatch(step) {
 		pass.dispatchWorkgroups(Math.ceil(step.totalTexels / wg));
 	}
 	if (step.pairCount > 0) {
+		// the transfer loop is sequential by construction, so it runs on a single thread
 		pass.setPipeline(gpu.inkPipelines.transfer);
-		pass.dispatchWorkgroups(Math.ceil(step.pairCount / wg));
+		pass.dispatchWorkgroups(1);
 	}
-	pass.setPipeline(gpu.inkPipelines.apply);
-	pass.dispatchWorkgroups(Math.ceil(step.totalTexels / wg));
 	pass.end();
 	gpu.device.queue.submit([encoder.finish()]);
 	return true;

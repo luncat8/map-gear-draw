@@ -268,3 +268,15 @@ surface helpers should not advance the scene epoch. A map retry must retain the 
 epoch and stop after device loss; never relabel old data with a fresh epoch. Use `finally` for unmap
 on apply/discard/failure. Deferred map promises plus real ink mutators reproduce these races in Node
 without an adapter (`tests/ink-gpu-readback.test.js`).
+
+## Scatter transfers with shared destinations: sequential beats Jacobi + fixed point
+
+Deferring the destination side of a transfer (Jacobi style, one thread per source) breaks when several
+sources share one destination texel: the deferred moves each use the stale destination value, so shared
+destinations overshoot and oscillate — and quantizing the deferred deltas to make them atomic (i32
+fixed point) rounds differently per sharer, biasing the conserved total by tens of units per frame
+(probe: -19.78/60 steps at scale 1024; still -0.65 at 16384; only 1M approaches tolerance). Direct
+sequential updates in source order are exact and reproduce the CPU semantics bit for bit in f64; a
+single thread over the pair maps (~70k channel moves per substep here) is still cheap. Reach for
+atomics only when the destination side is independent per source (contact impulses), never for
+conserved redistribution.

@@ -144,7 +144,7 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md tracks implemented subjects, including gpu.1 render, particle compute and incremental ink compute (level/fade; other ink ops stay CPU). Next: resolve GPU ink conservation parity, then the real-HDR-display manual pass. WebGPU runs headless here (findings: WebGPU validation without a GPU); `npm run test:gpu` checks GPU/CPU frame parity; `tests/ink-gpu-readback.test.js` checks async ink lifecycle without an adapter.
+plan-roadmap.md tracks implemented subjects, including gpu.1 render, particle compute and incremental ink compute (level/fade; other ink ops stay CPU). GPU ink conservation parity is resolved (sequential transfer mirroring inkLevel, Node-validated); remaining: rerun `npm run test:gpu` on-device and the real-HDR-display manual pass. WebGPU runs headless here (findings: WebGPU validation without a GPU); `npm run test:gpu` checks GPU/CPU frame parity; `tests/ink-gpu-readback.test.js` checks async ink lifecycle without an adapter.
 
 ## housekeeping
 

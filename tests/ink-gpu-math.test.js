@@ -1,8 +1,9 @@
 // owns: CPU reference that the GPU ink compute algorithm matches the CPU step
 // edit for: ink compute parity (level + fade) validated without a WebGPU device
 // The lens maps are produced by the exact same ink.lensMap the GPU path uploads, so this exercises the
-// ported per-texel math (fixed-point atomic level transfer, exponential fade) end to end against the
-// CPU reference. The browser suite (tests/gpu-browser.js -> checkInkParity) is the on-device check; this
+// ported per-texel math (sequential level transfer over pairs, exponential fade) end to end against the
+// CPU reference. The WGSL transfer now mirrors inkLevel 1:1, so any drift this test catches is a real
+// port divergence. The browser suite (tests/gpu-browser.js -> checkInkParity) is the on-device check; this
 // runs in plain Node so the algorithm can be guarded on every `npm test`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,15 +18,15 @@ const {render} = require('../render');
 global.render = render;
 global.gears = {items: []};
 
-const tex = ink.tex, stride = tex * tex * 3, FIX = 1024;
+const tex = ink.tex, stride = tex * tex * 3;
 const sumArr = a => a.reduce((t, v) => t + v, 0);
 const meanDiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
 const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
 
-// faithful JS port of gpuInkWGSL: optional fade, then level transfer with i32 fixed-point atomics on the
-// coarse side applied after the whole substep. This is the path gpu.stepInk dispatches today.
+// faithful JS port of gpuInkWGSL: optional fade, then one sequential pass over the pairs in CPU order
+// applying the level transfer straight to both sides (no deferred deltas, no fixed-point quantization).
+// This is the path gpu.stepInk dispatches today; in f64 it matches inkLevel bit for bit.
 function gpuReplica(surfaces, substeps, params) {
-	const delta = new Int32Array(gears.items.length * stride);
 	const fadeFactor = params.fadeHalfLife > 0 ? Math.exp(-Math.LN2 / (30 * params.fadeHalfLife)) : 1;
 	for (let step = 0; step < substeps; step++) {
 		if (fadeFactor !== 1) {
@@ -38,22 +39,15 @@ function gpuReplica(surfaces, substeps, params) {
 			const ratio = ink.extent(pair.fine) / ink.extent(pair.coarse);
 			const k = ratio * ratio, rate = params.transferRate;
 			const a = surfaces.get(pair.fine).data, b = surfaces.get(pair.coarse).data;
-			const cSlot = gears.items.indexOf(pair.coarse);
 			for (let i = 0; i < count; i++) {
 				const f = ink.mapFine[i], c = ink.mapCoarse[i];
 				for (let ch = 0; ch < 3; ch++) {
 					const m = rate * (a[f + ch] - b[c + ch]);
 					a[f + ch] -= m;
-					delta[cSlot * stride + c + ch] += Math.floor(m * k * FIX + 0.5);
+					b[c + ch] += m * k;
 				}
 			}
 		}
-		for (let s = 0; s < gears.items.length; s++) {
-			const d = surfaces.get(gears.items[s]).data;
-			const base = s * stride;
-			for (let i = 0; i < stride; i++) d[i] += delta[base + i] / FIX;
-		}
-		delta.fill(0);
 	}
 	for (const s of surfaces.values()) { let t = 0; const d = s.data; for (let i = 0; i < d.length; i++) t += d[i]; s.total = t; s.dirty = true; }
 }
@@ -91,10 +85,11 @@ test('GPU ink level compute matches the CPU step (overlapping discs)', () => {
 	const colorExchanged = gA.reduce((t, v, i) => t + (i % 3 === 2 && v > 0.01 ? 1 : 0), 0) > 0
 		&& gB.reduce((t, v, i) => t + (i % 3 === 0 && v > 0.01 ? 1 : 0), 0) > 0;
 	assert.ok(colorExchanged, 'leveling exchanged both colors onto each gear');
-	const conserved = Math.abs((sumArr(cpuA) + sumArr(cpuB)) - (sumArr(gA) + sumArr(gB))) < 0.05;
+	// the WGSL port is now the same sequential math as inkLevel, so replica and CPU agree bit for bit
+	const conserved = Math.abs((sumArr(cpuA) + sumArr(cpuB)) - (sumArr(gA) + sumArr(gB))) < 1e-6;
 	assert.ok(conserved, 'totals conserved across backends');
-	assert.ok(meanDiff(cpuA, gA) < 0.01 && maxDiff(cpuA, gA) < 0.06, `disc A pixel delta ${meanDiff(cpuA, gA).toFixed(4)}/${maxDiff(cpuA, gA).toFixed(4)}`);
-	assert.ok(meanDiff(cpuB, gB) < 0.01 && maxDiff(cpuB, gB) < 0.06, `disc B pixel delta ${meanDiff(cpuB, gB).toFixed(4)}/${maxDiff(cpuB, gB).toFixed(4)}`);
+	assert.ok(meanDiff(cpuA, gA) < 1e-6 && maxDiff(cpuA, gA) < 1e-6, `disc A pixel delta ${meanDiff(cpuA, gA).toFixed(6)}/${maxDiff(cpuA, gA).toFixed(6)}`);
+	assert.ok(meanDiff(cpuB, gB) < 1e-6 && maxDiff(cpuB, gB) < 1e-6, `disc B pixel delta ${meanDiff(cpuB, gB).toFixed(6)}/${maxDiff(cpuB, gB).toFixed(6)}`);
 });
 
 test('GPU ink fade matches the CPU step (exponential, no transfers)', () => {

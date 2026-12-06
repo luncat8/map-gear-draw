@@ -210,8 +210,8 @@ gpu.1-render, gpu.1-compute). Phase 2 keeps the CPU arrays as the source of trut
 bookkeeping (retire/spawn/FIFO) runs on CPU, compute mutates values only, and the awaited readback
 re-syncs every frame; the parity fixtures in tests/gpu-browser.js pin free and toothed orbits at
 <= 0.0001 px and the gravity pile at radial mean 0.37 / max 3.78 px against the stated mean<1 max<5
-tolerance. Ink compute covers the deterministic subset described below; conservation parity and
-the remaining CPU-only operations are open, alongside the manual pass on a real HDR display
+tolerance. Ink compute covers the deterministic subset described below; the remaining CPU-only
+operations are open, alongside the manual pass on a real HDR display
 (headroom feel, 4x default, HDR pop of dense overlaps per tone map). The deferred `hex.1` slot
 storage and ring-only material area remain independent subjects.
 
@@ -222,9 +222,13 @@ over a per-gear `f32` ink buffer (slot = index in `gears.items`), following the 
 (CPU arrays stay the source of truth; compute mutates values; awaited readback re-syncs each frame;
 the ink-owned mutation epoch and ordered gear-identity snapshot discard readback after CPU edits or scene changes). The lens maps are built
 CPU-side by the same `ink.lensMap` the CPU path uses, so the transfer is parity-by-construction; the
-coarse side of a level transfer rides i32 atomics (fixed-point, scale 1024) because several fine texels
-drain into one coarse texel. `gpu.stepInk` falls back to the CPU `ink.step` for any stochastic or
-not-yet-ported op: `swap` mode, `gearColor` recolor, random fade, or a `rim` contact pair.
+transfer pass runs one sequential thread over the pairs in CPU order applying each move straight to
+both sides (the `inkLevel` math verbatim) — a deferred (Jacobi) coarse update overshoots whenever
+several fine texels share one coarse texel, and quantizing those deferred deltas (i32 fixed-point,
+scale 1024) biased the shared total by tens of units per frame. The sequential f32 form conserves
+exactly and matches `ink.step` bit for bit in f64 (tests/ink-gpu-math.test.js). `gpu.stepInk` falls
+back to the CPU `ink.step` for any stochastic or not-yet-ported op: `swap` mode, `gearColor`
+recolor, random fade, or a `rim` contact pair.
 
 Deferred to later increments (still CPU, same fallback): `empty`/`rim` redistribution drains (the
 latched source/receiver state and the bilinear splat need per-substep readback of totals), and bringing
