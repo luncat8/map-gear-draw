@@ -30,7 +30,7 @@ function brushEditorInit() {
 		button.dataset.color = index;
 		button.style.backgroundColor = color;
 		button.setAttribute('aria-label', 'Paint element ' + color);
-		button.addEventListener('click', () => brushPlotSetColor(index));
+		button.addEventListener('click', () => brushSwatchPick(index));
 		$('brush-swatches').append(button);
 	});
 	const off = document.createElement('button');
@@ -89,7 +89,8 @@ function brushEditorDrawPreview() {
 	const height = brushGraph.previewHeight;
 	if (!width || !height) return;
 	const brush = brushEditorBrush();
-	if (!brushGraph.previewSurface || brushGraph.previewBrush !== brush || tools.elapsed < brushGraph.previewTime) {
+	// rebuild when brush or time continuity breaks; a long gap (hidden panel, paused rAF) snaps forward instead of replaying every missed step
+	if (!brushGraph.previewSurface || brushGraph.previewBrush !== brush || tools.elapsed < brushGraph.previewTime || tools.elapsed - brushGraph.previewTime > 1000) {
 		brushGraph.previewSurface = ink.createSurface();
 		brushGraph.previewBrush = brush;
 		brushGraph.previewTime = tools.elapsed;
@@ -150,16 +151,23 @@ function brushEditorRefresh() {
 		button.setAttribute('aria-label', 'Brush slot ' + (index + 1) + ', ' + label);
 		button.setAttribute('aria-pressed', String(index === tools.slot));
 	});
+	// static brushes have no envelope elements, so the circles pick the ink color and the Off swatch is meaningless
+	const animate = brush.animate !== false;
+	$('brush-swatches').setAttribute('aria-label', animate ? 'Element color' : 'Ink color');
 	Array.from($('brush-swatches').children).forEach((button, index) => {
 		const color = index === tools.palette.length ? null : index;
+		button.hidden = color === null && !animate;
 		button.style.backgroundColor = color === null ? '' : tools.palette[index];
-		if (color !== null) button.setAttribute('aria-label', 'Paint element ' + tools.palette[index]);
-		button.setAttribute('aria-pressed', String(segments[brushGraph.selected].color === color));
+		if (color !== null) button.setAttribute('aria-label', (animate ? 'Paint element ' : 'Set ink color ') + tools.palette[index]);
+		const picked = color !== null && (animate ? segments[brushGraph.selected].color === color : brush.color.toLowerCase() === tools.palette[index]);
+		button.setAttribute('aria-pressed', String(picked));
 	});
 	brushPlotDraw();
 }
 
 function brushEditorTick() {
+	// the envelope panel owns the preview and playhead; skip their per-frame work while hidden
+	if ($('envelope-panel').hidden) return;
 	brushEditorDrawPreview();
 	brushPlotTick();
 }
@@ -244,6 +252,17 @@ function brushPlotSetColor(color) {
 	brushPlotRemember();
 	brushEditorBrush().timeline.segments[brushGraph.selected].color = color;
 	brushEditorRefresh();
+}
+
+// circles color the selected envelope element; a static brush stamps its own ink color instead
+function brushSwatchPick(index) {
+	if (brushEditorBrush().animate === false) {
+		tools.set('color', tools.palette[index]);
+		$('brush-color').value = tools.palette[index];
+		brushEditorRefresh();
+		return;
+	}
+	brushPlotSetColor(index);
 }
 
 function brushPlotRemove() {
