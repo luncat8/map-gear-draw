@@ -228,3 +228,32 @@ particlesCarrier top policy, a container-takeover skip in particlesGravityLayer,
 in inkRebuild when one extent disc fully contains the other. Full containment = distance + inner.r
 <= outer.r on pitch radii; the gravity skip needs a distance > 1 exemption so coaxial stacks keep
 their designed shared-interior exchange.
+
+## Regenerate-while-paused leaves stale ink pairs (test fixtures must mark them dirty)
+
+`ink.pairs` only rebuilds when `pairsDirty` flips (inkReset, reframe, UI handlers); `gears.regenerate()`
+while `sim.timeScale === 0` replaces `gears.items` without touching ink, so pairs still reference the
+boot-scene gears. The CPU path silently no-ops (surfaces keyed by new items, pairs read old ones); the
+GPU path skips every pair on its slot lookup. Harmless in the app (nothing transfers while paused and
+unpausing rebuilds), but a fixture that steps ink manually while paused must set
+`ink.pairsDirty = true` after regenerating or GPU/CPU parity checks measure nothing on either side.
+
+## WebGPU readback: never submit into a staging buffer with an unsettled map
+
+`mapAsync` + `unmap` per readback is the only spec-legal GPU→CPU copy pattern (copying into a mapped
+buffer is a validation error — the "persistent-map + onSubmittedWorkDone" shortcut is NOT legal WebGPU).
+On impls that wedge map state after device errors the resubmit fails with "used in submit while pending
+map" / "outstanding map pending" and, via the uncaptured-error handler, kills the whole backend. Guard
+with an in-flight flag (skip the readback instead of resubmitting), unmap before discarding a
+stale-epoch frame, and retry a failed map once on a fresh staging buffer before falling back. Label
+buffers — the error message names the culprit. Also: a rejected `mapAsync` can leave the buffer
+unmapped-but-wedged, so unmap defensively (it is a no-op when unmapped) before retrying.
+
+## Debugging headless WebGPU failures: counters + timeline wraps
+
+"GPU page uses WebGPU" passing does NOT mean the GPU path ran — a lazy pipeline build failure falls
+back to CPU with `available` still true, so parity asserts pass trivially on CPU-vs-CPU. Keep step
+counters in the backend (gpu.inkGpuSteps/inkCpuSteps) and assert gpu > 0 in the fixture. For interleaving
+mysteries wrap `GPUBuffer.prototype.mapAsync` and `device.queue.submit` from the fixture to log a
+timestamped timeline (start/ok/reject per label) plus stepInk entry/exit — it separates device-death
+noise (map rejected with "external Instance reference no longer exists" 30ms in) from real races.
