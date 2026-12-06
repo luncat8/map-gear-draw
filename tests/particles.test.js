@@ -343,6 +343,48 @@ test('lifetime combine works for same-layer pairs, never crosses Z, and lone par
 	assert.equal(p.count, 0);
 });
 
+test('combine merges into a nearby same-layer particle instead of the oldest anywhere', () => {
+	reset('free', [disc(0, 0, 1000)]);
+	p.combine = true;
+	spawn(500, 0, 0, {rgb: [1, 0, 0]});
+	spawn(0, 0, 0, {rgb: [1, 0, 0]});
+	spawn(3, 0, 0, {rgb: [0, 0, 1]});
+	retire(2);
+	assert.equal(p.count, 2);
+	const local = Array.from(p.x.subarray(0, p.count)).indexOf(0);
+	assert.equal(p.r[local], 0.5);
+	assert.equal(p.b[local], 0.5);
+	const far = Array.from(p.x.subarray(0, p.count)).indexOf(500);
+	assert.equal(p.r[far], 1, 'the global oldest keeps its color when a near partner exists');
+});
+
+test('Random exchange combines across gears in a cell; Top and gravity never cross Z', () => {
+	reset('free', [disc(0, 0, 100), disc(0, 0, 100)]);
+	p.layers = 'random';
+	p.combine = true;
+	spawn(0, 0, 0, {rgb: [1, 0, 0]});
+	spawn(2, 0, 1, {rgb: [0, 0, 1]});
+	retire(0);
+	assert.equal(p.count, 1);
+	assert.equal(p.gearId[0], 1);
+	assert.equal(p.x[0], 2);
+	assert.equal(p.r[0], 0.5);
+	assert.equal(p.b[0], 0.5);
+	p.layers = 'top';
+	spawn(0, 0, 0, {rgb: [1, 0, 0]});
+	retire(1);
+	assert.equal(p.count, 1);
+	assert.equal(p.gearId[0], 1);
+	assert.equal(p.r[0], 0.5, 'same cell across Z stays untouched without Random exchange');
+	assert.equal(p.b[0], 0.5);
+	p.mode = 'gravity';
+	p.layers = 'random';
+	spawn(4, 0, 0, {rgb: [1, 0, 0]});
+	retire(1);
+	assert.equal(p.count, 1);
+	assert.equal(p.b[0], 0.5, 'gravity never combines across Z');
+});
+
 test('arbitrary retirement maintains FIFO links and spatial hash during dense swap-removal', () => {
 	reset('free', [disc(0, 0, 1000)]);
 	p.friction = false;
