@@ -31,7 +31,7 @@ function saveInit() {
 	const menu = document.createElement('div');
 	menu.id = 'save-menu';
 	menu.hidden = true;
-	menu.innerHTML = '<button type="button" id="save-menu-hdr">Save HDR image</button><button type="button" id="save-menu-png">Save image (PNG)</button>';
+	menu.innerHTML = '<button type="button" id="save-menu-hdr">Save HDR image</button><button type="button" id="save-menu-png">Save image (PNG)</button><button type="button" id="save-menu-view">Preview saved HDR file…</button><button type="button" id="save-menu-plugin" title="The vendored HDR-gainmap-toys menu: per-canvas capture, editor, HDR preview, save">HDR plugin menu</button>';
 	document.body.appendChild(menu);
 	menu.addEventListener('contextmenu', event => event.preventDefault());
 	save.menu = menu;
@@ -42,6 +42,14 @@ function saveInit() {
 	$('save-menu-png').addEventListener('click', () => {
 		saveMenuHide();
 		saveSavePng();
+	});
+	$('save-menu-view').addEventListener('click', () => {
+		saveMenuHide();
+		hdrView.pick();
+	});
+	$('save-menu-plugin').addEventListener('click', () => {
+		saveMenuHide();
+		HDRGainmapPlugin.showUI();
 	});
 	$('gear-canvas').addEventListener('contextmenu', saveMenuOpen);
 	$('save-hdr').addEventListener('click', saveSaveHDR);
