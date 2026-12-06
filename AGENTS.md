@@ -55,7 +55,7 @@ getObj().data().action()
 	gears.js — owns model, contact profiles, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit and camera gestures.
 	particles.js — owns typed-array particle material, layered contacts, spawning and additive dots; CPU bookkeeping (pre-step) and the GPU readback sync stay here too. edit for particle physics.
-	ink.js — owns gear-local material buffers, painting, fill, overlap transfer/swap, fade and gear-color recolor settings. edit for ink behavior.
+	ink.js — owns gear-local material buffers, CPU mutation epoch, painting, fill, overlap transfer/swap, fade and gear-color recolor settings. edit for ink behavior.
 	tools.js — owns brush settings, brush shape timelines, Living sources and stamping actions. edit for drawing tools.
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
@@ -144,7 +144,7 @@ if something is not clear or you have better idea than draft - ask user with few
 
 ## current workstream
 
-plan-roadmap.md tracks implemented subjects (core visuals, particles, sound.1/2, color.1, preset.1, gpu.1 phase 1 render with HDR output). Next: gpu.1 manual pass on a real HDR display, then gpu.1 phase 2 (particle compute). WebGPU runs headless here (findings: WebGPU validation without a GPU); `npm run test:gpu` checks GPU/CPU frame parity.
+plan-roadmap.md tracks implemented subjects, including gpu.1 render, particle compute and incremental ink compute (level/fade; other ink ops stay CPU). Next: resolve GPU ink conservation parity, then the real-HDR-display manual pass. WebGPU runs headless here (findings: WebGPU validation without a GPU); `npm run test:gpu` checks GPU/CPU frame parity; `tests/ink-gpu-readback.test.js` checks async ink lifecycle without an adapter.
 
 ## housekeeping
 

@@ -68,7 +68,8 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
   accelerate the particle sim and per-pixel ink ops; float HDR textures give true additive pop above
   1.0), CPU/Canvas2D as the always-present fallback; no WebGL middle tier. Phased: render first, then
   particle compute, then ink compute. Phases 1–2 (render, particle compute) implemented; phase 3
-  (ink compute) pending.
+  increment implements deterministic level/fade, with other ink operations on CPU. GPU ink conservation
+  parity and the real-HDR-display manual pass remain open.
 - hex.1 — hexagonal slot material storage as a setting-selectable alternative model (low priority).
 - ring-only material area — ink restricted to a rim band, exposed as a setting (whole disc stays default).
 - dust/relief speckle — local-frame texture variant of the rotation aid; the notch already covers it.

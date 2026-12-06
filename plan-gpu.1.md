@@ -210,7 +210,8 @@ gpu.1-render, gpu.1-compute). Phase 2 keeps the CPU arrays as the source of trut
 bookkeeping (retire/spawn/FIFO) runs on CPU, compute mutates values only, and the awaited readback
 re-syncs every frame; the parity fixtures in tests/gpu-browser.js pin free and toothed orbits at
 <= 0.0001 px and the gravity pile at radial mean 0.37 / max 3.78 px against the stated mean<1 max<5
-tolerance. Remaining: phase 3 (ink material in compute) and the manual pass on a real HDR display
+tolerance. Ink compute covers the deterministic subset described below; conservation parity and
+the remaining CPU-only operations are open, alongside the manual pass on a real HDR display
 (headroom feel, 4x default, HDR pop of dense overlaps per tone map). The deferred `hex.1` slot
 storage and ring-only material area remain independent subjects.
 
@@ -219,7 +220,7 @@ storage and ring-only material area remain independent subjects.
 Shipped: GPU compute for the deterministic ops — exponential **fade** and **level** redistribution —
 over a per-gear `f32` ink buffer (slot = index in `gears.items`), following the phase-2 pattern
 (CPU arrays stay the source of truth; compute mutates values; awaited readback re-syncs each frame;
-the `inkEpoch` bump discards a readback that landed after a structural change). The lens maps are built
+the ink-owned mutation epoch and ordered gear-identity snapshot discard readback after CPU edits or scene changes). The lens maps are built
 CPU-side by the same `ink.lensMap` the CPU path uses, so the transfer is parity-by-construction; the
 coarse side of a level transfer rides i32 atomics (fixed-point, scale 1024) because several fine texels
 drain into one coarse texel. `gpu.stepInk` falls back to the CPU `ink.step` for any stochastic or
@@ -230,9 +231,11 @@ latched source/receiver state and the bilinear splat need per-substep readback o
 `swap`/`recolor` onto the device. The on-device check is `tests/gpu-browser.js -> checkInkParity`;
 `tests/ink-gpu-math.test.js` validates the ported algorithm against `ink.step` in plain Node.
 
-Readback hardening learned from device-dying environments: the staging buffer is reused but a failed
-`mapAsync` retries once on a fresh per-readback staging buffer (labeled `ink-read-adhoc`) before the
-ink path falls back, an in-flight guard skips a readback rather than resubmitting into a pending-map
-buffer, and a stale-epoch readback unmaps before returning (a mapped buffer must not be referenced by
-the next submit). `gpu.inkGpuSteps`/`gpu.inkCpuSteps` counters let the fixture prove the device really
-executed the compute instead of passing through a silent CPU fallback.
+Readback uses a reusable staging buffer and retries a rejected map once on a fresh buffer only while
+the original backend epoch/device is still live. The retry keeps the original epoch. The ink-owned
+mutation epoch covers reset, clear (including a receiver without a surface), paint, fill, CPU stepping
+and reframing; preview-only surface helpers do not invalidate scene material. Before applying results,
+the readback checks that epoch and the ordered gear identities captured before awaiting the map. Any
+mismatch discards the whole material result so CPU edits win. All mapped-result exits unmap in a
+`finally` block, including application failure; transient retry buffers are also destroyed.
+`gpu.inkGpuSteps`/`gpu.inkCpuSteps` counters distinguish executed compute from CPU fallback.

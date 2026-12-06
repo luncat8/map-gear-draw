@@ -24,7 +24,7 @@ const gpu = {
 	inkBuffer: null, inkDeltaBuffer: null, inkReadBuffer: null,
 	inkMapFineBuffer: null, inkMapCoarseBuffer: null, inkPairBuffer: null, inkBindGroup: null,
 	inkParamU32: null, inkParamF32: null,
-	inkCapacity: 0, inkMapCap: 0, inkPairCap: 0, inkGpuSteps: 0, inkCpuSteps: 0, inkReadAdhoc: null,
+	inkCapacity: 0, inkMapCap: 0, inkPairCap: 0, inkGpuSteps: 0, inkCpuSteps: 0, inkReadAdhoc: null, inkReadItems: null,
 	inkUp: null, inkMapFineUp: null, inkMapCoarseUp: null, inkPairU32: null, inkPairF32: null
 };
 
@@ -1267,6 +1267,7 @@ function gpuEnsureInkBuffers(n) {
 	gpu.inkPairBuffer = device.createBuffer({size: gpu.inkPairCap * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-pairs'});
 	gpu.inkCapacity = cap;
 	gpu.inkUp = new Float32Array(cap * stride);
+	gpu.inkReadItems = new Array(cap);
 	gpu.inkMapFineUp = new Uint32Array(gpu.inkMapCap);
 	gpu.inkMapCoarseUp = new Uint32Array(gpu.inkMapCap);
 	gpu.inkPairU32 = new Uint32Array(gpu.inkPairCap * 8);
@@ -1353,22 +1354,23 @@ function gpuInkDispatch(step) {
 }
 
 async function gpuInkReadback() {
-	// clamp to the capacity the buffers were allocated at so a geometry change mid-flight can never
-	// issue an out-of-bounds copy (a one-frame stale mapping self-corrects on the next step)
-	const n = Math.min(gears.items.length, gpu.inkCapacity);
+	const n = gears.items.length;
 	const stride = ink.tex * ink.tex * 3;
 	const bytes = n * stride * 4;
-	const epoch = gpu.inkEpoch;
-	// copy on the regular reused staging buffer and map it; a rejection with the buffer still in a
-	// map-pending state means the implementation wedged its map bookkeeping after the previous
-	// map/unmap cycle (seen on SwiftShader), so degrade to a fresh per-readback staging buffer
-	// rather than dropping the whole device to the CPU fallback. Conforming implementations never
-	// allocate here.
-	const mapped = await gpuInkMapRead(gpu.inkBuffer, bytes, epoch, false);
+	const epoch = ink.epoch;
+	const items = gpu.inkReadItems;
+	for (let i = 0; i < n; i++) items[i] = gears.items[i];
+	const mapped = await gpuInkMapRead(gpu.inkBuffer, bytes, gpu.inkEpoch, false);
 	if (!mapped) return;
-	gpuInkApplyReadback(mapped, n, stride);
-	if (gpu.inkReadAdhoc) { gpu.inkReadAdhoc.unmap(); gpu.inkReadAdhoc.destroy(); gpu.inkReadAdhoc = null; }
-	else gpu.inkReadBuffer.unmap();
+	try {
+		// UI edits can land while mapAsync yields; CPU material and slot identities take precedence.
+		if (epoch !== ink.epoch || n !== gears.items.length) return;
+		for (let i = 0; i < n; i++) if (items[i] !== gears.items[i]) return;
+		gpuInkApplyReadback(mapped, n, stride);
+	} finally {
+		if (gpu.inkReadAdhoc) { gpu.inkReadAdhoc.unmap(); gpu.inkReadAdhoc.destroy(); gpu.inkReadAdhoc = null; }
+		else gpu.inkReadBuffer.unmap();
+	}
 }
 
 let gpuInkMapBusy = false; // a previous staging map is still in flight; its buffer must not be resubmitted
@@ -1393,9 +1395,10 @@ async function gpuInkMapRead(source, bytes, epoch, adhoc) {
 			gpu.inkReadAdhoc = null;
 			throw err; // the fresh buffer failed too: the device is unusable for ink, fall back
 		}
+		if (epoch !== gpu.inkEpoch || gpu.device !== device) return null;
 		try { gpu.inkReadBuffer.unmap(); } catch (_) {} // clear a wedged map state if the impl allows it
 		gpu.inkReadAdhoc = device.createBuffer({size: gpu.inkReadBuffer.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'ink-read-adhoc'});
-		return gpuInkMapRead(source, bytes, gpu.inkEpoch, true);
+		return gpuInkMapRead(source, bytes, epoch, true);
 	}
 	gpuInkMapBusy = false;
 	if (epoch !== gpu.inkEpoch) {

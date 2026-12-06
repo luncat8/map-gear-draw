@@ -6,7 +6,7 @@ const inkRimRate = 0.15;
 // texel sum below which recolor treats a texel as empty, so faint leveling halos are not promoted to full color
 const inkRecolorFloor = 0.03;
 const ink = {
-	tex: 160, surfaces: new Map(),
+	tex: 160, surfaces: new Map(), epoch: 0,
 	redistMode: 'level', transferRate: 0.5, fadeHalfLife: 0, fadeRandomHalfLife: 0, brushMix: 'add', brushCap: true, paintCeiling: 1, rimTrickle: false,
 	gearColor: false, recolorRate: 0.25, recolorKeep: false,
 	pairs: [], pairsDirty: true, elapsed: 0,
@@ -34,6 +34,7 @@ ink.rimMaskB = new Float32Array(ink.tex * ink.tex);
 for (let i = 0; i < ink.tex; i++) ink.lx[i] = (i + 0.5) * 2 / ink.tex - 1;
 
 function inkReset() {
+	ink.epoch++;
 	ink.surfaces.clear();
 	ink.pairs.length = 0;
 	ink.pairsDirty = true;
@@ -42,6 +43,7 @@ function inkReset() {
 
 // empties one gear's material in place so rim pairs and the surface map stay valid
 function inkClearGear(item) {
+	ink.epoch++;
 	const surface = ink.surfaces.get(item);
 	if (!surface) return;
 	surface.data.fill(0);
@@ -71,6 +73,7 @@ function inkExtent(item) {
 }
 
 function inkPaint(item, x, y, brush) {
+	ink.epoch++;
 	inkPaintSurface(inkSurface(item), item, x, y, brush);
 }
 
@@ -130,6 +133,7 @@ function inkMix(before, target, weight, cover, capped) {
 }
 
 function inkFill(item, brush, replace = false) {
+	ink.epoch++;
 	const surface = inkSurface(item);
 	const tex = ink.tex;
 	const extent = inkExtent(item);
@@ -252,6 +256,7 @@ function inkRebuild() {
 
 function inkStep(dt) {
 	if (!(dt > 0)) return;
+	ink.epoch++;
 	ink.elapsed = Math.min(ink.elapsed + dt, 4 / 30);
 	while (ink.elapsed >= 1 / 30) {
 		ink.elapsed -= 1 / 30;
@@ -768,6 +773,7 @@ function inkRimEmpty(pair) {
 function inkReframe(item, oldExtent, newExtent) {
 	const surface = ink.surfaces.get(item);
 	if (!surface || !(oldExtent > 0) || !(newExtent > 0)) return;
+	ink.epoch++;
 	const tex = ink.tex;
 	const scale = newExtent / oldExtent;
 	const scratch = ink.reframeScratch;

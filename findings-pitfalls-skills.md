@@ -257,3 +257,14 @@ counters in the backend (gpu.inkGpuSteps/inkCpuSteps) and assert gpu > 0 in the 
 mysteries wrap `GPUBuffer.prototype.mapAsync` and `device.queue.submit` from the fixture to log a
 timestamped timeline (start/ok/reject per label) plus stepInk entry/exit — it separates device-death
 noise (map rejected with "external Instance reference no longer exists" 30ms in) from real races.
+
+## Async material readback must validate CPU mutations, not just device lifetime
+
+A GPU fallback epoch detects device loss, not Clear/Fill/paint/reset/reframe while `mapAsync` yields.
+Keep a material-owned mutation epoch and snapshot ordered gear identities before awaiting readback;
+check both before committing. Count-only checks miss same-size regeneration and gear reorder. Clear
+must invalidate even an absent receiver surface, since pending transfer can create it. Preview-only
+surface helpers should not advance the scene epoch. A map retry must retain the original backend
+epoch and stop after device loss; never relabel old data with a fresh epoch. Use `finally` for unmap
+on apply/discard/failure. Deferred map promises plus real ink mutators reproduce these races in Node
+without an adapter (`tests/ink-gpu-readback.test.js`).
