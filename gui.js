@@ -305,7 +305,7 @@ function guiSyncLive() {
 	$('particle-combine').checked = particles.combine;
 	$('particle-combine').disabled = !active;
 	const atLimit = particles.recycle ? 'At the limit the oldest particles are recycled' : 'At the limit spawning stops';
-	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. ${atLimit}; combine averages pairs on the same layer.`;
+	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. ${atLimit}; combine merges each retiree into a nearby particle.`;
 	$('setting-fadeHalfLife').disabled = active;
 	for (const id of ['redist-mode', 'ink-rim-trickle', 'brush-mix', 'brush-cap']) $(id).disabled = active;
 	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';

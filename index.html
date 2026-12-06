@@ -142,7 +142,7 @@
 			<details open><summary>Material <span>LIVE</span></summary>
 				<div id="particle-controls"></div>
 				<label class="check-row" title="At the limit, remove the oldest particle to make room for a new one. Off: new particles stop spawning until some expire or are cleared.">Recycle oldest at limit<input id="particle-recycle" type="checkbox" checked></label>
-				<label class="check-row" title="When a particle is recycled or reaches end of life, average it with another particle on the same layer. A lone particle is removed.">Combine 2 → 1<input id="particle-combine" type="checkbox"></label>
+				<label class="check-row" title="When a particle is recycled or reaches end of life, merge it into a nearby particle on the same layer — with Random exchange, any nearby particle qualifies. Without any partner the particle is just removed.">Combine 2 → 1<input id="particle-combine" type="checkbox"></label>
 				<p id="particle-budget-hint" class="field-hint"></p>
 				<label class="check-row">Mass / inertia<input id="particle-mass" type="checkbox" checked></label>
 				<label class="check-row">Surface friction<input id="particle-friction" type="checkbox" checked></label>
