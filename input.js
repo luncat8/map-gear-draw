@@ -35,7 +35,6 @@ function inputInit(canvas) {
 	canvas.addEventListener('lostpointercapture', inputUp);
 	canvas.addEventListener('pointerleave', inputLeave);
 	canvas.addEventListener('wheel', inputWheel, {passive: false});
-	canvas.addEventListener('contextmenu', event => event.preventDefault());
 	document.addEventListener('keydown', inputKeydown);
 }
 
