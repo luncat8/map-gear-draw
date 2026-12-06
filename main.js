@@ -9,7 +9,12 @@ if (new URLSearchParams(location.search).get('forcecpu') === '1') gpu.forceCPU =
 camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
-gpu.onChange = gui.backendStatus;
+save.init();
+// backend or display changes re-gate the HDR save items alongside the status line
+gpu.onChange = () => {
+	gui.backendStatus();
+	save.sync();
+};
 gpu.init($('gpu-canvas'), $('gear-canvas')).then(() => {
 	gpu.onChange();
 	// an HDR display starts on hdr #2 unless a share link restored its own scene
