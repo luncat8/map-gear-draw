@@ -314,7 +314,8 @@ function guiSyncLive() {
 	$('particle-budget-hint').textContent = `Suggested limit: ${particles.defaultLimit.toLocaleString()}. ${atLimit}; combine merges each retiree into a nearby particle.`;
 	$('setting-fadeHalfLife').disabled = active;
 	for (const id of ['redist-mode', 'ink-rim-trickle', 'brush-mix', 'brush-cap']) $(id).disabled = active;
-	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Continuous ink. Particle controls apply to the particle materials.';
+	$('particle-hint').textContent = gravity ? 'Y is down; Z is stack depth. Hollow circles exchange particles into empty overlapping layers.' : active ? 'Inertia lets particles roll off rims. Layer exchange happens only where gears overlap.' : 'Material is Ink. Particle sliders and Free layers are inactive until Material switches to Free or Gravity particles.';
+	$('ink-hint').textContent = active ? 'Material is particles. Overlap transfer, Transfer rate and Fade are inactive until Material switches to Ink.' : 'Fade 0 keeps ink · Rate: level and swap';
 	$('setting-toothModule').disabled = flat;
 	$('setting-toothAngle').disabled = flat;
 	$('setting-transferRate').disabled = active || ink.redistMode === 'empty';
@@ -332,7 +333,7 @@ function guiSyncLive() {
 	const cover = ink.brushMix === 'cover';
 	$('brush-cap').disabled = active || cover;
 	$('setting-paintCeiling').disabled = active || cover;
-	$('brush-mix-hint').textContent = cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light up to the paint ceiling.');
+	$('brush-mix-hint').textContent = active ? 'Brush mix is inactive while Material is particles.' : cover ? 'Strokes blend existing ink toward the brush color.' : (ink.brushCap ? 'Strokes brighten up to the brush color.' : 'Strokes keep adding light up to the paint ceiling.');
 	$('fill-flash').checked = render.fillFlash === true;
 	for (const profile of ['flat', 'teeth', 'triangles', 'sine']) {
 		$(`profile-${profile}`).setAttribute('aria-pressed', String(gears.profile === profile));

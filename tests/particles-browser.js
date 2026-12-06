@@ -15,6 +15,8 @@ async function check(browser, viewport) {
 	await page.locator('[data-panel="settings"]').click();
 	assert.equal(await page.locator('#setting-mode').inputValue(), 'off');
 	assert.equal(await page.locator('#particle-mass').isDisabled(), true);
+	assert.match(await page.locator('#particle-hint').textContent(), /inactive until Material switches/);
+	assert.match(await page.locator('#ink-hint').textContent(), /Fade 0 keeps ink/);
 	await page.evaluate(() => { tools.fillGear(gears.items[0]); });
 	const dormant = await page.evaluate(() => ink.surfaces.get(gears.items[0]).total);
 	await page.selectOption('#setting-mode', 'free');
@@ -22,10 +24,25 @@ async function check(browser, viewport) {
 	assert.equal(await page.locator('#setting-fadeRandomHalfLife').isDisabled(), false);
 	assert.equal(await page.locator('#setting-fadeHalfLife').isDisabled(), true);
 	assert.equal(await page.locator('#setting-layers').isDisabled(), false);
+	assert.equal(await page.locator('#redist-mode').isDisabled(), true);
+	assert.match(await page.locator('#ink-hint').textContent(), /inactive until Material switches to Ink/);
+	assert.match(await page.locator('#brush-mix-hint').textContent(), /inactive while Material is particles/);
 	const suggested = await page.evaluate(() => ({limit: particles.limit, ms: particles.calibrationMs}));
 	assert.ok(suggested.limit >= 500 && suggested.limit <= 4000);
 	assert.ok(suggested.ms > 0);
 	assert.equal(await page.locator('#setting-limit').inputValue(), String(suggested.limit));
+	// placing a fully nested inner gear must not change material-control availability
+	await page.evaluate(() => {
+		const big = gears.items.reduce((a, b) => a.r > b.r ? a : b);
+		gears.add(big.x + 10, big.y, Math.min(30, big.r * 0.3));
+	});
+	assert.equal(await page.locator('#setting-layers').isDisabled(), false);
+	assert.equal(await page.locator('#setting-limit').isDisabled(), false);
+	assert.equal(await page.locator('#redist-mode').isDisabled(), true);
+	await page.locator('#setting-limit').evaluate(el => { el.value = '5000'; el.dispatchEvent(new Event('input', {bubbles: true})); });
+	assert.equal(await page.evaluate(() => particles.limit), 5000);
+	await page.selectOption('#setting-layers', 'random');
+	assert.equal(await page.evaluate(() => particles.layers), 'random');
 	await page.locator('#setting-limit').evaluate(el => { el.value = '20000'; el.dispatchEvent(new Event('input', {bubbles: true})); });
 	await page.locator('#setting-lifetime').evaluate(el => { el.value = '35'; el.dispatchEvent(new Event('input', {bubbles: true})); });
 	await page.locator('#particle-combine').check();

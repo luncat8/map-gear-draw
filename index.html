@@ -164,7 +164,7 @@
 				<label class="select-row" for="redist-mode" title="Swap pixels trades random texels between overlapping gears without blending; pairs well with Gear color">Overlap transfer<select id="redist-mode"><option value="empty">Fill empty gear</option><option value="level" selected>Level both ways</option><option value="swap">Swap pixels</option></select></label>
 				<div id="ink-controls"></div>
 				<label class="check-row" title="Let meshed rims exchange a subtle trickle of ink across their contact clearance">Rim-contact trickle<input id="ink-rim-trickle" type="checkbox"></label>
-				<p class="field-hint">Fade 0 keeps ink <span>Rate: level and swap</span></p>
+				<p id="ink-hint" class="field-hint" role="status">Fade 0 keeps ink · Rate: level and swap</p>
 			</details>
 			<details open><summary>Teeth <span>LIVE</span></summary>
 				<p class="field-hint">If a gear cycle cannot be reshaped, the layout resets automatically.</p>
