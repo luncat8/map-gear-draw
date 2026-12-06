@@ -12,7 +12,10 @@
 //
 // Vendored from github.com/luncat8/HDR-gainmap-toys plugin/. Local deltas:
 //   autoUI option (no panel/buttons/timers), auto-init only via DOMContentLoaded so a
-//   defer script can call init() first, srgbToLinearData exported for host encoders.
+//   defer script can call init() first, srgbToLinearData exported for host encoders,
+//   showUI() opens the full menu on demand for hosts that boot headless (autoUI:false),
+//   MPF secondary entry attribute carries the JPEG format bits (0x030000) that strict
+//   parsers validate.
 //
 (function (root) {
 	'use strict';
@@ -90,7 +93,7 @@
 		p = putEntry(data, p, 0xb001, 4, 1, u32le(2));
 		p = putEntry(data, p, 0xb002, 7, 32, u32le(50));
 		data.set(u32le(0), p); p += 4;
-		data.set(u32le(0x00030000), p); data.set(u32le(0), p + 4); data.set(u32le(0), p + 8); data.set(u32le(0x00000000), p + 12); data.set(u32le(0), p + 16); data.set(u32le(0), p + 20);
+		data.set(u32le(0x00030000), p); data.set(u32le(0), p + 4); data.set(u32le(0), p + 8); data.set(u32le(0x00000000), p + 12); data.set(u32le(0x00030000), p + 16); data.set(u32le(0), p + 20);
 		var seg = u8(2 + 2 + data.length);
 		seg[0] = 0xff; seg[1] = 0xe2; seg[2] = ((data.length + 2) >> 8) & 0xff; seg[3] = (data.length + 2) & 0xff; seg.set(data, 4);
 		return seg;
@@ -1277,6 +1280,14 @@ fn weight() -> f32 {
 	}
 
 	// ── public API ─────────────────────────────────────────────────────────
+	// deferred full menu for hosts that boot autoUI:false: floating button, panel, canvas list
+	function showUI() {
+		optsGlobal.autoUI = true;
+		createUI();
+		panel.classList.remove('hidden');
+		refreshList();
+	}
+
 	function init(opts) {
 		opts = opts || {};
 		optsGlobal = { perCanvasButton: opts.perCanvasButton !== false, autoScan: opts.autoScan !== false, autoUI: opts.autoUI !== false };
@@ -1313,7 +1324,7 @@ fn weight() -> f32 {
 		}
 	}
 
-	var api = { init: init, captureSDR: captureSDR, captureHDR: captureHDR, requestHDRReadback: requestHDRReadback, buildUltraHDR: buildUltraHDR, srgbToLinearData: srgbToLinearData, _webgpuMap: webgpuMap };
+	var api = { init: init, showUI: showUI, captureSDR: captureSDR, captureHDR: captureHDR, requestHDRReadback: requestHDRReadback, buildUltraHDR: buildUltraHDR, srgbToLinearData: srgbToLinearData, _webgpuMap: webgpuMap };
 
 	root.HDRGainmapPlugin = api;
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
