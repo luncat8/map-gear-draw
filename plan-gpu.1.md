@@ -205,10 +205,11 @@ Manual pass:
 
 ## next
 
-Phase 1 (render) is in place and frame parity is automated. HDR pop follow-up done (worklog):
-'HDR pop' preset that auto-selects on boot when an HDR display is detected (unless a share link
-brings its own tone settings), a paint energy ceiling so strokes store values above SDR white, and
-the hue-preserving reinhard shoulder above headroom 1. Remaining for phase 1: the manual pass
-on a real HDR display (headroom feel, 4× default, HDR pop of dense overlaps per tone map). Then
-phase 2 (particle integration + contacts in compute). The deferred `hex.1` slot storage and
-ring-only material area remain independent subjects.
+Phase 1 (render) and phase 2 (particle integration + contacts in compute) are in place (worklogs:
+gpu.1-render, gpu.1-compute). Phase 2 keeps the CPU arrays as the source of truth: pre-step
+bookkeeping (retire/spawn/FIFO) runs on CPU, compute mutates values only, and the awaited readback
+re-syncs every frame; the parity fixtures in tests/gpu-browser.js pin free and toothed orbits at
+<= 0.0001 px and the gravity pile at radial mean 0.37 / max 3.78 px against the stated mean<1 max<5
+tolerance. Remaining: phase 3 (ink material in compute) and the manual pass on a real HDR display
+(headroom feel, 4x default, HDR pop of dense overlaps per tone map). The deferred `hex.1` slot
+storage and ring-only material area remain independent subjects.

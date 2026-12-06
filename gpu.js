@@ -6,13 +6,20 @@
 const gpu = {
 	available: false, reason: 'starting', forceCPU: false, extended: false, headroom: 1,
 	device: null, context: null, format: 'rgba16float', canvas: null, hostCanvas: null,
-	hdrTexture: null, sampler: null, quadBuffer: null, gearBuffer: null, particleBuffer: null, globalsBuffer: null,
-	gearLayout: null, textureLayout: null, toneLayout: null,
+	hdrTexture: null, sampler: null, quadBuffer: null, gearBuffer: null, simBuffer: null, globalsBuffer: null,
+	gearLayout: null, textureLayout: null, toneLayout: null, simLayout: null,
 	bodyPipeline: null, inkPipeline: null, particlePipeline: null, tonePipeline: null,
-	group0BindGroup: null, toneBindGroup: null, materialPass: null, tonePass: null, submitList: [null],
+	simPipelines: null,
+	group0BindGroup: null, toneBindGroup: null, simBindGroup: null, materialPass: null, tonePass: null,
+	submitList: [null], simSubmitList: [null],
 	gearEntries: new Map(), gearFloat: null, particleFloat: null, globalsFloat: null,
 	gearCapacity: 0, frame: 0, materialActive: false, onChange: null,
-	init: gpuInit, present: gpuPresent, status: gpuStatus
+	simParamsBuffer: null, simParamU32: null, simParamF32: null,
+	simGearsBuffer: null, simGearFloat: null, simGearCapacity: 0,
+	simContourBuffer: null, simContourF32: null, simContourCapacity: 0, simContourRefs: null,
+	simHeadsBuffer: null, simNextBuffer: null, simDeltaBuffer: null, simReadBuffer: null,
+	simUp: null, simSeed: 0,
+	init: gpuInit, present: gpuPresent, status: gpuStatus, stepMaterial: gpuStepMaterial
 };
 
 // headroom = how far above SDR white the tone curves may reach; 4x matches common HDR displays
@@ -20,6 +27,12 @@ const gpu = {
 const gpuHdrHeadroom = 4;
 const gpuGearFloats = 8;
 const gpuGlobalsFloats = 16;
+const gpuSimFloats = 12;
+const gpuSimGearFloats = 12;
+const gpuSimHashSize = 65536;
+const gpuSimWorkgroup = 256;
+// contact deltas ride i32 atomics (f32 atomics are not core WebGPU); sub-pixel fixed point
+const gpuSimDeltaScale = 1024;
 
 // float32 -> float16 bit conversion (half) for rgba16float texture upload; ink values are
 // non-negative additive energy, so the standard routine without signed-edge tuning is enough.
@@ -90,7 +103,18 @@ struct Globals {
 @group(0) @binding(0) var<uniform> globals: Globals;
 `;
 
-const gpuMaterialWGSL = gpuGlobalsWGSL + `
+// one 48-byte particle record shared by the render and compute modules: pos/color for the
+// instanced quads, vel/meta for the sim — the stride must match gpuSimFloats on both sides
+const gpuParticleWGSL = `
+struct P {
+	pos: vec2<f32>,
+	vel: vec2<f32>,
+	color: vec3<f32>,
+	data: vec4<f32>,
+};
+`;
+
+const gpuMaterialWGSL = gpuGlobalsWGSL + gpuParticleWGSL + `
 struct Gear {
 	center: vec2<f32>,
 	angle: f32,
@@ -99,11 +123,6 @@ struct Gear {
 	bodyAlpha: f32,
 	_p0: f32,
 	_p1: f32,
-};
-struct P {
-	pos: vec2<f32>,
-	color: vec3<f32>,
-	_pad: f32,
 };
 @group(0) @binding(1) var<storage, read> gears: array<Gear>;
 @group(0) @binding(2) var samp: sampler;
@@ -193,6 +212,401 @@ const gpuToneWGSL = gpuGlobalsWGSL + `
 }
 `;
 
+// particle material compute: the CPU particle step ported to WGSL. The CPU arrays stay the
+// source of truth — this module mutates a GPU copy that is read back every frame, and every
+// index-changing rule (spawn, retire, combine, the FIFO queue) stays on the CPU.
+// Storage layout: particles, per-gear transform/contour, the 65536-bucket spatial hash
+// (heads as atomics, nexts as i32) and four fixed-point delta slots per particle.
+const gpuSimWGSL = gpuParticleWGSL + `
+struct SimGear {
+	center: vec2<f32>,
+	angle: f32,
+	omega: f32,
+	r: f32,
+	rootR: f32,
+	outerR: f32,
+	contourOff: f32,
+	contourCount: f32,
+	_pad0: f32,
+	_pad1: f32,
+	_pad2: f32,
+};
+struct SimParams {
+	mode: u32,
+	layers: u32,
+	mass: u32,
+	friction: u32,
+	gearCount: u32,
+	count: u32,
+	seed: u32,
+	_pad0: u32,
+	h: f32,
+	invH: f32,
+	rollOdds: f32,
+	_pad1: f32,
+};
+@group(0) @binding(0) var<uniform> params: SimParams;
+@group(0) @binding(1) var<storage, read_write> sim: array<P>;
+@group(0) @binding(2) var<storage, read> simGears: array<SimGear>;
+@group(0) @binding(3) var<storage, read> simContours: array<f32>;
+@group(0) @binding(4) var<storage, read_write> simHeads: array<atomic<i32>>;
+@group(0) @binding(5) var<storage, read_write> simNexts: array<i32>;
+@group(0) @binding(6) var<storage, read_write> simDeltas: array<atomic<i32>>;
+
+const particleDiameter = 4.0;
+const particleRadius = 2.0;
+const deltaScaleInv = 0.0009765625;
+
+fn simHash(cx: i32, cy: i32) -> u32 {
+	return u32((cx * 73856093) ^ (cy * 19349663)) & 65535u;
+}
+
+fn simCell(x: f32, y: f32) -> vec2<i32> {
+	return vec2<i32>(i32(floor(x * 0.25)), i32(floor(y * 0.25)));
+}
+
+fn simFixed(v: f32) -> i32 {
+	return i32(floor(v * 1024.0 + 0.5));
+}
+
+// xorshift stream seeded from the slot index: deterministic per particle, no state to upload
+fn simRand(state: ptr<function, u32>) -> f32 {
+	var s = *state;
+	s ^= s << 13u;
+	s ^= s >> 17u;
+	s ^= s << 5u;
+	*state = s;
+	return f32(s >> 8u) * (1.0 / 16777216.0);
+}
+
+// carrier test over one gear: circle (gravity or flat) or the even-odd ray cast over the contour
+fn simContains(g: SimGear, x: f32, y: f32, inset: f32) -> bool {
+	let dx = x - g.center.x;
+	let dy = y - g.center.y;
+	if (params.mode == 2u || g.contourCount <= 0.0) {
+		let radius = g.r - inset;
+		return radius > 0.0 && dx * dx + dy * dy <= radius * radius;
+	}
+	let c = cos(g.angle);
+	let s = sin(g.angle);
+	let lx = dx * c + dy * s;
+	let ly = -dx * s + dy * c;
+	let r2 = lx * lx + ly * ly;
+	if (r2 > g.outerR * g.outerR) {
+		return false;
+	}
+	if (r2 <= g.rootR * g.rootR) {
+		return true;
+	}
+	let count = u32(g.contourCount);
+	let base = u32(g.contourOff) * 2u;
+	var inside = false;
+	var prev = count - 1u;
+	for (var i = 0u; i < count; i++) {
+		let xi = simContours[base + i * 2u];
+		let yi = simContours[base + i * 2u + 1u];
+		let xj = simContours[base + prev * 2u];
+		let yj = simContours[base + prev * 2u + 1u];
+		if ((yi > ly) != (yj > ly) && lx < (xj - xi) * (ly - yi) / (yj - yi) + xi) {
+			inside = !inside;
+		}
+		prev = i;
+	}
+	return inside;
+}
+
+// any particle within one diameter, verified in its own cell so a stale chain link cannot count
+fn simOccupied(x: f32, y: f32, layer: i32, skip: i32) -> bool {
+	let cell = simCell(x, y);
+	for (var ox = -1; ox <= 1; ox++) {
+		for (var oy = -1; oy <= 1; oy++) {
+			let bucket = simHash(cell.x + ox, cell.y + oy);
+			for (var j = atomicLoad(&simHeads[bucket]); j >= 0; j = simNexts[j]) {
+				if (j == skip) {
+					continue;
+				}
+				let p = sim[u32(j)];
+				if (i32(p.data.z) != layer) {
+					continue;
+				}
+				let pc = simCell(p.pos.x, p.pos.y);
+				if (pc.x != cell.x + ox || pc.y != cell.y + oy) {
+					continue;
+				}
+				let dx = x - p.pos.x;
+				let dy = y - p.pos.y;
+				if (dx * dx + dy * dy < particleDiameter * particleDiameter * 0.98) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+// deepest layer under the slot; the top policy short-circuits, the random policy rolls a reservoir
+fn simCarrier(x: f32, y: f32, preferred: i32, random: bool, rng: ptr<function, u32>) -> i32 {
+	var chosen = -1;
+	var covered = 0;
+	for (var layer = i32(params.gearCount) - 1; layer >= 0; layer--) {
+		if (!simContains(simGears[layer], x, y, 0.0)) {
+			continue;
+		}
+		if (params.layers == 0u && params.mode == 1u) {
+			return layer;
+		}
+		if (!random && layer == preferred) {
+			return layer;
+		}
+		covered = covered + 1;
+		if (chosen < 0 || (random && simRand(rng) < 1.0 / f32(covered))) {
+			chosen = layer;
+		}
+	}
+	return chosen;
+}
+
+@compute @workgroup_size(256)
+fn clearHeads(@builtin(global_invocation_id) gid: vec3<u32>) {
+	if (gid.x < 65536u) {
+		atomicStore(&simHeads[gid.x], -1);
+	}
+}
+
+@compute @workgroup_size(256)
+fn buildList(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	let cell = simCell(sim[i].pos.x, sim[i].pos.y);
+	let bucket = simHash(cell.x, cell.y);
+	simNexts[i] = atomicExchange(&simHeads[bucket], i32(i));
+}
+
+@compute @workgroup_size(256)
+fn integrate(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	var p = sim[i];
+	if (params.mode == 1u) {
+		var rng = (i * 2654435761u) ^ params.seed ^ 374761393u;
+		let random = params.layers == 1u && simRand(&rng) < params.rollOdds;
+		var layer = simCarrier(p.pos.x, p.pos.y, i32(p.data.z), random, &rng);
+		p.data.z = f32(layer);
+		if (layer >= 0 && params.friction == 1u) {
+			let g = simGears[u32(layer)];
+			let dx = p.pos.x - g.center.x;
+			let dy = p.pos.y - g.center.y;
+			if (params.mass == 0u) {
+				let a = g.omega * params.h;
+				let c = cos(a);
+				let s = sin(a);
+				p.pos = g.center + vec2<f32>(dx * c - dy * s, dx * s + dy * c);
+				p.vel = vec2<f32>(-g.omega * (p.pos.y - g.center.y), g.omega * (p.pos.x - g.center.x));
+				sim[i] = p;
+				return;
+			}
+			let drag = 1.0 - exp(-5.0 * params.h);
+			p.vel.x += (-g.omega * dy - p.vel.x) * drag;
+			p.vel.y += (g.omega * dx - p.vel.y) * drag;
+		}
+		p.pos.x += p.vel.x * params.h;
+		p.pos.y += p.vel.y * params.h;
+		layer = simCarrier(p.pos.x, p.pos.y, layer, false, &rng);
+		p.data.z = f32(layer);
+	} else {
+		p.vel.y += 220.0 * params.h;
+		p.pos.x += p.vel.x * params.h;
+		p.pos.y += p.vel.y * params.h;
+	}
+	sim[i] = p;
+}
+
+// gravity: try to hand the slot to a deeper gear resting under it (cooldown-gated like the CPU)
+@compute @workgroup_size(256)
+fn transferLayer(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	var p = sim[i];
+	if (p.data.y > 0.0) {
+		return;
+	}
+	let current = i32(p.data.z);
+	if (current < 0 || u32(current) >= params.gearCount) {
+		return;
+	}
+	let item = simGears[u32(current)];
+	if (!simContains(item, p.pos.x, p.pos.y, 0.0)) {
+		return;
+	}
+	let blocked = simOccupied(p.pos.x, p.pos.y + particleDiameter, current, i32(i));
+	var chosen = current;
+	let dx = p.pos.x - item.center.x;
+	var bottom = item.center.y + sqrt(max(0.0, (item.r - particleRadius) * (item.r - particleRadius) - dx * dx));
+	for (var layer = 0u; layer < params.gearCount; layer++) {
+		if (i32(layer) == current) {
+			continue;
+		}
+		let dest = simGears[layer];
+		if (distance(dest.center, item.center) >= dest.r + item.r - particleDiameter) {
+			continue;
+		}
+		let tdx = p.pos.x - dest.center.x;
+		if (!simContains(dest, p.pos.x, p.pos.y, particleRadius) || !simContains(dest, p.pos.x, p.pos.y + particleDiameter, particleRadius)) {
+			continue;
+		}
+		let nextBottom = dest.center.y + sqrt(max(0.0, (dest.r - particleRadius) * (dest.r - particleRadius) - tdx * tdx));
+		if (nextBottom <= bottom + particleRadius && !(blocked && chosen == current)) {
+			continue;
+		}
+		if (simOccupied(p.pos.x, p.pos.y, i32(layer), i32(i)) || simOccupied(p.pos.x, p.pos.y + particleDiameter, i32(layer), i32(i))) {
+			continue;
+		}
+		chosen = i32(layer);
+		bottom = nextBottom;
+	}
+	if (chosen != current) {
+		p.data.z = f32(chosen);
+		p.data.y = 0.35;
+		sim[i] = p;
+	}
+}
+
+// Jacobi pair pass: thread i owns pairs (i, j) with j > i, projects overlaps apart and applies
+// the contact impulse (velocity slots only) with the post-projection normal; deltas land in
+// fixed-point atomics — summed per slot, so a pair's impulse must never touch position.
+@compute @workgroup_size(256)
+fn contactsAccum(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	let p = sim[i];
+	let cell = simCell(p.pos.x, p.pos.y);
+	var accX = 0;
+	var accY = 0;
+	var accVX = 0;
+	var accVY = 0;
+	for (var ox = -1; ox <= 1; ox++) {
+		for (var oy = -1; oy <= 1; oy++) {
+			let bucket = simHash(cell.x + ox, cell.y + oy);
+			for (var j = atomicLoad(&simHeads[bucket]); j >= 0; j = simNexts[j]) {
+				if (j <= i32(i)) {
+					continue;
+				}
+				let q = sim[u32(j)];
+				if (i32(q.data.z) != i32(p.data.z)) {
+					continue;
+				}
+				let qc = simCell(q.pos.x, q.pos.y);
+				if (qc.x != cell.x + ox || qc.y != cell.y + oy) {
+					continue;
+				}
+				let dx = q.pos.x - p.pos.x;
+				let dy = q.pos.y - p.pos.y;
+				var dist = sqrt(dx * dx + dy * dy);
+				if (dist >= particleDiameter) {
+					continue;
+				}
+				var nx = dx / dist;
+				var ny = dy / dist;
+				if (dist < 1e-8) {
+					nx = select(-1.0, 1.0, (i & 1u) != 0u);
+					ny = 0.0;
+					dist = 1.0;
+				}
+				let correction = (particleDiameter - dist) * 0.5;
+				let projected = correction * params.invH;
+				accX += simFixed(-nx * correction);
+				accY += simFixed(-ny * correction);
+				accVX += simFixed(-nx * projected);
+				accVY += simFixed(-ny * projected);
+				let rel = q.vel - p.vel;
+				let normal = rel.x * nx + rel.y * ny + 2.0 * projected;
+				if (normal < 0.0) {
+					let impulse = -normal * 0.54;
+					accVX += simFixed(-nx * impulse);
+					accVY += simFixed(-ny * impulse);
+					atomicAdd(&simDeltas[u32(j) * 4u + 2u], simFixed(nx * impulse));
+					atomicAdd(&simDeltas[u32(j) * 4u + 3u], simFixed(ny * impulse));
+				}
+				atomicAdd(&simDeltas[u32(j) * 4u], simFixed(nx * correction));
+				atomicAdd(&simDeltas[u32(j) * 4u + 1u], simFixed(ny * correction));
+				atomicAdd(&simDeltas[u32(j) * 4u + 2u], simFixed(nx * projected));
+				atomicAdd(&simDeltas[u32(j) * 4u + 3u], simFixed(ny * projected));
+			}
+		}
+	}
+	atomicAdd(&simDeltas[i * 4u], accX);
+	atomicAdd(&simDeltas[i * 4u + 1u], accY);
+	atomicAdd(&simDeltas[i * 4u + 2u], accVX);
+	atomicAdd(&simDeltas[i * 4u + 3u], accVY);
+}
+
+@compute @workgroup_size(256)
+fn contactsApply(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	let o = i * 4u;
+	let dx = f32(atomicExchange(&simDeltas[o], 0)) * deltaScaleInv;
+	let dy = f32(atomicExchange(&simDeltas[o + 1u], 0)) * deltaScaleInv;
+	let dvx = f32(atomicExchange(&simDeltas[o + 2u], 0)) * deltaScaleInv;
+	let dvy = f32(atomicExchange(&simDeltas[o + 3u], 0)) * deltaScaleInv;
+	var p = sim[i];
+	p.pos.x += dx;
+	p.pos.y += dy;
+	p.vel.x += dvx;
+	p.vel.y += dvy;
+	sim[i] = p;
+}
+
+// gravity: pin to the gear rim and drag toward the gear's velocity at the contact point
+@compute @workgroup_size(256)
+fn walls(@builtin(global_invocation_id) gid: vec3<u32>) {
+	let i = gid.x;
+	if (i >= params.count) {
+		return;
+	}
+	var p = sim[i];
+	let gi = i32(p.data.z);
+	if (gi < 0 || u32(gi) >= params.gearCount) {
+		return;
+	}
+	let g = simGears[u32(gi)];
+	let dx = p.pos.x - g.center.x;
+	let dy = p.pos.y - g.center.y;
+	let dist = sqrt(dx * dx + dy * dy);
+	let radius = max(0.001, g.r - particleRadius);
+	if (dist < radius || dist == 0.0) {
+		return;
+	}
+	let nx = dx / dist;
+	let ny = dy / dist;
+	p.pos = g.center + vec2<f32>(nx * radius, ny * radius);
+	let normal = p.vel.x * nx + p.vel.y * ny;
+	if (normal > 0.0) {
+		p.vel.x -= normal * nx * 1.12;
+		p.vel.y -= normal * ny * 1.12;
+	}
+	if (params.friction == 0u) {
+		sim[i] = p;
+		return;
+	}
+	let tangent = -p.vel.x * ny + p.vel.y * nx;
+	let coupling = (g.omega * radius - tangent) * (1.0 - exp(-30.0 * (params.h * 0.5)));
+	p.vel.x -= ny * coupling;
+	p.vel.y += nx * coupling;
+	sim[i] = p;
+}
+`;
+
 // ---- setup ----------------------------------------------------------------
 
 async function gpuInit(gpuCanvas, hostCanvas) {
@@ -274,23 +688,51 @@ function gpuBuildPipelines(device) {
 		alpha: {srcFactor: 'zero', dstFactor: 'one', operation: 'add'}
 	};
 	const quadLayout = [{arrayStride: 8, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x2'}]}];
-	const pipeline = (layout, module, vertex, fragment, target) => device.createRenderPipeline({
+	const pipeline = (layout, module, vertex, fragment, dest) => device.createRenderPipeline({
 		layout, vertex: {module, entryPoint: vertex, buffers: quadLayout},
-		fragment: {module, entryPoint: fragment, targets: [target]}, primitive: {topology: 'triangle-list'}
+		fragment: {module, entryPoint: fragment, targets: [dest]}, primitive: {topology: 'triangle-list'}
 	});
 	gpu.bodyPipeline = pipeline(gearPipelineLayout, material, 'vsGear', 'bodyFrag', {format: 'rgba16float', blend: bodyBlend});
 	gpu.inkPipeline = pipeline(gearPipelineLayout, material, 'vsGear', 'inkFrag', {format: 'rgba16float', blend: lightBlend});
 	gpu.particlePipeline = pipeline(particlePipelineLayout, material, 'vsPart', 'partFrag', {format: 'rgba16float', blend: lightBlend});
 	gpu.tonePipeline = pipeline(tonePipelineLayout, tone, 'vsFull', 'toneFrag', {format: gpu.format});
 
+	// material compute: one bind group for params, particles, gears, contours and the spatial
+	// hash; created inside the error scope so WGSL mistakes fail init instead of the first frame
+	const sim = device.createShaderModule({code: gpuSimWGSL});
+	gpu.simLayout = device.createBindGroupLayout({entries: [
+		{binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'uniform'}},
+		{binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
+		{binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
+		{binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
+		{binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
+		{binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
+		{binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}}
+	]});
+	const simLayout = device.createPipelineLayout({bindGroupLayouts: [gpu.simLayout]});
+	gpu.simPipelines = {};
+	for (const entry of ['clearHeads', 'buildList', 'integrate', 'transferLayer', 'contactsAccum', 'contactsApply', 'walls']) {
+		gpu.simPipelines[entry] = device.createComputePipeline({layout: simLayout, compute: {module: sim, entryPoint: entry}});
+	}
+
 	gpu.quadBuffer = device.createBuffer({size: 6 * 2 * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
 	device.queue.writeBuffer(gpu.quadBuffer, 0, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]));
 	gpu.sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge'});
 	gpu.globalsBuffer = device.createBuffer({size: gpuGlobalsFloats * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
 	gpu.globalsFloat = new Float32Array(gpuGlobalsFloats);
-	gpu.particleBuffer = device.createBuffer({size: particleCap * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
-	gpu.particleFloat = new Float32Array(particleCap * 8);
+	// the sim buffer doubles as the render buffer: 48-byte records written by compute and read by vsPart
+	gpu.simBuffer = device.createBuffer({size: particleCap * gpuSimFloats * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC});
+	gpu.simUp = new Float32Array(particleCap * gpuSimFloats);
+	gpu.simParamsBuffer = device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+	gpu.simParamU32 = new Uint32Array(12);
+	gpu.simParamF32 = new Float32Array(gpu.simParamU32.buffer);
+	gpu.simReadBuffer = device.createBuffer({size: particleCap * gpuSimFloats * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+	gpu.simHeadsBuffer = device.createBuffer({size: gpuSimHashSize * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+	gpu.simNextBuffer = device.createBuffer({size: particleCap * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+	gpu.simDeltaBuffer = device.createBuffer({size: particleCap * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+	gpu.simContourRefs = new Map();
 	gpuGrowGears(64);
+	gpuGrowSim(64, 4096);
 	gpu.materialPass = {colorAttachments: [{view: null, clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]};
 	gpu.tonePass = {colorAttachments: [{view: null, clearValue: {r: 0, g: 0, b: 0, a: 0}, loadOp: 'clear', storeOp: 'store'}]};
 }
@@ -305,8 +747,41 @@ function gpuGrowGears(n) {
 		{binding: 0, resource: {buffer: gpu.globalsBuffer}},
 		{binding: 1, resource: {buffer: gpu.gearBuffer}},
 		{binding: 2, resource: gpu.sampler},
-		{binding: 3, resource: {buffer: gpu.particleBuffer}}
+		{binding: 3, resource: {buffer: gpu.simBuffer}}
 	]});
+}
+
+// the compute-side gear/contour storage grows with the layout (rare, layout-timed) and rebuilds
+// the sim bind group; the particle-side buffers are fixed at particleCap
+function gpuGrowSim(gears, contourFloats) {
+	let rebuild = false;
+	if (gears > gpu.simGearCapacity) {
+		const cap = Math.max(gpu.simGearCapacity * 2, gears);
+		if (gpu.simGearsBuffer) gpu.simGearsBuffer.destroy();
+		gpu.simGearsBuffer = gpu.device.createBuffer({size: cap * gpuSimGearFloats * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+		gpu.simGearFloat = new Float32Array(cap * gpuSimGearFloats);
+		gpu.simGearCapacity = cap;
+		rebuild = true;
+	}
+	if (contourFloats > gpu.simContourCapacity) {
+		const cap = Math.max(gpu.simContourCapacity * 2, contourFloats);
+		if (gpu.simContourBuffer) gpu.simContourBuffer.destroy();
+		gpu.simContourBuffer = gpu.device.createBuffer({size: cap * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+		gpu.simContourF32 = new Float32Array(cap);
+		gpu.simContourCapacity = cap;
+		rebuild = true;
+	}
+	if (rebuild) {
+		gpu.simBindGroup = gpu.device.createBindGroup({layout: gpu.simLayout, entries: [
+			{binding: 0, resource: {buffer: gpu.simParamsBuffer}},
+			{binding: 1, resource: {buffer: gpu.simBuffer}},
+			{binding: 2, resource: {buffer: gpu.simGearsBuffer}},
+			{binding: 3, resource: {buffer: gpu.simContourBuffer}},
+			{binding: 4, resource: {buffer: gpu.simHeadsBuffer}},
+			{binding: 5, resource: {buffer: gpu.simNextBuffer}},
+			{binding: 6, resource: {buffer: gpu.simDeltaBuffer}}
+		]});
+	}
 }
 
 // ---- per-frame present ----------------------------------------------------
@@ -369,16 +844,142 @@ function gpuWriteGears() {
 	gpu.device.queue.writeBuffer(gpu.gearBuffer, 0, f, 0, n * gpuGearFloats);
 }
 
-function gpuWriteParticles() {
-	const n = particles.count;
-	if (n === 0) return;
-	const f = gpu.particleFloat;
+// ---- material compute (particle step) --------------------------------------
+
+// full CPU→GPU snapshot: pos/vel drive the sim, color rides along for the render read,
+// age/gearId/cooldown feed the CPU-owned rules. data.w stays padding.
+function gpuUploadSim(n) {
+	const f = gpu.simUp;
 	for (let i = 0; i < n; i++) {
-		const o = i * 8;
+		const o = i * gpuSimFloats;
 		f[o] = particles.x[i]; f[o + 1] = particles.y[i];
+		f[o + 2] = particles.vx[i]; f[o + 3] = particles.vy[i];
 		f[o + 4] = particles.r[i]; f[o + 5] = particles.g[i]; f[o + 6] = particles.b[i];
+		f[o + 7] = 0;
+		f[o + 8] = particles.age[i]; f[o + 9] = particles.cooldown[i];
+		f[o + 10] = particles.gearId[i]; f[o + 11] = 0;
 	}
-	gpu.device.queue.writeBuffer(gpu.particleBuffer, 0, f, 0, n * 8);
+	gpu.device.queue.writeBuffer(gpu.simBuffer, 0, f, 0, n * gpuSimFloats);
+}
+
+// per-gear transforms move every frame; contour data is rebuilt only when a layout swap
+// replaces an item's contour array (rare, layout-timed)
+function gpuSimWriteGears() {
+	const items = gears.items;
+	const n = items.length;
+	let contourFloats = 0;
+	let contoursChanged = false;
+	for (let i = 0; i < n; i++) {
+		const contour = items[i].contour;
+		if (gpu.simContourRefs.get(items[i]) !== contour) contoursChanged = true;
+		if (contour) contourFloats += contour.length;
+	}
+	gpuGrowSim(n, contourFloats);
+	const f = gpu.simGearFloat;
+	const data = gpu.simContourF32;
+	let off = 0;
+	for (let i = 0; i < n; i++) {
+		const item = items[i];
+		const contour = item.contour;
+		const o = i * gpuSimGearFloats;
+		f[o] = item.x; f[o + 1] = item.y;
+		f[o + 2] = item.angle;
+		f[o + 3] = item.omega;
+		f[o + 4] = item.r;
+		f[o + 5] = item.rootR ?? item.r;
+		f[o + 6] = item.outerR ?? item.r;
+		f[o + 7] = off / 2;
+		f[o + 8] = contour ? contour.length / 2 : 0;
+		f[o + 9] = 0; f[o + 10] = 0; f[o + 11] = 0;
+		if (contour) { data.set(contour, off); off += contour.length; }
+		gpu.simContourRefs.set(item, contour);
+	}
+	if (gpu.simContourRefs.size > n) gpu.simContourRefs.clear();
+	gpu.device.queue.writeBuffer(gpu.simGearsBuffer, 0, f, 0, n * gpuSimGearFloats);
+	if (contoursChanged) gpu.device.queue.writeBuffer(gpu.simContourBuffer, 0, data, 0, off);
+}
+
+function gpuSimParams(count, steps, h) {
+	const u = gpu.simParamU32, f = gpu.simParamF32;
+	u[0] = particles.mode === 'gravity' ? 2 : particles.mode === 'free' ? 1 : 0;
+	u[1] = particles.layers === 'random' ? 1 : 0;
+	u[2] = particles.mass ? 1 : 0;
+	u[3] = particles.friction ? 1 : 0;
+	u[4] = gears.items.length;
+	u[5] = count;
+	gpu.simSeed = (gpu.simSeed + 1) >>> 0;
+	u[6] = gpu.simSeed;
+	u[7] = 0;
+	f[8] = h;
+	f[9] = 1 / h;
+	f[10] = 1 - Math.exp(-h);
+	f[11] = 0;
+	gpu.device.queue.writeBuffer(gpu.simParamsBuffer, 0, u);
+}
+
+// the frame path: CPU bookkeeping and upload, compute substeps, then the readback this frame
+// awaits — so tools and sound always see a consistent post-step state. A structural CPU
+// mutation during the readback (a DOM event between the awaits) discards the device result.
+async function gpuStepMaterial(dt) {
+	if (!gpu.available) { particles.step(dt); return; }
+	try {
+		particles.preStep(dt);
+		const count = particles.count;
+		if (!count) return;
+		gpuUploadSim(count);
+		gpuSimWriteGears();
+		if (!(dt > 0)) return;
+		const steps = Math.ceil(Math.min(dt, 0.4) * 120);
+		const h = Math.min(dt, 0.4) / steps;
+		gpuSimParams(count, steps, h);
+		const encoder = gpu.device.createCommandEncoder();
+		const pass = encoder.beginComputePass();
+		const workgroups = Math.ceil(count / gpuSimWorkgroup);
+		pass.setBindGroup(0, gpu.simBindGroup);
+		for (let step = 0; step < steps; step++) {
+			pass.setPipeline(gpu.simPipelines.clearHeads);
+			pass.dispatchWorkgroups(gpuSimHashSize / gpuSimWorkgroup);
+			pass.setPipeline(gpu.simPipelines.buildList);
+			pass.dispatchWorkgroups(workgroups);
+			pass.setPipeline(gpu.simPipelines.integrate);
+			pass.dispatchWorkgroups(workgroups);
+			if (particles.mode === 'gravity') {
+				pass.setPipeline(gpu.simPipelines.clearHeads);
+				pass.dispatchWorkgroups(gpuSimHashSize / gpuSimWorkgroup);
+				pass.setPipeline(gpu.simPipelines.buildList);
+				pass.dispatchWorkgroups(workgroups);
+				pass.setPipeline(gpu.simPipelines.transferLayer);
+				pass.dispatchWorkgroups(workgroups);
+			}
+			for (let iteration = 0; iteration < 2; iteration++) {
+				pass.setPipeline(gpu.simPipelines.clearHeads);
+				pass.dispatchWorkgroups(gpuSimHashSize / gpuSimWorkgroup);
+				pass.setPipeline(gpu.simPipelines.buildList);
+				pass.dispatchWorkgroups(workgroups);
+				pass.setPipeline(gpu.simPipelines.contactsAccum);
+				pass.dispatchWorkgroups(workgroups);
+				pass.setPipeline(gpu.simPipelines.contactsApply);
+				pass.dispatchWorkgroups(workgroups);
+				if (particles.mode === 'gravity') {
+					pass.setPipeline(gpu.simPipelines.walls);
+					pass.dispatchWorkgroups(workgroups);
+				}
+			}
+		}
+		pass.end();
+		encoder.copyBufferToBuffer(gpu.simBuffer, 0, gpu.simReadBuffer, 0, count * gpuSimFloats * 4);
+		gpu.simSubmitList[0] = encoder.finish();
+		gpu.device.queue.submit(gpu.simSubmitList);
+		const epoch = particles.epoch;
+		await gpu.simReadBuffer.mapAsync(GPUMapMode.READ);
+		try {
+			if (epoch === particles.epoch) particles.sync(new Float32Array(gpu.simReadBuffer.getMappedRange()), count);
+		} finally {
+			gpu.simReadBuffer.unmap();
+		}
+	} catch (err) {
+		gpuFallback('sim error: ' + (err && err.message || err));
+	}
 }
 
 // mask is single-channel r16float; ink keeps rgba16float (no renderable/filterable rgb16 format)
@@ -480,7 +1081,6 @@ function gpuPresent() {
 		gpuResize();
 		gpuWriteGlobals();
 		gpuWriteGears();
-		gpuWriteParticles();
 		gpuSyncGears();
 		const encoder = gpu.device.createCommandEncoder();
 		const materialPass = encoder.beginRenderPass(gpu.materialPass);
@@ -521,4 +1121,4 @@ function gpuStatus() {
 	return gpu.extended ? 'GPU · WebGPU HDR ' + gpu.headroom + '×' : 'GPU · WebGPU SDR';
 }
 
-if (typeof module !== 'undefined') module.exports = {gpu, gpuToHalf, gpuTone, gpuFallback};
+if (typeof module !== 'undefined') module.exports = {gpu, gpuToHalf, gpuTone, gpuFallback, gpuMaterialWGSL, gpuToneWGSL, gpuSimWGSL};

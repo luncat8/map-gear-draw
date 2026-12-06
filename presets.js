@@ -43,7 +43,21 @@ function presetLiving(slot, x, y, target, overrides = {}) {
 	};
 }
 
-const presetCustomGears = [
+// a slot's envelope retargeted to one palette color; null segment colors stay null (skip)
+function presetSlotColor(slot, colorIndex) {
+	const base = presetBase.settings.tools.slots[slot];
+	return {
+		color: presetPalette[colorIndex],
+		timeline: {segments: base.timeline.segments.map(segment => ({...segment, color: segment.color === null ? null : colorIndex}))}
+	};
+}
+
+// gear rows as [id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind];
+// flat rows carry teeth 0 and no tint — the engine defaults both
+const presetGearRows = rows => rows.map(([id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind]) =>
+	({id, x, y, r, teeth: 0, angle, omega, parent, group, depth, speedFactor, speedSign, kind}));
+
+const presetCustomGears = presetGearRows([
 	[1, 0, 0, 100.699399, 0.326523, 0.824423, 0, 0, 0, 0.561891, 1, null],
 	[2, 1.189613, -140.97414, 40.27976, 1.498414, -2.061057, 1, 0, 0, -0.593334, 1, 'connected'],
 	[13, 1.189613, -140.97414, 17.090417, 0.727704, -2.061057, 2, 0, 1, -0.959245, 1, 'concentric'],
@@ -66,8 +80,26 @@ const presetCustomGears = [
 	[20, 25.014968, -213.693868, 74.600086, -1.561808, -0.411766, 0, 7, 0, -0.720752, -1, null],
 	[21, 90.623159, 40.990689, 35.956841, 3.061206, 0.876145, 0, 8, 0, 0.680792, 1, null],
 	[22, -259.631029, -214.648491, 66.819785, -2.192198, -0.369383, 0, 9, 0, -0.484177, -1, null]
-].map(([id, x, y, r, angle, omega, parent, group, depth, speedFactor, speedSign, kind]) =>
-	({id, x, y, r, teeth: 0, angle, omega, parent, group, depth, speedFactor, speedSign, kind, tint: null}));
+]);
+
+const presetHdr2Gears = presetGearRows([
+	[1, 0, 0, 71.5, -0.749657, -1.808168, 0, 0, 0, 0.606446, -1, null],
+	[2, 44.449818, -94.971107, 49.5, -1.313658, 2.611798, 8, 0, 0, 1, 1, 'connected'],
+	[3, 105.813361, 58.69014, 49.5, 2.495267, 2.611798, 1, 0, 0, -0.395409, 1, 'connected'],
+	[4, 35.942387, 128.826058, 49.5, -1.102788, -2.611798, 3, 0, 0, -0.690831, 1, 'connected'],
+	[5, -70.769714, -38.973835, 49.5, 1.396807, 2.611798, 7, 0, 0, 1, 1, 'connected'],
+	[6, -62.742212, 120.929863, 49.5, -2.053649, 2.611798, 4, 0, 0, 0.109274, -1, 'connected'],
+	[7, -124.928663, 43.898406, 49.5, 0.52078, -2.611798, 6, 0, 0, 0.267425, 1, 'connected'],
+	[8, 125.629313, -38.306396, 49.5, -1.773102, -2.611798, 3, 0, 0, 1, -1, 'connected'],
+	[9, -57.200916, -106.625772, 49.5, 2.983206, 2.611798, 1, 0, 0, 1, -1, 'connected'],
+	[10, -195.00272, -51.842674, 49.5, -2.571066, -1.181445, 0, 1, 0, 1, -1, null],
+	[11, 73.966126, -168.482205, 49.5, 1.196868, -2.611798, 0, 2, 0, 1, -1, null],
+	[12, -262.449549, -90.746449, 90.75, 1.636405, 0.361758, 0, 3, 0, 0.782974, 1, null],
+	[13, -210.414991, -89.235818, 49.5, 2.245004, 0.16973, 0, 4, 0, -0.643821, 1, null],
+	[14, -129.674979, 168.431118, 96.25, -1.094672, 0.122132, 0, 5, 0, -0.813816, 1, null],
+	[15, 33.773647, 178.129802, 49.5, 1.946546, 0.286454, 0, 6, 0, -0.226951, 1, null],
+	[16, 246.40869, -51.756928, 88, 1.782612, 0.833627, 0, 7, 0, 1, 1, null]
+]);
 
 const presetBuiltins = [
 	presetBase,
@@ -155,6 +187,46 @@ const presetBuiltins = [
 			ink: {brushCap: false, paintCeiling: 4},
 			render: {toneMap: 'reinhard', exposure: 2.5}
 		}
+	},
+	{
+		id: 'custom-2', name: 'hdr #2', builtin: true,
+		composition: {seed: 55102, grouping: 0.9, countConnected: 10, countConcentric: 4, countOverlapped: 5, radiusAvg: 86, radiusSpread: 0.5,
+			gears: {profile: 'flat', toothModule: 5.5, toothAngle: 20, items: presetHdr2Gears,
+				drivers: [8, 10, 11, 12, 13, 14, 15, 16], actual: {connected: 10, overlapped: 5, concentric: 0}},
+			camera: {x: 92.411819, y: 51.316503, scale: 1.188093},
+			living: [
+				presetLiving(3, 38, -14, 1),
+				presetLiving(5, 84, -98, 2, {flow: 0.12}),
+				presetLiving(0, 130, 67.326662, 3, {flow: 0.059}),
+				presetLiving(3, 151.178392, -62.10411, 8, {flow: 0.096}),
+				presetLiving(3, 19.47678, 97.517663, 4, {flow: 0.035, ...presetSlotColor(3, 4)}),
+				presetLiving(3, -217.223967, -50.513178, 12, {flow: 0.074, ...presetSlotColor(3, 5)}),
+				presetLiving(3, -174.116262, -52.82687, 10, {flow: 0.074, ...presetSlotColor(3, 2)}),
+				presetLiving(3, -175.729993, 120.552064, 14),
+				presetLiving(3, 85.526252, -161.679671, null),
+				presetLiving(3, -77.944546, -147.511032, 9, presetSlotColor(3, 2)),
+				presetLiving(3, -219.923398, -116.561895, 13, presetSlotColor(3, 4)),
+				presetLiving(0, -173.657227, -81.790006, 10),
+				presetLiving(0, 208.03801, -11.684828, 16),
+				presetLiving(0, 7.418846, 113.896004, 4, {flow: 0.082, ...presetSlotColor(0, 3)}),
+				presetLiving(0, -39.292699, -122.134039, 9, presetSlotColor(0, 1)),
+				presetLiving(0, 133.546871, -61.702497, 8, presetSlotColor(0, 3)),
+				presetLiving(0, -71.972044, 118.382025, 14, {flow: 0.083, ...presetSlotColor(0, 5)}),
+				presetLiving(0, 143.023655, 73.105208, 3, {flow: 0.152, ...presetSlotColor(0, 4)}),
+				presetLiving(0, -114.799709, 64.168798, 7, presetSlotColor(0, 2))
+			]},
+		settings: {gears: {toothModule: 5.5},
+			ink: {redistMode: 'swap', transferRate: 0.15, fadeRandomHalfLife: 3, brushCap: false, paintCeiling: 4},
+			render: {toneMap: 'reinhard', exposure: 2.5},
+			sim: {timeScale: 1.4},
+			tools: {active: 'move', slots: [
+				{size: 40, flow: 0.112, falloff: 'cone', animate: true, color: '#3dff9a', timeline: {segments: [{duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}, {duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}]}},
+				{size: 44, flow: 0.025, falloff: 'flat', animate: true, color: '#3d9aff', timeline: {segments: [{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1}, {duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}]}},
+				{size: 46, flow: 0.02, falloff: 'cone', animate: true, color: '#ff5a3d', timeline: {segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]}},
+				{size: 45, flow: 0.02, falloff: 'cone', animate: true, color: '#ffd23d', timeline: {segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]}},
+				{size: 45, flow: 0.025, falloff: 'flat', animate: true, color: '#c93dff', timeline: {segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]}},
+				{size: 48, flow: 0.02, falloff: 'cone', animate: true, color: '#ff3d9a', timeline: {segments: [{duration: 350, sizeStart: 15, sizeEnd: 75, color: 5}, {duration: 250, sizeStart: 75, sizeEnd: 30, color: 5}, {duration: 300, sizeStart: 30, sizeEnd: 60, color: 5}]}}
+			]}}
 	}
 ];
 
@@ -273,6 +345,8 @@ function presetToScene(preset) {
 	const builtGears = comp.gears ? JSON.parse(JSON.stringify(comp.gears))
 		: normalized._builtGears ? JSON.parse(JSON.stringify(normalized._builtGears))
 		: presetBuildGears(gearSettings, comp.tints);
+	// literals may omit tint; the canonical scene shape always carries it, as gearSnapshot does
+	for (const item of builtGears.items) if (item.tint === undefined) item.tint = null;
 	const fitCam = comp.camera ? {...comp.camera} : presetSceneFit(builtGears);
 	return {
 		v: 1,
@@ -549,7 +623,7 @@ const presets = {
 	base: presetBase,
 	list: presetBuiltins.map(item => item === presetBase ? item : presetMergeDefaults(item)),
 	selected: 'base',
-	customSeq: 1,
+	customSeq: 2,
 	find(id) { return presets.list.find(item => item.id === id) || null; },
 	buildGears: presetBuildGears,
 	toScene: presetToScene,

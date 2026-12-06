@@ -182,6 +182,12 @@ selected gears and Living targets. The mechanical connection container is `edges
   `LD_LIBRARY_PATH=<untarred>/lib:/tmp CHROMIUM_PATH=/tmp/chromium` (the binary self-extracts to /tmp).
 - Pin gear angles before comparing two page loads: frames run before the pause differ, and the notch
   marks alone push the frame diff past tolerance.
+- When a CPU solver ports to compute with per-slot atomic deltas, keep the slots semantically split:
+  a contact impulse that also lands in the position slot reads as a one-step multi-hundred-px
+  teleport the moment the wall pass engages, while velocities stay plausible — naga type-checks
+  atomics but cannot see wrong slots. Bisect by dispatch (walls off / contacts off) and diff
+  per-step snapshots of all particles to find the first diverging frame; also note WGSL reserves
+  identifiers like `meta` and `target`, which naga reports at parse time.
 
 ## HDR additive material over a transparent stage
 

@@ -54,14 +54,14 @@ getObj().data().action()
 	main.js — owns boot/wiring only. edit for load order, boot, wiring.
 	gears.js — owns model, contact profiles, seeded generation and mechanical groups. edit for layout/motion.
 	camera.js — owns viewport, transforms and pan/zoom. edit for sizing/fit and camera gestures.
-	particles.js — owns typed-array particle material, layered contacts, spawning and additive dots. edit for particle physics.
+	particles.js — owns typed-array particle material, layered contacts, spawning and additive dots; CPU bookkeeping (pre-step) and the GPU readback sync stay here too. edit for particle physics.
 	ink.js — owns gear-local material buffers, painting, fill, overlap transfer/swap, fade and gear-color recolor settings. edit for ink behavior.
 	tools.js — owns brush settings, brush shape timelines, Living sources and stamping actions. edit for drawing tools.
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
 	render.js — owns glass/contour rendering. edit for appearance/connection overlays and highlights.
-	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map, headroom) and the switch to the CPU fallback. edit for GPU pipelines/WGSL, HDR output and backend status.
-	simulation.js — owns frame timing and time scale. edit for scheduling/pause.
+	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map, headroom), the particle compute step (stepMaterial: upload, dispatch, readback) and the switch to the CPU fallback. edit for GPU pipelines/WGSL, HDR output, particle compute and backend status.
+	simulation.js — owns frame timing and time scale. edit for scheduling/pause; it awaits the GPU material step between tools and sound.
 	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
 	preset-diff.js — owns parameter baselines and path/value differences for chat. edit for diff capture and filtering.

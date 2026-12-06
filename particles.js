@@ -7,13 +7,16 @@ const particleHashSize = 65536;
 const particles = {
 	mode: 'off', layers: 'top', mass: true, friction: true, countPerStamp: 12, count: 0,
 	limit: 2000, defaultLimit: 2000, lifetime: 20, combine: false, recycle: true, calibrationMs: 0,
+	// bumped by every structural CPU mutation so a pending GPU readback can detect the conflict
+	epoch: 0,
 	x: new Float64Array(particleCap), y: new Float64Array(particleCap),
 	vx: new Float64Array(particleCap), vy: new Float64Array(particleCap),
 	r: new Float32Array(particleCap), g: new Float32Array(particleCap), b: new Float32Array(particleCap),
 	gearId: new Int32Array(particleCap), age: new Float64Array(particleCap), cooldown: new Float32Array(particleCap),
 	reset: particlesReset, setMode: particlesSetMode, paint: particlesPaint, fill: particlesFill,
 	setLimit: particlesSetLimit, calibrate: particlesCalibrate,
-	summarize: particlesSummarize, step: particlesStep, draw: particlesDraw, contains: particlesContains
+	summarize: particlesSummarize, step: particlesStep, preStep: particlesPreStep,
+	sync: particlesSync, draw: particlesDraw, contains: particlesContains
 };
 const particleFields = [particles.x, particles.y, particles.vx, particles.vy, particles.r, particles.g,
 	particles.b, particles.gearId, particles.age, particles.cooldown];
@@ -41,6 +44,7 @@ function particlesReset() {
 	particles.count = 0;
 	particleOldest = particleNewest = -1;
 	particleHashDirty = true;
+	particles.epoch++;
 }
 
 function particlesSetMode(mode) {
@@ -95,6 +99,7 @@ function particlesSpawn(x, y, layer, brush) {
 	particlesQueueAppend(i);
 	particles.cooldown[i] = 0;
 	if (!particleHashDirty) particlesHashInsert(i);
+	particles.epoch++;
 	return true;
 }
 
@@ -165,6 +170,7 @@ function particlesRemove(index) {
 		else particleNewest = index;
 	}
 	if (!particleHashDirty && index !== last) particlesHashInsert(index);
+	particles.epoch++;
 }
 
 function particlesRetire(index) {
@@ -396,7 +402,10 @@ function particlesContacts() {
 	}
 }
 
-function particlesStep(dt) {
+// CPU-owned bookkeeping that must see fresh positions: recolor, random fade, aging,
+// lifetime expiry and bounds removal. The GPU path runs this before every upload, so the
+// CPU arrays stay the source of truth and the FIFO queue never mutates on the device.
+function particlesPreStep(dt) {
 	if (particles.mode === 'off' || !(dt > 0) || !particles.count) return;
 	if (ink.gearColor) particlesRecolor(dt, ink.recolorRate, ink.recolorKeep);
 	if (ink.fadeRandomHalfLife > 0) {
@@ -405,10 +414,11 @@ function particlesStep(dt) {
 			if (Math.random() < chance) particlesRemove(i);
 		}
 	}
-	particleHashDirty = true;
-	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
-	const h = Math.min(dt, 0.4) / steps;
-	particleInvH = 1 / h;
+	const span = Math.min(dt, 0.4);
+	for (let i = 0; i < particles.count; i++) {
+		particles.age[i] += span;
+		particles.cooldown[i] -= span;
+	}
 	let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 	for (const item of gears.items) {
 		const radius = item.outerR ?? item.r;
@@ -417,16 +427,25 @@ function particlesStep(dt) {
 		top = Math.min(top, item.y - radius - 500);
 		bottom = Math.max(bottom, item.y + radius + 500);
 	}
+	// a particle survives the frame exactly when age + span < lifetime, so expiry hoists out of the substeps
+	while (particleOldest >= 0 && particles.lifetime > 0 && particles.age[particleOldest] >= particles.lifetime) particlesRetire(particleOldest);
+	for (let i = particles.count - 1; i >= 0; i--) {
+		if (particles.x[i] < left || particles.x[i] > right || particles.y[i] < top || particles.y[i] > bottom) particlesRemove(i);
+	}
+	particleHashDirty = true;
+}
+
+// the physics substeps: integration, gravity layer transfer, contacts and walls. Value mutations
+// only — index bookkeeping lives in particlesPreStep so the same loop can run in compute.
+function particlesPhysics(dt) {
+	if (particles.mode === 'off' || !(dt > 0) || !particles.count) return;
+	// a CPU run mutates the arrays too; any in-flight GPU readback must not overwrite it
+	particles.epoch++;
+	const steps = Math.ceil(Math.min(dt, 0.4) * 120);
+	const h = Math.min(dt, 0.4) / steps;
+	particleInvH = 1 / h;
 	for (let step = 0; step < steps; step++) {
-		particleHashDirty = true;
-		while (particleOldest >= 0 && particles.lifetime > 0 && particles.age[particleOldest] + h >= particles.lifetime) particlesRetire(particleOldest);
 		for (let i = particles.count - 1; i >= 0; i--) {
-			particles.age[i] += h;
-			if (particles.x[i] < left || particles.x[i] > right || particles.y[i] < top || particles.y[i] > bottom) {
-				particlesRemove(i);
-				continue;
-			}
-			particles.cooldown[i] -= h;
 			if (particles.mode === 'free') particlesFreeMove(i, h);
 			else {
 				particles.vy[i] += 220 * h;
@@ -444,6 +463,26 @@ function particlesStep(dt) {
 			if (particles.mode !== 'gravity') continue;
 			for (let i = 0; i < particles.count; i++) particlesWall(i, h / 2);
 		}
+	}
+	particleHashDirty = true;
+}
+
+function particlesStep(dt) {
+	particlesPreStep(dt);
+	particlesPhysics(dt);
+}
+
+// GPU readback lands here: copy the fields compute mutates (positions, velocities, cooldown,
+// gearId) and drop the stale spatial hash. Colors and ages never leave the CPU.
+function particlesSync(view, count) {
+	for (let i = 0; i < count; i++) {
+		const o = i * 12;
+		particles.x[i] = view[o];
+		particles.y[i] = view[o + 1];
+		particles.vx[i] = view[o + 2];
+		particles.vy[i] = view[o + 3];
+		particles.cooldown[i] = view[o + 9];
+		particles.gearId[i] = view[o + 10] | 0;
 	}
 	particleHashDirty = true;
 }
