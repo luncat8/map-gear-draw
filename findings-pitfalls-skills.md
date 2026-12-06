@@ -216,3 +216,15 @@ The UA sheet's `[hidden] { display: none }` has lower priority than any author r
 (`.color-row { display: flex }`, button grids), so `el.hidden = true` silently keeps the element visible.
 style.css carries one global `[hidden] { display: none !important; }` near the base rules — use it, and
 never re-add per-selector `[hidden]` patches or new `display:` rules will outrank them again.
+
+## Nested gears: fix at point queries, not array order
+
+A smaller gear fully inside a bigger one (deep-overlap Move drop, place tool) stays where the user
+put it, but stack order (creation order) decides render/hit priority, so the inner gear can end up
+unpickable under its container — selection, wheel speed and particle carriers all misfire. Do NOT
+reorder gears.items: particle gearId stores the items index and ink surfaces key on the item. Give
+nested pairs an "innermost wins" rule at every point query instead: inputHitGear (hover/click/wheel),
+particlesCarrier top policy, a container-takeover skip in particlesGravityLayer, and no overlap pair
+in inkRebuild when one extent disc fully contains the other. Full containment = distance + inner.r
+<= outer.r on pitch radii; the gravity skip needs a distance > 1 exemption so coaxial stacks keep
+their designed shared-interior exchange.
