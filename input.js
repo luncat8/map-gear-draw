@@ -6,6 +6,7 @@ const INPUT_OMEGA_MAX = 4;
 const INPUT_PINCH_MIN = 8;
 const INPUT_SNAP_MIN = 12;
 const INPUT_SNAP_PX = 18;
+const INPUT_PLACE_MIN = 8;
 const INPUT_KEYS_IGNORED = ['INPUT', 'SELECT', 'TEXTAREA'];
 
 const inputTouches = [{id: -1, x: 0, y: 0}, {id: -1, x: 0, y: 0}];
@@ -17,6 +18,7 @@ const input = {
 	screenX: 0, screenY: 0, worldX: 0, worldY: 0,
 	lastX: 0, lastY: 0, dragDX: 0, dragDY: 0, dragOX: 0, dragOY: 0,
 	stamped: false, dragGear: null,
+	placeX: 0, placeY: 0, placeR: 0,
 	pinchDist: INPUT_PINCH_MIN, pinchMidX: 0, pinchMidY: 0, pinchGear: null,
 	now: () => performance.now(),
 	init: inputInit, reset: inputReset, step: inputStep,
@@ -46,6 +48,7 @@ function inputReset() {
 	input.stamped = false;
 	input.dragGear = null;
 	input.pinchGear = null;
+	input.placeR = 0;
 	inputTouches[0].id = -1;
 	inputTouches[1].id = -1;
 }
@@ -120,6 +123,7 @@ function inputCursor() {
 	if (input.mode === 'pan' || input.mode === 'drag' || input.mode === 'drag-gear') next = 'grabbing';
 	else if (tools.active === 'move' || tools.active === 'move-group') next = 'grab';
 	else if (tools.active === 'living') next = tools.hitSource(input.worldX, input.worldY) || !input.hovered ? 'grab' : 'crosshair';
+	else if (tools.active === 'place') next = 'crosshair';
 	else next = input.hovered ? 'crosshair' : 'grab';
 	if (next === input.cursor) return;
 	input.cursor = next;
@@ -251,6 +255,15 @@ function inputDown(event) {
 	input.canvas.setPointerCapture(event.pointerId);
 	input.pointerId = event.pointerId;
 	input.stamped = false;
+	if (tools.active === 'place') {
+		// the place tool draws a new gear from the press point; drag distance sets the size
+		input.mode = 'place-draw';
+		input.placeX = input.worldX;
+		input.placeY = input.worldY;
+		input.placeR = 0;
+		inputCursor();
+		return;
+	}
 	// marker hits precede gear hits: Move drags a marker, Living selects it
 	const moveTool = tools.active === 'move' || tools.active === 'move-group';
 	const source = moveTool || tools.active === 'living' ? tools.hitSource(input.worldX, input.worldY) : null;
@@ -347,6 +360,8 @@ function inputMove(event) {
 				if (gears.detach(gear)) ink.rebuild();
 			}
 		}
+	} else if (input.mode === 'place-draw') {
+		input.placeR = Math.hypot(input.worldX - input.placeX, input.worldY - input.placeY);
 	} else if (input.mode === 'draw') inputStamp(now);
 }
 
@@ -359,6 +374,16 @@ function inputUp(event) {
 		}
 	}
 	if (event.pointerId !== input.pointerId) return;
+	if (input.mode === 'place-draw') {
+		const radius = input.placeR;
+		const x = input.placeX;
+		const y = input.placeY;
+		input.mode = 'idle';
+		input.placeR = 0;
+		if (radius >= INPUT_PLACE_MIN) tools.placeGear(x, y, radius);
+		inputCursor();
+		return;
+	}
 	const released = input.mode === 'drag-gear' ? input.dragGear : null;
 	input.mode = 'idle';
 	input.pointerId = -1;

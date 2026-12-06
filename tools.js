@@ -6,7 +6,7 @@ const tools = {
 	sources: [], selected: null, autoFlow: true,
 	lastX: 0, lastY: 0, lastGear: null, elapsed: 0, accumulator: 0,
 	onChange: null, select: toolsSelect, selectSlot: toolsSelectSlot, set: toolsSet, editor: toolsEditor,
-	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear,
+	stroke: toolsStroke, strokeEnd: toolsStrokeEnd, fillGear: toolsFillGear, placeGear: toolsPlaceGear,
 	hitSource: toolsHitSource, selectSource: toolsSelectSource, placeSource: toolsPlaceSource,
 	dragSource: toolsDragSource, preview: toolsPreview, reset: toolsReset, step: toolsStep,
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
@@ -189,6 +189,16 @@ function toolsFillMaterial(item, brush, replace = false) {
 function toolsFillGear(gear) {
 	toolsFillMaterial(gear, toolsEditor());
 	if (typeof render !== 'undefined' && render.flash) render.flash(gear.id);
+}
+
+// place tool release: a standalone gear of the drawn size, then the same release resolution a
+// Move drop gets (attach candidates, interleave-band clearance) plus a fresh ink pair rebuild
+function toolsPlaceGear(x, y, r) {
+	const item = gears.add(x, y, r);
+	if (!item) return null;
+	gears.relink([item]);
+	if (typeof ink !== 'undefined' && ink.rebuild) ink.rebuild();
+	return item;
 }
 
 function toolsCreateSource(x, y, target) {
@@ -490,7 +500,18 @@ function toolsPreview(ctx) {
 		ctx.lineWidth = 1.5 / camera.scale;
 		ctx.stroke();
 	}
-	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group') return;
+	// place tool: the gear being drawn, quantized like the final gear so the preview stays honest
+	if (input.mode === 'place-draw' && input.placeR > 0) {
+		const radius = typeof gears.shapeFor === 'function' ? gears.shapeFor(Math.max(8, input.placeR)).r : input.placeR;
+		ctx.beginPath();
+		ctx.arc(input.placeX, input.placeY, radius, 0, Math.PI * 2);
+		ctx.moveTo(input.placeX, input.placeY);
+		ctx.lineTo(input.worldX, input.worldY);
+		ctx.strokeStyle = '#ffffff';
+		ctx.lineWidth = 1.5 / camera.scale;
+		ctx.stroke();
+	}
+	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group' || tools.active === 'place') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
 	if (tools.active === 'fill') {

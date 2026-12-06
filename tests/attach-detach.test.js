@@ -243,6 +243,44 @@ test('odd loops and interleave-band drops leave teeth clear', () => {
 	assert.equal(dropped.x, 100, 'a deep overlap is valid and stays put');
 });
 
+test('place tool draws gears with drag-set size, including a nested non-coaxial drop', () => {
+	build([disc(1, 0, 0, 120, 0.4, 0, 0, null)], [1], 'flat');
+	const big = gears.items[0];
+	const {handlers, pointer} = harness();
+	tools.reset();
+	tools.active = 'place';
+	drag(handlers, pointer, [-200, -100], [-120, -100]);
+	assert.equal(gears.items.length, 2);
+	const placed = gears.items[1];
+	assert.equal(placed.r, 80, 'the drag distance becomes the radius');
+	assert.ok(Math.abs(placed.x + 200) < 1e-9 && Math.abs(placed.y + 100) < 1e-9);
+	assert.equal(placed.parent, 0);
+	assert.equal(gears.groups.length, 2, 'each drawn gear is its own root group');
+	assert.equal(big.omega, 0.4, 'placing never disturbs existing speeds');
+	drag(handlers, pointer, [20, 0], [45, 0]);
+	const small = gears.items[2];
+	assert.equal(small.r, 25);
+	assert.equal(small.x, 20);
+	assert.equal(small.parent, 0, 'a nested non-coaxial drop stays unattached');
+	assert.equal(Math.hypot(small.x - big.x, small.y - big.y) + small.r <= big.r, true, 'fully inside the big gear');
+	assert.equal(gears.groups.length, 3);
+	tools.active = 'move';
+});
+
+test('place tool drops in the interleave band clear it like a Move release', () => {
+	gears.buildFrom({profile: 'teeth', toothModule: 6, toothAngle: 20, items: [item(1, 0, 0, 20, 0, 0.4, 0, 0, null)], drivers: [1],
+		actual: {connected: 0, concentric: 0, overlapped: 0}});
+	const {handlers, pointer} = harness();
+	tools.reset();
+	tools.active = 'place';
+	drag(handlers, pointer, [125, 0], [149, 0]);
+	const placed = gears.items[1];
+	assert.equal(placed.r, 54, 'drag length 24 quantizes up to the minimum tooth count');
+	const other = gears.items[0];
+	assert.ok(Math.hypot(placed.x, placed.y) >= other.outerR + placed.outerR + 2 - 1e-6, 'the band drop is pushed clear of the train');
+	assert.equal(gears.edges.length, 0);
+});
+
 test('manual add places a standalone root gear and remove tears its edges cleanly', () => {
 	build([
 		disc(1, 0, 0, 60, 0.4, 0, 0, null),
