@@ -209,3 +209,10 @@ selected gears and Living targets. The mechanical connection container is `edges
 Giving stage canvases `z-index` lifts them above the absolutely positioned captions/empty-scene text, which then
 intercept nothing but disappear under painted pixels — and the browser smoke click test failed. Keep z-index auto:
 `#gpu-canvas` absolute first in DOM, `#gear-canvas` `position: relative`, overlays after them.
+
+## The hidden attribute loses to author display rules
+
+The UA sheet's `[hidden] { display: none }` has lower priority than any author rule that sets `display`
+(`.color-row { display: flex }`, button grids), so `el.hidden = true` silently keeps the element visible.
+style.css carries one global `[hidden] { display: none !important; }` near the base rules — use it, and
+never re-add per-selector `[hidden]` patches or new `display:` rules will outrank them again.
