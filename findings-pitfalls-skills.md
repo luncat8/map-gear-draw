@@ -281,6 +281,34 @@ single thread over the pair maps (~70k channel moves per substep here) is still 
 atomics only when the destination side is independent per source (contact impulses), never for
 conserved redistribution.
 
+## Copying an ImageBitmap into a WebGPU texture
+
+`queue.copyExternalImageToTexture` presents internally, so the destination texture needs
+`TEXT_BINDING | COPY_DST | RENDER_ATTACHMENT` — with only the first two the copy
+validation-fails on Dawn ("Destination texture needs to have CopyDst and RenderAttachment
+usage"), the queue keeps rejecting later work and the canvas draws nothing. Measured on
+SwiftShader headless; the error surfaces only on the console, not as an exception.
+
+## MPF multi-picture offsets and attributes
+
+- Secondary image offsets in an MPF index are relative to the MP Endian (TIFF) field
+  start, not the file start; the primary entry's offset stays 0. Entry records are 16 bytes
+  (attributes, size, offset, dependent-list) pointed to by tag 0xb002.
+- Chrome (as of 2026-12) decodes Ultra HDR gain maps without checking the MP entry
+  attribute word: files saved with attrs 0 (missing JPEG format bits 0x30000) render their
+  full pop identically to attrs-0x30000 files. Fix the writer anyway — strict parsers do
+  validate it — and let a viewer note legacy files instead of refusing them.
+
+## Reproducing the HDR save chain headless
+
+`npm run test:save` / `test:hdr-view` need the sparticuz chromium libs AND the Vulkan ICD:
+inflate `node_modules/@sparticuz/chromium/bin/al2023.tar.br` (zlib brotliDecompressSync +
+tar, the package's own inflate() leaves /tmp/al2023 empty here) and run Playwright with
+`LD_LIBRARY_PATH=/tmp/al2023/lib:/tmp CHROMIUM_PATH=/tmp/chromium VK_ICD_FILENAMES=/tmp/vk_swiftshader_icd.json`.
+Without the ICD the device dies ("A valid external Instance reference no longer exists"),
+`gpu.reason` shows it, and `save.ready()` stays false — it looks like a save bug but is a
+missing loader env.
+
 ## Ultra HDR from a composed screen (save.1)
 
 - To save what an extended-sRGB canvas shows as Ultra HDR, author the gain map from the whole
