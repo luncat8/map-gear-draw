@@ -6,7 +6,8 @@
 		"test:browser": "node tests/browser-smoke.js && node tests/workspace-browser.js && node tests/particles-browser.js && node tests/sound-browser.js",
 		"test:brush-lab": "node tests/brush-lab-browser.js",
 		"test:brush-shapes": "node tests/brush-shapes-browser.js",
-		"test:gpu": "node tests/gpu-browser.js"
+		"test:gpu": "node tests/gpu-browser.js",
+		"test:save": "node tests/save-browser.js"
 	},
 	"devDependencies": {
 		"@sparticuz/chromium": "^158.0.0",
