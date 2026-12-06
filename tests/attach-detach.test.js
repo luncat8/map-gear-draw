@@ -242,3 +242,47 @@ test('odd loops and interleave-band drops leave teeth clear', () => {
 	gears.relink([dropped], 0, 0);
 	assert.equal(dropped.x, 100, 'a deep overlap is valid and stays put');
 });
+
+test('manual add places a standalone root gear and remove tears its edges cleanly', () => {
+	build([
+		disc(1, 0, 0, 60, 0.4, 0, 0, null),
+		disc(2, 120, 0, 60, -0.4, 1, 0, 'connected')
+	], [1], 'flat');
+	const [a, b] = gears.items;
+	const added = gears.add(300, 0, 40);
+	assert.equal(added.r, 40);
+	assert.equal(added.parent, 0);
+	assert.equal(added.group, 1);
+	assert.equal(gears.groups.length, 2);
+	assert.equal(gears.groups[1].driver, added);
+	assert.ok(added.omega !== 0, 'a placed gear turns with a random speed identity');
+	assert.equal(gears.remove(b), true);
+	assert.equal(gears.items.length, 2);
+	assert.equal(gears.edges.length, 0, 'both edges of the removed gear go with it');
+	assert.equal(gears.groups.length, 2);
+	assert.ok(gears.items.every(entry => !entry.parent), 'each surviving component gets its own root');
+	assert.deepEqual(gears.items.map(entry => entry.omega), [0.4, added.omega], 'omegas continue unchanged');
+	const another = gears.add(0, -200, 30);
+	assert.equal(new Set(gears.items.map(entry => entry.id)).size, gears.items.length, 'ids never collide after removal');
+	assert.equal(gears.remove(a), true);
+	gears.removeAll();
+	assert.equal(gears.items.length, 0);
+	assert.equal(gears.groups.length, 0);
+	assert.deepEqual(gears.actual, {connected: 0, overlapped: 0, concentric: 0});
+	assert.equal(gears.remove(another), false, 'removing a cleared gear reports a no-op');
+});
+
+test('remove shifts particle layers down with the spliced gear array', () => {
+	const {particlesSpawn} = require('../particles');
+	build([disc(1, 0, 0, 60, 0.4, 0, 0, null), disc(2, 300, 0, 60, -0.4, 0, 1, null)], [1, 2], 'flat');
+	particles.reset();
+	const pbrush = {rgb: [0.2, 0.6, 1]};
+	particlesSpawn(10, 0, 0, pbrush);
+	particlesSpawn(20, 0, 0, pbrush);
+	particlesSpawn(310, 0, 1, pbrush);
+	assert.equal(gears.remove(gears.items[0]), true);
+	assert.equal(particles.count, 1);
+	assert.equal(particles.gearId[0], 0, 'the survivor layer follows its gear down one slot');
+	assert.equal(gears.remove(gears.items[0]), true);
+	assert.equal(particles.count, 0);
+});

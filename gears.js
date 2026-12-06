@@ -23,6 +23,7 @@ const gears = {
 	setTint: gearSetTint, clearTints: gearClearTints,
 	snapOffset: gearSnapOffset, snapGroup: gearSnapGroup, translateGroup: gearTranslateGroup,
 	detach: gearDetach, relink: gearRelink,
+	add: gearAdd, remove: gearRemove, removeAll: gearRemoveAll, shapeFor: gearQuantize,
 	minTeeth: gearMinTeeth, bounds: gearBounds, containsLocal: gearContainsLocal, connect: gearConnect, phaseError: gearPhaseError
 };
 
@@ -401,12 +402,19 @@ function gearOrderStack(x, y) {
 	gears.items.splice(index, 0, ...stack);
 }
 
+// ids keep counting past removals so a placed gear never collides with a survivor
+function gearNextId() {
+	let max = 0;
+	for (const item of gears.items) if (item.id > max) max = item.id;
+	return max + 1;
+}
+
 function gearCreate(x, y, shape, random, parent = null, kind = null) {
 	const factor = random() * 2 - 1;
 	const sign = random() < 0.5 ? -1 : 1;
 	const seededAngle = random() * Math.PI * 2;
 	const item = gearAttachGeometry({
-		id: gears.items.length + 1, x, y, r: shape.r, teeth: shape.teeth, angle: seededAngle,
+		id: gearNextId(), x, y, r: shape.r, teeth: shape.teeth, angle: seededAngle,
 		omega: gears.speedAvg * (1 + gears.speedSpread * factor) * sign,
 		parent: parent ? parent.id : 0,
 		group: parent ? parent.group : gears.groups.length,
@@ -425,6 +433,15 @@ function gearCreate(x, y, shape, random, parent = null, kind = null) {
 		item.omega = parent.omega * gearStepRatio(parent, item, kind);
 		if (kind === 'connected' && item.teeth) item.angle = gearMeshAngle(parent, item);
 	}
+	return item;
+}
+
+// manual placement (place tool): a standalone root gear of an explicit radius, quantized to the
+// scene profile, with its own group and a random speed identity drawn the same way generation draws
+function gearAdd(x, y, r) {
+	const shape = gearQuantize(Math.max(8, Math.min(2000, r)));
+	const item = gearCreate(x, y, shape, gearRandom((Math.random() * 4294967295) >>> 0));
+	if (gears.onGroupsChanged) gears.onGroupsChanged();
 	return item;
 }
 
@@ -889,6 +906,32 @@ function gearRemoveEdge(edge) {
 	if (fromA >= 0) edge.a.neighbors.splice(fromA, 1);
 	const fromB = edge.b.neighbors.indexOf(edge);
 	if (fromB >= 0) edge.b.neighbors.splice(fromB, 1);
+}
+
+// removes one gear: its particles (later layers shift down), material buffer, edges and group
+// membership go with it; Living brushes targeting it fall back to hover hit-testing
+function gearRemove(item) {
+	const index = gears.items.indexOf(item);
+	if (index < 0) return false;
+	if (typeof particles !== 'undefined' && particles.removeLayer) particles.removeLayer(index);
+	if (typeof ink !== 'undefined' && ink.surfaces) ink.surfaces.delete(item);
+	for (let i = item.neighbors.length - 1; i >= 0; i--) gearRemoveEdge(item.neighbors[i]);
+	gears.items.splice(index, 1);
+	if (typeof tools !== 'undefined') for (const source of tools.sources) if (source.target === item) source.target = null;
+	gearRebuildGroups();
+	return true;
+}
+
+// clears every gear and mechanical relation; material buffers, sources and selection stay
+// the caller's concern (gui mirrors its regenerate orchestration around this)
+function gearRemoveAll() {
+	gears.items.length = 0;
+	gears.edges.length = 0;
+	gears.groups.length = 0;
+	gears.actual.connected = 0;
+	gears.actual.overlapped = 0;
+	gears.actual.concentric = 0;
+	if (gears.onGroupsChanged) gears.onGroupsChanged();
 }
 
 // tears every edge of `gear` whose contact geometry no longer holds within 2 world px while the

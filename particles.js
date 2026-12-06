@@ -14,7 +14,7 @@ const particles = {
 	r: new Float32Array(particleCap), g: new Float32Array(particleCap), b: new Float32Array(particleCap),
 	gearId: new Int32Array(particleCap), age: new Float64Array(particleCap), cooldown: new Float32Array(particleCap),
 	reset: particlesReset, setMode: particlesSetMode, paint: particlesPaint, fill: particlesFill,
-	clearGear: particlesClearGear,
+	clearGear: particlesClearGear, removeLayer: particlesRemoveLayer,
 	setLimit: particlesSetLimit, calibrate: particlesCalibrate,
 	summarize: particlesSummarize, step: particlesStep, preStep: particlesPreStep,
 	sync: particlesSync, draw: particlesDraw, contains: particlesContains
@@ -66,6 +66,20 @@ function particlesClearGear(item) {
 		particlesRemove(i);
 		removed++;
 	}
+	return removed;
+}
+
+// after a gear is removed from gears.items, particles it carried go with it and every later
+// layer shifts down one slot so gearId indices keep matching the spliced array
+function particlesRemoveLayer(layer) {
+	let removed = 0;
+	for (let i = particles.count - 1; i >= 0; i--) {
+		if (particles.gearId[i] === layer) {
+			particlesRemove(i);
+			removed++;
+		} else if (particles.gearId[i] > layer) particles.gearId[i]--;
+	}
+	particleHashDirty = true;
 	return removed;
 }
 
