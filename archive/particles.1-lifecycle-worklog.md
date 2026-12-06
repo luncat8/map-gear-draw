@@ -39,3 +39,11 @@ validation: stability (1500 in r127, omega 0, dt 1/60): disp/frame mean 1.61→0
 decisions: velocity absorbs the position projection before the impulse — impulse-first double-counts (effective e≈1, lakes stay warm at 6 px/s); the impulse stays as the fast-approach limiter and no-ops on consistent velocities
 pitfalls: position-only projection looks converged (borders hold) yet the phantom approach speed re-penetrates every substep; the frame-rate dependence showed as correction jumps growing with substeps-per-frame, not as velocity divergence
 next: gpu.1 compute port carries the same per-pair math (invH as a uniform); sweep pen_max in overcrowding if contact iterations are ever retuned
+
+particles.1 — combine consolidates into nearby particles
+changed: particles.js feature (partner scan over the spatial-hash ring, own cell first, first hit wins; Random exchange in free mode accepts any nearby carrier; FIFO same-layer walk stays as fallback; retire refreshes a stale hash once per batch)
+changed: index.html/gui.js docs (combine tooltip + budget hint wording only)
+changed: tests particles.test.js nearby-preference and cross-Z gating cases
+validation: node --check touched files; npm test 164/164; particles-browser desktop/mobile/links pass; browser-smoke + workspace-browser pass; sound-browser times out on pristine tree too (headless audio context never reaches running — environmental)
+decisions: near partner keeps merged color local instead of jumping to the oldest anywhere, and is faster than the old FIFO walk on big queues; cross-Z stays forbidden except free+Random where carriers exchange anyway; fallback preserves never-discard consolidation when no cell holds a partner
+next: none; if double-average darkening in one cell ever bothers, add a per-batch renewed stamp

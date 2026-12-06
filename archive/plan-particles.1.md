@@ -36,10 +36,15 @@ and simulation step through exactly one model. Clear affects the active model; R
 - `particles.lifetime`: 0–120 simulation seconds, default 20; zero is unlimited. Pause freezes age,
   time scale affects age and movement together, and edits apply to existing ages. Ink Fade is ink-only.
 - `particles.combine`: off by default. At lifetime expiry or population-limit retirement, merge the
-  retiring particle into the oldest other particle on its own layer. Average RGB and velocity equally,
-  keep the survivor's position/layer/radius, renew its age and move it to the newest end of the queue.
-  This is population consolidation, not collision mixing. Never combine across Z or double-count a
-  survivor already renewed during a retirement batch. A lone particle or off-scene flight is recycled.
+  retiring particle into a nearby one instead of discarding it: scan the spatial-hash cells around
+  the retiring particle, own cell first then the ring, and take the first usable partner — proximity
+  without a true nearest search. Partners must share the retiring particle's carrier, except that
+  free mode with Random exchange accepts any nearby carrier. When no scanned cell holds a partner,
+  fall back to the oldest qualifying particle anywhere. Average RGB and velocity equally, keep the
+  survivor's position/layer/radius, renew its age and move it to the newest end of the queue. This
+  is population consolidation, not collision mixing: gravity and Top never combine across Z, and a
+  retirement batch may re-pick a renewed survivor as its cell's sink. A particle with no qualifying
+  partner anywhere, or an off-scene flight, is recycled.
 - Disable ink-only transfer/mix controls while particles run. Explain X/Y/Z and active layer policy in-panel.
 - Share links carry settings, never particle arrays, just as ink buffers are excluded. Links without
   particle settings resolve to Ink defaults; malformed settings are rejected before changing the scene.
@@ -105,7 +110,8 @@ and simulation step through exactly one model. Clear affects the active model; R
 Automated: inertial roll-off versus massless retention; friction off; top-stack occlusion;
 unbiased overlap-only random exchange; capture by unrelated and toothed gears; layer-local collisions;
 gravity stacking/rotating walls; deeper/empty-layer transfer, full-layer rejection, concentric exchange;
-cap, FIFO recycling, age/lifetime, averaging, layer-isolated consolidation, startup sizing and pause; tools/GUI/share regression and cold-load behavior.
+cap, FIFO recycling, age/lifetime, averaging, nearby-cell consolidation with cross-layer partners
+under Random exchange, layer-isolated consolidation otherwise, startup sizing and pause; tools/GUI/share regression and cold-load behavior.
 
 Manual pass:
 - Paint and Fill in both free policies; top stays on visible surfaces, random changes carriers only in overlap.
@@ -115,7 +121,8 @@ Manual pass:
 - Lower/raise the count limit while paused: excess retires oldest-first and new paint reuses the slots.
 - Recycle off at the limit: painting adds nothing and the oldest particles stay; recycle on resumes replacement.
 - Lifetime 1 expires old particles; lifetime 0 persists; pause freezes ages. Ink Fade does not change particles.
-- Combine preserves an equal-average color in a same-layer survivor; a lone particle expires normally.
+- Combine merges each retiree into a nearby same-layer survivor; with Random exchange a nearby
+  particle on another covering gear qualifies; a lone particle expires normally.
 - Toggle controls, pause/speed, Move, profile edits, clear, regenerate and share; no stale particles or ink updates.
 - Return to Ink: original tooth silhouette, Living sources and ink tools work without reloading.
 
