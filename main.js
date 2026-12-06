@@ -10,6 +10,7 @@ camera.init($('gear-canvas'));
 render.init($('gear-canvas'));
 input.init($('gear-canvas'));
 save.init();
+hdrView.init();
 // backend or display changes re-gate the HDR save items alongside the status line
 gpu.onChange = () => {
 	gui.backendStatus();

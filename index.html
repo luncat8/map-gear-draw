@@ -24,6 +24,7 @@
 	<script defer src="share.js"></script>
 	<script defer src="hdr-gainmap-plugin.js"></script>
 	<script defer src="save.js"></script>
+	<script defer src="hdr-view.js"></script>
 	<script defer src="main.js"></script>
 </head>
 <body>
@@ -79,8 +80,9 @@
 					<div class="preset-io-actions">
 						<button id="save-hdr" type="button" hidden title="Save the frame as an Ultra HDR JPEG: the SDR base matches the screen, the gain map carries the light above SDR white">Save HDR .jpg</button>
 						<button id="save-png" type="button" title="Save the canvas content as a transparent PNG">Save PNG</button>
+						<button id="open-hdr" type="button" title="Open a saved Ultra HDR JPEG and preview its decoded HDR, SDR base and gain map">Open HDR .jpg</button>
 					</div>
-					<p class="field-hint">Save HDR .jpg appears while a WebGPU HDR display is active; the canvas also saves from its right-click menu.</p>
+					<p class="field-hint">Save HDR .jpg appears while a WebGPU HDR display is active; Open HDR .jpg previews a saved file's decode on any display.</p>
 					<p class="field-hint">Skip previous to set a baseline, edit parameters, then copy only the difference for chat. Rotation, ink and tool selection are ignored.</p>
 					<div class="share-actions">
 						<button id="preset-diff-baseline" type="button" title="Remember current parameters and skip all earlier changes">Skip previous</button>
