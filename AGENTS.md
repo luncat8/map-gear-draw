@@ -66,6 +66,8 @@ getObj().data().action()
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
 	preset-diff.js — owns parameter baselines and path/value differences for chat. edit for diff capture and filtering.
 	preset-io.js — owns compact JS object-literal formatting and eval-free preset parsing. edit for .js/clipboard syntax.
+	hdr-gainmap-plugin.js — vendored HDR-gainmap-toys capture/encode lib (swapchain readback patch, Ultra HDR container). edit only for upstreamed deltas; keep them listed in the header.
+	save.js — owns image export (Ultra HDR JPEG, transparent PNG) and the canvas right-click save menu. edit for save items, export composition, availability gating.
 	presets.js — owns built-in presets, partial/full scene loading and random settings. edit for catalog and preset apply.
 	gui.js — owns settings DOM, preset bar and scene actions. edit for panel/bindings.
 	share.js — owns readable diff scene links, validation and restoration. edit for URL diff parameters.

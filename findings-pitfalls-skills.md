@@ -280,3 +280,21 @@ sequential updates in source order are exact and reproduce the CPU semantics bit
 single thread over the pair maps (~70k channel moves per substep here) is still cheap. Reach for
 atomics only when the destination side is independent per source (contact impulses), never for
 conserved redistribution.
+
+## Ultra HDR from a composed screen (save.1)
+
+- To save what an extended-sRGB canvas shows as Ultra HDR, author the gain map from the whole
+  stack, not just the HDR layer: SDR base = the composed screen with the HDR layer clamped at
+  1.0, HDR term = the same stack unclamped, gain = log2(linearLuma(hdr)/linearLuma(sdr)) per
+  pixel, box-averaged at 1/4 res (save.js encode). The SDR denominator must run through every
+  later overlay (2D rims, highlights) or those pixels lift twice on an HDR display.
+- All 2D-canvas reads (`getImageData`, drawImage sources) are premultiplied: an unclamped
+  float layer has to be written straight-alpha (rgb/alpha) for drawImage to re-premultiply it
+  exactly, and overlay rgb must be multiplied by its alpha again when folded into a gain term.
+- html `hidden` loses to any CSS `display` rule on the element; menu items hidden per frame
+  need an explicit `[hidden]{display:none}` in the menu's own styles.
+- A right-click menu owned by a feature file replaces a `contextmenu` preventDefault in
+  input.js — keep the swallow with the menu so the menu can open.
+- Playwright `waitForEvent('download')` must run concurrently with the trigger (Promise.all);
+  a click that closes the menu and a save that fires inside the same handler still race the
+  listener unless both start before the click.

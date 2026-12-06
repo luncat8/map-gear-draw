@@ -51,10 +51,11 @@ source: draft.txt. plan numbers identify subjects, not version or execution orde
 - color.1 — archive/plan-color.1-gear-color.md — fill-assigned gear colors on rims, random-texel/particle recolor (full or keep brightness), Swap pixels overlap transfer — implemented
 - preset.1 — archive/plan-preset.1.md — built-in mode presets, JS file/clipboard save & load, partial Composition/Settings loading, readable diff URLs, deterministic brush slots, Random settings — implemented
 - gui.3 — archive/plan-gui.3-animate-ink.md — Animate checkbox swaps envelope editor ↔ Ink color row, palette circles pick ink color for static brushes, global hidden-display rule — implemented
+- save.1 — archive/plan-save.1.md — image export via vendored hdr-gainmap-plugin: Ultra HDR JPEG of the composed screen (gain map = pop above SDR white), transparent PNG, canvas right-click menu + drawer actions, gated on GPU HDR — implemented
 
 ## order
 
-0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> ui.2 -> teeth.2 -> gui.2 -> particles.1 -> sound.1 -> sound.2 -> color.1 -> preset.1 -> gui.3
+0.1 -> 0.2 -> ui.1 -> tools.1 -> gui.1 -> share.1 -> teeth.1 -> ui.2 -> teeth.2 -> gui.2 -> particles.1 -> sound.1 -> sound.2 -> color.1 -> preset.1 -> gui.3 -> save.1
 
 - 0.2 needs 0.1. ui.1 needs 0.1 (selection) and 0.2 (gated painting). tools.1 needs 0.2.
 - follow-up subjects ui.2, teeth.2 and gui.2 slot in after teeth.1 without reopening implemented plans:
