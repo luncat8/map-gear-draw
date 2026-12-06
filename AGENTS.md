@@ -60,8 +60,8 @@ getObj().data().action()
 	brush-editor.js — owns the compact brush shape editor. edit for plot gestures, preview, swatches, slot chips and readouts.
 	input.js — owns canvas pointer/touch/wheel dispatch, contour hover/selection and draw gating. edit for interaction.
 	render.js — owns glass/contour rendering. edit for appearance/connection overlays and highlights.
-	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map, headroom), the particle compute step (stepMaterial: upload, dispatch, readback) and the switch to the CPU fallback. edit for GPU pipelines/WGSL, HDR output, particle compute and backend status.
-	simulation.js — owns frame timing and time scale. edit for scheduling/pause; it awaits the GPU material step between tools and sound.
+	gpu.js — owns WebGPU backend selection, HDR material present (bodies, ink, particles, tone map, headroom), the particle compute step (stepMaterial: upload, dispatch, readback), the ink compute step (stepInk: deterministic level + fade over the gear ink buffers with CPU fallback for swap/recolor/random fade) and the switch to the CPU fallback. edit for GPU pipelines/WGSL, HDR output, particle/ink compute and backend status.
+	simulation.js — owns frame timing and time scale. edit for scheduling/pause; with particles off it awaits gpu.stepInk between tools and sound, otherwise the GPU particle material step.
 	sound.js — owns gesture-gated Web Audio and instrument voices. edit for graphs and audio lifecycle.
 	sound-color.js — owns material summaries/history and color-drone targets. edit for material-driven sound.
 	preset-diff.js — owns parameter baselines and path/value differences for chat. edit for diff capture and filtering.
