@@ -107,18 +107,18 @@
 				<p id="brush-mix-hint" class="field-hint">Strokes brighten up to the brush color.</p>
 				<div class="slot-row"><div id="brush-slots" role="group" aria-label="Brush slots"></div><button id="random-slots" class="slot-reroll" type="button" title="New random brushes" aria-label="New random brushes">↻</button></div>
 				<p id="brush-editor" class="editor-label">BRUSH SETTINGS</p>
-				<label class="color-row" for="brush-color">Ink color <input id="brush-color" type="color" value="#3dff9a"></label>
+				<label class="color-row" id="brush-color-row" for="brush-color">Ink color <input id="brush-color" type="color" value="#3dff9a"></label>
 				<div id="brush-controls"></div>
 				<div class="edge-row"><div class="segmented" role="group" aria-label="Brush edge"><button id="edge-soft" type="button" aria-pressed="true">Soft</button><button id="edge-firm" type="button" aria-pressed="false">Firm</button></div></div>
 				<label class="check-row">Animate<input id="brush-animate" type="checkbox" checked></label>
-				<details class="timeline-panel" open><summary>Envelope editor</summary>
+				<details class="timeline-panel" id="envelope-panel" open><summary>Envelope editor</summary>
 				<canvas id="brush-preview" aria-label="Brush painting a rotating circle"></canvas>
 				<svg id="brush-plot" viewBox="0 0 360 320" role="group" aria-label="Brush size over time. Drag the points; arrow keys adjust."></svg>
 				<div class="plot-tools"><button id="snap-mode" type="button" aria-pressed="true">Snap</button><button id="undo-shape" type="button">Undo</button><button id="reset-shape" type="button">Reset</button><button id="add-shape" type="button">+ Split</button><button id="delete-shape" type="button">Remove</button></div>
-				<div id="brush-swatches" role="group" aria-label="Element color"></div>
 				<div class="plot-readout" id="plot-readout" role="status"></div>
 				<div class="plot-phase" id="plot-phase" role="status"></div>
 				</details>
+				<div id="brush-swatches" role="group" aria-label="Element color"></div>
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
 			</div>
 			</section>
