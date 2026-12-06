@@ -182,3 +182,10 @@ use :
 
 few slots for brushes, by default 6 random properties brushes with 6 colors
 edit parameters - save immediately and if selected some living brush - then apply to it
+
+## 
+
+Combine 2 → 1: averages same-layer particles’ colors instead of discarding expired/excess particles.
+should combine 2 particles in same cell (near, not strictly nearest, do fast math)
+if selected exchange between gears - also possible combine from different gears, not sure is it good idea, but if fast this sound reasonable.
+ 
