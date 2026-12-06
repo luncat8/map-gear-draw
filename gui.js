@@ -173,10 +173,8 @@ function guiInit() {
 	});
 	$('fit-view').addEventListener('click', camera.fit);
 	tools.onChange = guiToolStatus;
-	for (const name of ['move', 'move-group', 'place', 'brush', 'living', 'fill', 'erase']) {
-		$(`tool-${name}`).addEventListener('click', () => {
-			tools.select(name);
-		});
+	for (const name of ['move', 'move-group', 'place', 'brush', 'living', 'fill', 'erase', 'remove-gear', 'remove-source']) {
+		$(`tool-${name}`).addEventListener('click', () => tools.select(name));
 	}
 	$('brush-color').addEventListener('input', event => {
 		tools.set('color', event.target.value);
@@ -197,12 +195,6 @@ function guiInit() {
 	});
 	$('random-speeds').addEventListener('click', () => guiFeedback(`Respun ${gears.randomizeSpeeds()} drivers`));
 	$('random-fill').addEventListener('click', () => guiFeedback(`Painted ${tools.randomFill()} of ${gears.items.length} gears`));
-	$('remove-gear').addEventListener('click', () => {
-		const gear = input.selected || input.hovered || gears.items[gears.items.length - 1];
-		if (!gear || !gears.remove(gear)) return;
-		input.dropGear(gear);
-		guiFeedback(`Removed #${gear.id} · r ${Math.round(gear.r)}`);
-	});
 	$('remove-gears-all').addEventListener('click', () => {
 		const count = gears.items.length;
 		gears.removeAll();
@@ -212,7 +204,6 @@ function guiInit() {
 		input.reset();
 		guiFeedback(count ? `Removed ${count} gears` : 'No gears to remove');
 	});
-	$('remove-source').addEventListener('click', tools.removeSelected);
 	$('auto-flow').addEventListener('click', tools.toggleAutoFlow);
 	$('clear-sources').addEventListener('click', tools.clearSources);
 	guiToolStatus();
@@ -350,13 +341,15 @@ function guiSyncLive() {
 }
 
 function guiToolStatus() {
-	for (const name of ['move', 'move-group', 'place', 'brush', 'living', 'fill', 'erase']) {
+	for (const name of ['move', 'move-group', 'place', 'brush', 'living', 'fill', 'erase', 'remove-gear', 'remove-source']) {
 		$(`tool-${name}`).setAttribute('aria-pressed', String(tools.active === name));
 	}
 	const hints = {
 		brush: 'Click or drag on a gear to paint.',
 		fill: 'Click a gear to fill it with color.',
 		erase: 'Click or drag over gears to erase their material and color.',
+		'remove-gear': 'Click one or more gears to remove them.',
+		'remove-source': 'Click one or more Living sources to remove them.',
 		living: 'Click a gear to place a Living brush; it paints while motion runs.',
 		place: 'Press and drag to draw a gear; the drag length sets its size. Draw one or more gears.',
 		move: 'Drag a gear to reposition it alone (snaps to rim contact and to axes); pull far to unattach. Drag a Living marker to move it.',
@@ -378,7 +371,6 @@ function guiToolStatus() {
 	$('auto-flow').setAttribute('aria-pressed', String(tools.autoFlow));
 	$('auto-flow').textContent = tools.autoFlow ? 'Auto flow: on' : 'Auto flow: off';
 	$('auto-flow-hint').textContent = tools.autoFlow ? 'Living flow follows surface speed; zero at the center or when rotation stops.' : 'Living brushes paint at their own flow.';
-	$('remove-source').disabled = !tools.selected;
 	$('clear-hint').hidden = !tools.sources.length;
 	$('clear-sources').disabled = !tools.sources.length;
 	const locked = !gears.items.length;
@@ -408,7 +400,7 @@ function guiSceneStatus() {
 	guiGearList();
 	guiGearStatus();
 	$('empty-scene').hidden = gears.items.length !== 0;
-	for (const id of ['remove-gear', 'remove-gears-all']) $(id).disabled = !gears.items.length;
+	$('remove-gears-all').disabled = !gears.items.length;
 	$('scene-summary').textContent = `${gears.items.length} gears / ${gears.actual.connected}/${gears.countConnected} connected · ${gears.actual.concentric}/${gears.countConcentric} concentric · ${gears.actual.overlapped}/${gears.countOverlapped} overlapped`;
 }
 

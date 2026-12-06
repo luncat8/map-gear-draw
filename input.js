@@ -143,6 +143,7 @@ function inputCursor() {
 	if (input.mode === 'pan' || input.mode === 'drag' || input.mode === 'drag-gear') next = 'grabbing';
 	else if (tools.active === 'move' || tools.active === 'move-group') next = 'grab';
 	else if (tools.active === 'living') next = tools.hitSource(input.worldX, input.worldY) || !input.hovered ? 'grab' : 'crosshair';
+	else if (tools.active === 'remove-source') next = tools.hitSource(input.worldX, input.worldY) ? 'crosshair' : 'grab';
 	else if (tools.active === 'place') next = 'crosshair';
 	else next = input.hovered ? 'crosshair' : 'grab';
 	if (next === input.cursor) return;
@@ -164,6 +165,12 @@ function inputStamp(now) {
 	} else if (tool === 'erase') {
 		tools.clearGear(input.selected);
 		input.stamped = true;
+	} else if (tool === 'remove-gear') {
+		const gear = input.selected;
+		if (gear && gears.remove(gear)) {
+			input.dropGear(gear);
+			input.stamped = true;
+		}
 	} else if (tool === 'living') {
 		tools.placeSource(input.worldX, input.worldY);
 		input.stamped = true;
@@ -284,15 +291,19 @@ function inputDown(event) {
 		inputCursor();
 		return;
 	}
-	// marker hits precede gear hits: Move drags a marker, Living selects it
+	// marker hits precede gear hits: Move drags a marker, Living selects it, Remove-source deletes it
 	const moveTool = tools.active === 'move' || tools.active === 'move-group';
-	const source = moveTool || tools.active === 'living' ? tools.hitSource(input.worldX, input.worldY) : null;
+	const sourceTool = tools.active === 'living' || tools.active === 'remove-source';
+	const source = moveTool || sourceTool ? tools.hitSource(input.worldX, input.worldY) : null;
 	if (source) {
 		tools.selectSource(source);
 		if (moveTool) {
 			input.mode = 'drag';
 			input.dragDX = source.x - input.worldX;
 			input.dragDY = source.y - input.worldY;
+		} else if (tools.active === 'remove-source') {
+			tools.removeSelected();
+			input.mode = 'idle';
 		} else input.mode = 'idle';
 		inputCursor();
 		return;

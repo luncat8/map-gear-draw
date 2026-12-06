@@ -484,7 +484,7 @@ function toolsPreview(ctx) {
 		ctx.arc(source.x, source.y, radius, 0, Math.PI * 2);
 		ctx.fillStyle = '#101c1d';
 		ctx.fill();
-		ctx.strokeStyle = source.color;
+		ctx.strokeStyle = tools.active === 'remove-source' && selected ? '#ff6a5a' : source.color;
 		ctx.lineWidth = (selected ? 2.5 : 1.5) / camera.scale;
 		ctx.stroke();
 		ctx.beginPath();
@@ -514,13 +514,16 @@ function toolsPreview(ctx) {
 	if (!input.hovered || tools.active === 'move' || tools.active === 'move-group' || tools.active === 'place') return;
 	const editor = toolsEditor();
 	ctx.beginPath();
-	if (tools.active === 'fill') {
+	if (tools.active === 'fill' || tools.active === 'remove-gear') {
 		const radius = typeof particles !== 'undefined' && particles.mode === 'gravity' ? input.hovered.r : (input.hovered.outerR ?? input.hovered.r);
 		ctx.arc(input.hovered.x, input.hovered.y, radius, 0, Math.PI * 2);
 	} else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
-	// animated brushes stamp sampled palette colors, so the cursor rides the live element color; off zones fall back to the slot color
-	const stamp = toolsStampFor(editor);
-	ctx.strokeStyle = tools.active !== 'fill' && stamp && stamp.color ? stamp.color : editor.color;
+	if (tools.active === 'remove-gear') ctx.strokeStyle = '#ff6a5a';
+	else {
+		// animated brushes stamp sampled palette colors, so the cursor rides the live element color; off zones fall back to the slot color
+		const stamp = toolsStampFor(editor);
+		ctx.strokeStyle = tools.active !== 'fill' && stamp && stamp.color ? stamp.color : editor.color;
+	}
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
 }

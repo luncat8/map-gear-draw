@@ -391,7 +391,8 @@ async function checkLiving(browser, url, mobile) {
 	await page.mouse.up();
 	assert.notEqual(await page.evaluate(() => tools.sources[0].x), oldX);
 	assert.equal(await page.evaluate(() => tools.sources.length), 1);
-	await page.locator('#remove-source').click();
+	await page.locator('#tool-remove-source').click();
+	await page.mouse.click(marker.x + 8, marker.y);
 	assert.equal(await page.evaluate(() => tools.sources.length), 0);
 	await page.locator('#add-random-living').focus();
 	await page.keyboard.press('Enter');
@@ -537,7 +538,8 @@ async function checkTouch(browser, url) {
 	const marker = await sourcePoint(page, 0);
 	await page.touchscreen.tap(marker.x, marker.y);
 	assert.equal(await page.evaluate(() => tools.selected === tools.sources[0]), true, 'touch selects a marker');
-	await page.locator('#remove-source').tap();
+	await page.locator('#tool-remove-source').tap();
+	await page.touchscreen.tap(marker.x, marker.y);
 	assert.equal(await page.evaluate(() => tools.sources.length), 0);
 	await page.close();
 }
