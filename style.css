@@ -223,3 +223,9 @@ input[type="range"]:disabled, select:disabled, input[type="checkbox"]:disabled, 
 	.stage .tool-row { bottom: 5px; }
 	.stage-footer { bottom: 144px; }
 }
+
+/* canvas right-click save menu (save.js) */
+#save-menu { position: fixed; z-index: 30; min-width: 176px; padding: 4px; background: #111b1f; border: 1px solid #324044; border-radius: 8px; box-shadow: 0 8px 24px #000a; }
+#save-menu button { display: block; width: 100%; padding: 7px 12px; border: 0; border-radius: 5px; background: transparent; color: #d3ddd7; text-align: left; }
+#save-menu button:hover { background: #243438; }
+#save-menu button[hidden] { display: none; }
