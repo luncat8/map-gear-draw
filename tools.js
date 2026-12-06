@@ -497,7 +497,9 @@ function toolsPreview(ctx) {
 		const radius = typeof particles !== 'undefined' && particles.mode === 'gravity' ? input.hovered.r : (input.hovered.outerR ?? input.hovered.r);
 		ctx.arc(input.hovered.x, input.hovered.y, radius, 0, Math.PI * 2);
 	} else ctx.arc(input.worldX, input.worldY, toolsBrushPaintSize(editor) / 2, 0, Math.PI * 2);
-	ctx.strokeStyle = editor.color;
+	// animated brushes stamp sampled palette colors, so the cursor rides the live element color; off zones fall back to the slot color
+	const stamp = toolsStampFor(editor);
+	ctx.strokeStyle = tools.active !== 'fill' && stamp && stamp.color ? stamp.color : editor.color;
 	ctx.lineWidth = 1.5 / camera.scale;
 	ctx.stroke();
 }
