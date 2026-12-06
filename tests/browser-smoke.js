@@ -60,7 +60,7 @@ async function checkShare(browser, url) {
 	assert.equal(await page.evaluate(() => tools.elapsed), 0, 'loading resets brush timeline elapsed to initial state');
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
 	assert.equal(await page.evaluate(() => gears.edges.every(edge => edge.kind !== 'connected' || Math.abs(gears.phaseError(edge.a, edge.b)) < 1e-8)), true);
-	assert.equal(await page.locator('#brush-swatches .brush-swatch').first().getAttribute('aria-label'), 'Paint element #123456');
+	assert.equal(await page.locator('#brush-swatches .brush-swatch').first().getAttribute('aria-label'), 'Set ink color #123456');
 	assert.equal(await page.evaluate(() => ink.surfaces.size), 0);
 	assert.equal(await page.evaluate(link => share.load(link), link), true);
 	assert.deepEqual(await page.evaluate(() => share.snapshot()), expected);
@@ -219,12 +219,20 @@ async function checkPage(browser, url, mobile) {
 	const sizeAfter = await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].sizeEnd);
 	assert.ok(sizeAfter > sizeBefore, 'dragging a point up grows the element');
 	assert.equal(await page.evaluate(() => tools.slots[tools.slot].timeline.segments[1].sizeStart), sizeAfter, 'envelope points stay joined');
-	await page.locator('#brush-animate').uncheck();
-	assert.equal(await page.evaluate(() => tools.slots[tools.slot].animate), false);
 	await page.locator('#undo-shape').click();
 	assert.equal(await page.evaluate(() => tools.slots[tools.slot].timeline.segments[0].sizeEnd), sizeBefore, 'undo restores the shape');
+	await page.locator('#brush-animate').uncheck();
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].animate), false);
+	assert.equal(await page.locator('#envelope-panel').isVisible(), false, 'a static brush hides the envelope editor');
+	assert.equal(await page.locator('#brush-color-row').isVisible(), true, 'a static brush shows the ink picker');
+	await page.locator('#brush-swatches .brush-swatch').nth(2).click();
+	assert.equal(await page.evaluate(() => tools.slots[tools.slot].color), await page.evaluate(() => tools.palette[2]));
+	assert.equal(await page.locator('#brush-color').inputValue(), await page.evaluate(() => tools.palette[2]));
+	assert.equal(await page.locator('#brush-swatches .brush-swatch').nth(2).getAttribute('aria-pressed'), 'true', 'the picked circle reads as the active ink color');
 	await page.locator('#brush-animate').check();
 	assert.equal(await page.evaluate(() => tools.slots[tools.slot].animate), true);
+	assert.equal(await page.locator('#envelope-panel').isVisible(), true, 'an animated brush shows the envelope editor again');
+	assert.equal(await page.locator('#brush-color-row').isVisible(), false, 'an animated brush hides the ink picker');
 	// brush slots: six chips, a click re-targets the editor, reroll replaces the presets
 	assert.equal(await page.locator('#brush-slots .brush-slot').count(), 6);
 	await page.locator('#brush-slots .brush-slot').nth(2).click();
