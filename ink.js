@@ -15,7 +15,9 @@ const ink = {
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild,
 	clearGear: inkClearGear,
 	reframe: inkReframe, summarize: inkSummarize,
-	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface
+	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface,
+	// exposed so the GPU compute backend can reuse the exact CPU lens/contact maps (parity by construction)
+	extent: inkExtent, lensMap: inkLensMap, rimMap: inkRimMap
 };
 
 ink.lx = new Float32Array(ink.tex);
