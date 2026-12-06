@@ -34,6 +34,8 @@ let particleNewest = -1;
 const particleCalibrationBrush = {rgb: new Float32Array([0.3, 0.6, 1])};
 const particleCellX = new Int32Array(particleCap);
 const particleCellY = new Int32Array(particleCap);
+// hash cells to scan for a combine partner: own cell first, then the ring, first hit wins
+const particleRing = new Int8Array([0, 0, -1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1]);
 const particleDotHead = new Int32Array(4096);
 const particleDotNext = new Int32Array(particleCap);
 const particleDotColors = new Array(4096);
@@ -189,13 +191,21 @@ function particlesRemove(index) {
 
 function particlesRetire(index) {
 	if (index < 0) return;
-	if (particles.combine) particlesCombine(index);
+	if (particles.combine) {
+		// the partner scan walks the spatial hash, so refresh a stale one once per retirement batch
+		if (particleHashDirty) particlesBuildHash();
+		particlesCombine(index);
+	}
 	particlesRemove(index);
 }
 
 function particlesCombine(index) {
-	let partner = particleOldest;
-	while (partner >= 0 && (partner === index || particles.gearId[partner] !== particles.gearId[index])) partner = particleNewer[partner];
+	const layer = particles.gearId[index];
+	const anyLayer = particles.layers === 'random' && particles.mode === 'free';
+	let partner = particlesNearPartner(index, layer, anyLayer);
+	for (let candidate = particleOldest; partner < 0 && candidate >= 0; candidate = particleNewer[candidate]) {
+		if (candidate !== index && (anyLayer || particles.gearId[candidate] === layer)) partner = candidate;
+	}
 	if (partner < 0) return;
 	particles.r[partner] = (particles.r[partner] + particles.r[index]) * 0.5;
 	particles.g[partner] = (particles.g[partner] + particles.g[index]) * 0.5;
@@ -205,6 +215,22 @@ function particlesCombine(index) {
 	particles.age[partner] = 0;
 	particlesQueueUnlink(partner);
 	particlesQueueAppend(partner);
+}
+
+// nearby partner without distance math: first same-cell or ring hit wins; chain order is not
+// distance but cells cap the walk, so a far survivor never steals the retiring color
+function particlesNearPartner(index, layer, anyLayer) {
+	const cx = particleCellX[index];
+	const cy = particleCellY[index];
+	for (let o = 0; o < particleRing.length; o += 2) {
+		const cellX = cx + particleRing[o];
+		const cellY = cy + particleRing[o + 1];
+		for (let j = particleHead[particlesHash(cellX, cellY)]; j >= 0; j = particleNext[j]) {
+			if (j === index || particleCellX[j] !== cellX || particleCellY[j] !== cellY) continue;
+			if (anyLayer || particles.gearId[j] === layer) return j;
+		}
+	}
+	return -1;
 }
 
 // lowering the limit always trims the oldest: the limit is a hard cap, recycle only decides who yields to new spawns
