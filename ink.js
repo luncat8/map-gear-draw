@@ -17,7 +17,7 @@ const ink = {
 	reframe: inkReframe, summarize: inkSummarize,
 	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface,
 	// exposed so the GPU compute backend can reuse the exact CPU lens/contact maps (parity by construction)
-	extent: inkExtent, lensMap: inkLensMap, rimMap: inkRimMap
+	extent: inkExtent, lensMap: inkLensMap, pairLens: inkPairLens, rimMap: inkRimMap
 };
 
 ink.lx = new Float32Array(ink.tex);
@@ -266,8 +266,8 @@ function inkStep(dt) {
 		for (let i = 0; i < ink.pairs.length; i++) {
 			const pair = ink.pairs[i];
 			if (pair.kind === 'rim') inkRim(pair);
-			else if (ink.redistMode === 'level') inkLevel(pair.fine, pair.coarse);
-			else if (ink.redistMode === 'swap') inkSwap(pair.fine, pair.coarse);
+			else if (ink.redistMode === 'level') inkLevel(pair.fine, pair.coarse, pair);
+			else if (ink.redistMode === 'swap') inkSwap(pair.fine, pair.coarse, pair);
 			else inkEmpty(pair.fine, pair.coarse, pair);
 		}
 	}
@@ -357,14 +357,15 @@ function inkRecolorSurface(surface, item, samples) {
 	surface.dirty = true;
 }
 
-function inkSwap(fine, coarse) {
+function inkSwap(fine, coarse, pair) {
 	const rate = ink.transferRate;
 	if (!(rate > 0)) return;
 	const fineSurface = ink.surfaces.get(fine);
 	const coarseSurface = ink.surfaces.get(coarse);
 	if ((!fineSurface || fineSurface.total === 0) && (!coarseSurface || coarseSurface.total === 0)) return;
-	const count = inkLensMap(fine, coarse);
-	if (count) inkSwapPairs(inkSurface(fine), inkSurface(coarse), ink.mapFine, ink.mapCoarse, count, rate);
+	const lens = pair ? inkPairLens(pair, false) : null;
+	const count = lens ? lens.count : inkLensMap(fine, coarse);
+	if (count) inkSwapPairs(inkSurface(fine), inkSurface(coarse), lens ? lens.mapFine : ink.mapFine, lens ? lens.mapCoarse : ink.mapCoarse, count, rate);
 }
 
 // a random subset of mapped texel pairs trade values: a permutation, so colors stay crisp instead of
@@ -390,6 +391,41 @@ function inkSwapPairs(fineBuffer, coarseBuffer, mapFine, mapCoarse, count, chanc
 	fineBuffer.total -= moved;
 	coarseBuffer.total += moved;
 	fineBuffer.dirty = coarseBuffer.dirty = true;
+}
+
+// caches the pair's lens map across substeps of the same frame (gears step once per frame) and
+// across frames whenever neither gear moved or changed silhouette
+function inkPairLens(pair, needUV) {
+	const fine = pair.fine, coarse = pair.coarse;
+	const rf = inkExtent(fine), rc = inkExtent(coarse);
+	if (pair.count !== undefined && (!needUV || pair.hasUV)
+		&& pair.fx === fine.x && pair.fy === fine.y && pair.fa === fine.angle && pair.rf === rf && pair.fMask === fine.mask
+		&& pair.cx === coarse.x && pair.cy === coarse.y && pair.ca === coarse.angle && pair.rc === rc && pair.cMask === coarse.mask) {
+		return pair;
+	}
+	const count = inkLensMap(fine, coarse);
+	pair.fx = fine.x; pair.fy = fine.y; pair.fa = fine.angle; pair.rf = rf; pair.fMask = fine.mask;
+	pair.cx = coarse.x; pair.cy = coarse.y; pair.ca = coarse.angle; pair.rc = rc; pair.cMask = coarse.mask;
+	pair.count = count;
+	pair.hasUV = Boolean(needUV);
+	if (!count) return pair;
+	if (!pair.mapFine || pair.mapFine.length < count) {
+		const cap = Math.max(count, (pair.mapFine ? pair.mapFine.length : 0) * 2);
+		pair.mapFine = new Int32Array(cap);
+		pair.mapCoarse = new Int32Array(cap);
+	}
+	pair.mapFine.set(ink.mapFine.subarray(0, count));
+	pair.mapCoarse.set(ink.mapCoarse.subarray(0, count));
+	if (needUV) {
+		if (!pair.mapU || pair.mapU.length < count) {
+			const cap = Math.max(count, (pair.mapU ? pair.mapU.length : 0) * 2);
+			pair.mapU = new Float32Array(cap);
+			pair.mapV = new Float32Array(cap);
+		}
+		pair.mapU.set(ink.mapU.subarray(0, count));
+		pair.mapV.set(ink.mapV.subarray(0, count));
+	}
+	return pair;
 }
 
 // fills ink.mapFine/mapCoarse with texel index pairs for the lens, walking the finer (smaller) gear
@@ -474,28 +510,28 @@ function inkEmpty(fine, coarse, pair) {
 		pair.source = null;
 		return;
 	}
-	const count = inkLensMap(fine, coarse);
-	if (!count) return;
+	const lens = inkPairLens(pair, true);
+	if (!lens.count) return;
 	const ratio = inkExtent(fine) / inkExtent(coarse);
 	const k = ratio * ratio;
-	if (pair.source === fine) inkMoveOut(sourceSurface, inkSurface(coarse), count, k);
-	else inkMoveIn(sourceSurface, inkSurface(fine), count, k);
+	if (pair.source === fine) inkMoveOut(sourceSurface, inkSurface(coarse), lens.mapFine, lens.mapU, lens.mapV, lens.count, k);
+	else inkMoveIn(sourceSurface, inkSurface(fine), lens.mapFine, lens.mapCoarse, lens.count, k);
 }
 
 // bilinear splat: nearest deposits leave hole/double speckle when the two grids are similar in scale.
-function inkMoveOut(source, receiver, count, k) {
+function inkMoveOut(source, receiver, mapFine, mapU, mapV, count, k) {
 	const from = source.data;
 	const to = receiver.data;
 	const last = ink.tex - 1;
 	let moved = 0;
 	for (let i = 0; i < count; i++) {
-		const f = ink.mapFine[i];
+		const f = mapFine[i];
 		const r = from[f], g = from[f + 1], b = from[f + 2];
 		if (r === 0 && g === 0 && b === 0) continue;
 		from[f] = from[f + 1] = from[f + 2] = 0;
 		moved += r + g + b;
-		const u = Math.min(last, Math.max(0, ink.mapU[i]));
-		const v = Math.min(last, Math.max(0, ink.mapV[i]));
+		const u = Math.min(last, Math.max(0, mapU[i]));
+		const v = Math.min(last, Math.max(0, mapV[i]));
 		const x0 = Math.min(last - 1, Math.floor(u));
 		const y0 = Math.min(last - 1, Math.floor(v));
 		const fx = u - x0;
@@ -521,20 +557,20 @@ function inkSplat(data, index, weight, r, g, b) {
 
 // coarse texels are shared by several fine texels: count the sharers first so each coarse value
 // splits exactly (area-weighted) and the total stays conserved.
-function inkMoveIn(source, receiver, count, k) {
+function inkMoveIn(source, receiver, mapFine, mapCoarse, count, k) {
 	const from = source.data;
 	const to = receiver.data;
 	const sharers = ink.sharers;
-	for (let i = 0; i < count; i++) sharers[ink.mapCoarse[i] / 3]++;
+	for (let i = 0; i < count; i++) sharers[mapCoarse[i] / 3]++;
 	let moved = 0;
 	for (let i = 0; i < count; i++) {
-		const f = ink.mapFine[i];
-		const c = ink.mapCoarse[i];
+		const f = mapFine[i];
+		const c = mapCoarse[i];
 		const share = 1 / (k * sharers[c / 3]);
 		for (let channel = 0; channel < 3; channel++) to[f + channel] += from[c + channel] * share;
 	}
 	for (let i = 0; i < count; i++) {
-		const c = ink.mapCoarse[i];
+		const c = mapCoarse[i];
 		if (sharers[c / 3] === 0) continue;
 		sharers[c / 3] = 0;
 		moved += from[c] + from[c + 1] + from[c + 2];
@@ -546,14 +582,17 @@ function inkMoveIn(source, receiver, count, k) {
 	source.dirty = receiver.dirty = true;
 }
 
-function inkLevel(fine, coarse) {
+function inkLevel(fine, coarse, pair) {
 	const rate = ink.transferRate;
 	if (!(rate > 0)) return;
 	const fineSurface = ink.surfaces.get(fine);
 	const coarseSurface = ink.surfaces.get(coarse);
 	if ((!fineSurface || fineSurface.total === 0) && (!coarseSurface || coarseSurface.total === 0)) return;
-	const count = inkLensMap(fine, coarse);
+	const lens = pair ? inkPairLens(pair, false) : null;
+	const count = lens ? lens.count : inkLensMap(fine, coarse);
 	if (!count) return;
+	const mapFine = lens ? lens.mapFine : ink.mapFine;
+	const mapCoarse = lens ? lens.mapCoarse : ink.mapCoarse;
 	const ratio = inkExtent(fine) / inkExtent(coarse);
 	const k = ratio * ratio;
 	const fineBuffer = inkSurface(fine);
@@ -562,8 +601,8 @@ function inkLevel(fine, coarse) {
 	const b = coarseBuffer.data;
 	let flux = 0;
 	for (let i = 0; i < count; i++) {
-		const f = ink.mapFine[i];
-		const c = ink.mapCoarse[i];
+		const f = mapFine[i];
+		const c = mapCoarse[i];
 		for (let channel = 0; channel < 3; channel++) {
 			const m = rate * (a[f + channel] - b[c + channel]);
 			a[f + channel] -= m;

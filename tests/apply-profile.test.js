@@ -145,3 +145,14 @@ test('random actions return counts for the tool hint', () => {
 	assert.ok(Number.isInteger(moved) && moved >= 0 && moved <= groups, 'moved group count is bounded');
 	gears.onProfileShift = null;
 });
+
+test('re-applying an unchanged profile skips mask re-rasterization', () => {
+	resetScene();
+	gears.configure('profile', 'teeth');
+	assert.equal(gears.applyProfile().applied, true);
+	const masksBefore = gears.items.map(item => item.mask);
+	const result = gears.applyProfile();
+	assert.deepEqual(result, {applied: true, moves: []});
+	assert.equal(gears.items.every((item, i) => item.mask === masksBefore[i]), true, 'mask typed arrays are reused');
+});
+

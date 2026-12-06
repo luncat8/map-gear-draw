@@ -401,7 +401,7 @@ async function checkLiving(browser, url, mobile) {
 	assert.equal(await page.evaluate(() => new Set(tools.sources.map(source => source.target)).size), batch);
 	await page.keyboard.press('Space');
 	assert.equal(await page.evaluate(() => tools.sources.length), batch * 2);
-	assert.equal(await page.locator('#tool-move').getAttribute('aria-pressed'), 'true');
+	assert.equal(await page.locator('#tool-remove-source').getAttribute('aria-pressed'), 'true');
 	await page.locator('#clear-sources').click();
 	assert.equal(await page.evaluate(() => tools.sources.length), 0);
 	// random action icons: one action each, active tool unchanged, no canvas paint

@@ -357,6 +357,74 @@ async function checkInkParity(browser, file) {
 	assert.ok(diff.mean < 1.0 && diff.over < 0.02, `ink parity (level, spun): ${JSON.stringify(diff)}`);
 }
 
+async function checkHdrBootAndPop(browser, file) {
+	const hdrInit = () => {
+		const orig = window.matchMedia.bind(window);
+		window.matchMedia = query => query === '(dynamic-range: high)'
+			? {matches: true, media: query, addEventListener() {}, removeEventListener() {}}
+			: orig(query);
+	};
+	const page = await browser.newPage({viewport: {width: 1000, height: 720}});
+	const errors = [];
+	page.on('pageerror', error => errors.push(error.message));
+	try {
+		await page.addInitScript(hdrInit);
+		await page.goto(file);
+		await page.waitForFunction(() => gpu.available && gpu.reason !== 'starting' && presets.selected === 'custom-2');
+		const boot = await page.evaluate(() => ({
+			selected: presets.selected,
+			selectValue: $('preset-select').value,
+			name: presets.find(presets.selected).name,
+			headroom: gpu.headroom,
+			sources: tools.sources.length,
+			toneMap: render.toneMap,
+			exposure: render.exposure
+		}));
+		assert.equal(boot.selected, 'custom-2', 'HDR display boots on custom-2');
+		assert.equal(boot.selectValue, 'custom-2', 'preset dropdown reflects custom-2');
+		assert.equal(boot.name, 'hdr #2', 'custom-2 resolves to hdr #2');
+		assert.ok(boot.headroom > 1, 'HDR headroom detected');
+		assert.equal(boot.sources, 19, 'hdr #2 composition living brushes loaded');
+		assert.equal(boot.toneMap, 'reinhard');
+		assert.equal(boot.exposure, 2.5);
+
+		// Switching to HDR pop flips to level mode on the live scene and steps on WebGPU cleanly
+		const pop = await page.evaluate(async () => {
+			sim.timeScale = 0;
+			presets.apply('hdr-pop');
+			sim.timeScale = 0;
+			tools.step(1 / 30);
+			const stepsBefore = gpu.inkGpuSteps;
+			await gpu.stepInk(1 / 30);
+			return {redist: ink.redistMode, available: gpu.available, gained: gpu.inkGpuSteps - stepsBefore};
+		});
+		assert.equal(pop.redist, 'level');
+		assert.equal(pop.available, true);
+		assert.ok(pop.gained >= 1, 'HDR pop executes ink compute on WebGPU');
+
+		// Share links must not be overwritten by HDR auto-preset
+		const shareUrl = await page.evaluate(() => {
+			presets.apply('base', 'all');
+			sim.timeScale = 0;
+			return share.url();
+		});
+		const restoredPage = await browser.newPage({viewport: {width: 1000, height: 720}});
+		try {
+			await restoredPage.addInitScript(hdrInit);
+			await restoredPage.goto(shareUrl);
+			await restoredPage.waitForFunction(() => gpu.available && gpu.reason !== 'starting');
+			await frames(restoredPage, 2);
+			assert.notEqual(await restoredPage.evaluate(() => presets.selected), 'custom-2', 'share link scene is preserved on HDR display');
+			assert.equal(await restoredPage.evaluate(() => tools.sources.length), 0);
+		} finally {
+			await restoredPage.close();
+		}
+		assert.deepEqual(errors, []);
+	} finally {
+		await page.close();
+	}
+}
+
 async function run() {
 	const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined, args: gpuArgs});
 	try {
@@ -364,10 +432,11 @@ async function run() {
 		const glass = await checkParity(browser, file, {glass: true, toneMap: 'hue'});
 		const opaque = await checkParity(browser, file, {glass: false, toneMap: 'reinhard'});
 		await checkParticlesAndHdr(browser, file);
+		await checkHdrBootAndPop(browser, file);
 		await checkSimParity(browser, file);
 		await checkInkParity(browser, file);
 		await checkFallback(browser, file);
-		console.log(`gpu_glass_mean=${glass.mean.toFixed(3)} gpu_glass_over=${glass.over.toFixed(5)} gpu_opaque_mean=${opaque.mean.toFixed(3)} gpu_opaque_over=${opaque.over.toFixed(5)} particles=pass ink=pass fallback=pass`);
+		console.log(`gpu_glass_mean=${glass.mean.toFixed(3)} gpu_glass_over=${glass.over.toFixed(5)} gpu_opaque_mean=${opaque.mean.toFixed(3)} gpu_opaque_over=${opaque.over.toFixed(5)} particles=pass hdr_boot=pass ink=pass fallback=pass`);
 	} finally { await browser.close(); }
 }
 

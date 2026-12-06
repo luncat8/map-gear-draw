@@ -11,7 +11,7 @@ const gpu = {
 	bodyPipeline: null, inkPipeline: null, particlePipeline: null, tonePipeline: null,
 	simPipelines: null,
 	group0BindGroup: null, toneBindGroup: null, simBindGroup: null, materialPass: null, tonePass: null,
-	submitList: [null], simSubmitList: [null],
+	submitList: [null], simSubmitList: [null], inkSubmitList: [null],
 	gearEntries: new Map(), gearFloat: null, particleFloat: null, globalsFloat: null,
 	gearCapacity: 0, frame: 0, materialActive: false, onChange: null,
 	simParamsBuffer: null, simParamU32: null, simParamF32: null,
@@ -20,12 +20,15 @@ const gpu = {
 	simHeadsBuffer: null, simNextBuffer: null, simDeltaBuffer: null, simReadBuffer: null,
 	simUp: null, simSeed: 0,
 	init: gpuInit, present: gpuPresent, status: gpuStatus, stepMaterial: gpuStepMaterial, stepInk: gpuStepInk,
-	inkEpoch: 0, inkPipelines: null, inkLayout: null, inkParamsBuffer: null,
+	inkEpoch: 0, inkPipelines: null, inkLayout: null, inkParamsBuffer: null, inkBatchBuffer: null,
 	inkBuffer: null, inkReadBuffer: null,
-	inkMapFineBuffer: null, inkMapCoarseBuffer: null, inkPairBuffer: null, inkBindGroup: null,
-	inkParamU32: null, inkParamF32: null,
+	inkMapFineBuffer: null, inkGroupBuffer: null, inkPairBuffer: null, inkBindGroup: null,
+	inkParamU32: null, inkParamF32: null, inkBatchU32: null, inkBatchStrideU32: 64, inkBatchOffsets: null,
 	inkCapacity: 0, inkMapCap: 0, inkPairCap: 0, inkGpuSteps: 0, inkCpuSteps: 0, inkReadAdhoc: null, inkReadItems: null,
-	inkUp: null, inkMapFineUp: null, inkMapCoarseUp: null, inkPairU32: null, inkPairF32: null
+	inkZero: null, inkMapFineUp: null, inkGroupUp: null, inkPairU32: null, inkPairF32: null,
+	inkSlotMap: null, inkReach: null, inkDenseOfGear: null, inkGearOfDense: null, inkGearLastBatch: null,
+	inkActiveIndex: null, inkActiveFSlot: null, inkActiveCSlot: null, inkPairBatch: null, inkBatchThreads: null,
+	inkCoarseSeen: null, inkCoarseList: null, inkCoarseCounts: null, inkCoarseOffsets: null, inkFrameState: null
 };
 
 // headroom = how far above SDR white the tone curves may reach; 4x matches common HDR displays
@@ -40,23 +43,37 @@ const gpuSimWorkgroup = 256;
 // contact deltas ride i32 atomics (f32 atomics are not core WebGPU); sub-pixel fixed point
 const gpuSimDeltaScale = 1024;
 
-// float32 -> float16 bit conversion (half) for rgba16float texture upload; ink values are
-// non-negative additive energy, so the standard routine without signed-edge tuning is enough.
+// exponent-indexed LUT for float32 -> float16 conversion so per-frame rgba16float texture uploads
+// convert directly from Uint32Array views without per-texel DataView/TypedArray scratch stores
 const gpuF32 = new ArrayBuffer(4);
 const gpuF32View = new Float32Array(gpuF32);
 const gpuU32View = new Uint32Array(gpuF32);
+const gpuHalfBase = new Uint16Array(512);
+const gpuHalfShift = new Uint8Array(512);
+const gpuHalfRound = new Uint32Array(512);
+for (let i = 0; i < 256; i++) {
+	for (const s of [0, 256]) {
+		const sign = s ? 0x8000 : 0;
+		if (i < 103) { gpuHalfBase[i | s] = sign; gpuHalfShift[i | s] = 24; }
+		else if (i < 113) {
+			const sh = 126 - i;
+			gpuHalfBase[i | s] = sign | (0x00800000 >>> sh);
+			gpuHalfShift[i | s] = sh;
+			gpuHalfRound[i | s] = 1 << (sh - 1);
+		} else if (i <= 142) {
+			gpuHalfBase[i | s] = sign | ((i - 112) << 10);
+			gpuHalfShift[i | s] = 13;
+			gpuHalfRound[i | s] = 0x1000;
+		} else {
+			gpuHalfBase[i | s] = sign | 0x7c00;
+			gpuHalfShift[i | s] = i === 255 ? 13 : 24;
+		}
+	}
+}
 function gpuToHalf(val) {
 	gpuF32View[0] = val;
-	const x = gpuU32View[0];
-	let bits = (x >> 16) & 0x8000;
-	let m = (x >> 12) & 0x07ff;
-	const e = (x >> 23) & 0xff;
-	if (e < 103) return bits;
-	if (e > 142) { bits |= 0x7c00; bits |= ((e === 255) ? 0 : 1) * (x & 0x007fffff); return bits; }
-	if (e < 113) { m |= 0x0800; bits |= (m >> (114 - e)) + ((m >> (113 - e)) & 1); return bits; }
-	bits |= ((e - 112) << 10) | (m >> 1);
-	bits += m & 1;
-	return bits;
+	const x = gpuU32View[0], e = x >>> 23;
+	return gpuHalfBase[e] + (((x & 0x007fffff) + gpuHalfRound[e]) >>> gpuHalfShift[e]);
 }
 
 // JS mirror of toneFrag (the WGSL is the shipped code, this is its test reference). At headroom 1
@@ -620,65 +637,63 @@ fn walls(@builtin(global_invocation_id) gid: vec3<u32>) {
 // lens maps are built CPU-side (geometry only, so they stay valid for the GPU copy) and uploaded.
 const gpuInkWGSL = `
 struct InkParams {
-\tfadeFactor: f32,
-\ttex: u32,
-\tstride: u32,
-\tpairCount: u32,
-\ttotalTexels: u32,
-\t_pad0: u32,
-\t_pad1: u32,
-\t_pad2: u32,
+	fadeFactor: f32,
+	tex: u32,
+	stride: u32,
+	totalTexels: u32,
+};
+struct InkBatch {
+	groupOffset: u32,
+	threadCount: u32,
+	_pad0: u32,
+	_pad1: u32,
 };
 struct InkPair {
-\tfineSlot: u32,
-\tcoarseSlot: u32,
-\tk: f32,
-\trate: f32,
-\tmode: u32,
-\tmapOffset: u32,
-\tcount: u32,
-\t_pad: u32,
+	fineSlot: u32,
+	coarseSlot: u32,
+	k: f32,
+	rate: f32,
 };
 @group(0) @binding(0) var<uniform> params: InkParams;
 @group(0) @binding(1) var<storage, read_write> ink: array<f32>;
 @group(0) @binding(2) var<storage, read> pairs: array<InkPair>;
-@group(0) @binding(3) var<storage, read> mapFine: array<u32>;
-@group(0) @binding(4) var<storage, read> mapCoarse: array<u32>;
+@group(0) @binding(3) var<storage, read> groups: array<vec2<u32>>;
+@group(0) @binding(4) var<storage, read> mapFine: array<u32>;
+@group(0) @binding(5) var<uniform> batch: InkBatch;
 
 @compute @workgroup_size(256)
 fn fadePass(@builtin(global_invocation_id) gid: vec3<u32>) {
-\tlet idx = gid.x;
-\tif (idx >= params.totalTexels) { return; }
-\tink[idx] = ink[idx] * params.fadeFactor;
+	let idx = gid.x;
+	if (idx >= params.totalTexels) { return; }
+	ink[idx] = ink[idx] * params.fadeFactor;
 }
 
-// sequential over pairs and texels in CPU order: several fine texels share one coarse texel, so a
-// deferred (Jacobi) coarse update overshoots and oscillates, and fixed-point quantization of the
-// deferred deltas biases the total when many transfers share one value. Direct f32 updates keep
-// the area-weighted total conserved and match inkLevel texel for texel; one thread owns the whole
-// loop, so shared coarse texels and cross-pair overlaps never race.
+// gear-disjoint batches run in DAG order, and inside each pair fine texels are grouped by their
+// destination coarse texel in CPU scan order: each (coarseTexel, channel) thread owns disjoint
+// fine and coarse slots, holds the coarse value in a register and matches inkLevel bit for bit.
 @compute @workgroup_size(256)
 fn transferPass(@builtin(global_invocation_id) gid: vec3<u32>) {
-\tif (gid.x != 0u) { return; }
-\tfor (var pi: u32 = 0u; pi < params.pairCount; pi = pi + 1u) {
-\t\tlet p = pairs[pi];
-\t\tif (p.mode != 0u) { continue; }
-\t\tlet stride = params.stride;
-\t\tlet fineBase = p.fineSlot * stride;
-\t\tlet coarseBase = p.coarseSlot * stride;
-\t\tlet rate = p.rate;
-\t\tlet k = p.k;
-\t\tlet base = p.mapOffset;
-\t\tfor (var j: u32 = 0u; j < p.count; j = j + 1u) {
-\t\t\tlet f = fineBase + mapFine[base + j];
-\t\t\tlet c = coarseBase + mapCoarse[base + j];
-\t\t\tfor (var ch: u32 = 0u; ch < 3u; ch = ch + 1u) {
-\t\t\t\tlet m = rate * (ink[f + ch] - ink[c + ch]);
-\t\t\t\tink[f + ch] = ink[f + ch] - m;
-\t\t\t\tink[c + ch] = ink[c + ch] + m * k;
-\t\t\t}
-\t\t}
-\t}
+	let tid = gid.x;
+	if (tid >= batch.threadCount) { return; }
+	let gIdx = batch.groupOffset + tid / 3u;
+	let ch = tid % 3u;
+	let g = groups[gIdx];
+	let end = groups[gIdx + 1u].y;
+	let p = pairs[g.x >> 16u];
+	let stride = params.stride;
+	let fineBase = p.fineSlot * stride + ch;
+	let coarseIdx = p.coarseSlot * stride + (g.x & 0xffffu) * 3u + ch;
+	let rate = p.rate;
+	let k = p.k;
+	var cVal = ink[coarseIdx];
+	for (var j: u32 = g.y; j < end; j = j + 1u) {
+		let fIdx = fineBase + mapFine[j];
+		let fVal = ink[fIdx];
+		let m = rate * (fVal - cVal);
+		ink[fIdx] = fVal - m;
+		cVal = cVal + m * k;
+	}
+	ink[coarseIdx] = cVal;
 }
 `;
 
@@ -1042,13 +1057,14 @@ async function gpuStepMaterial(dt) {
 			}
 		}
 		pass.end();
-		encoder.copyBufferToBuffer(gpu.simBuffer, 0, gpu.simReadBuffer, 0, count * gpuSimFloats * 4);
+		const copyBytes = count * gpuSimFloats * 4;
+		encoder.copyBufferToBuffer(gpu.simBuffer, 0, gpu.simReadBuffer, 0, copyBytes);
 		gpu.simSubmitList[0] = encoder.finish();
 		gpu.device.queue.submit(gpu.simSubmitList);
 		const epoch = particles.epoch;
-		await gpu.simReadBuffer.mapAsync(GPUMapMode.READ);
+		await gpu.simReadBuffer.mapAsync(GPUMapMode.READ, 0, copyBytes);
 		try {
-			if (epoch === particles.epoch) particles.sync(new Float32Array(gpu.simReadBuffer.getMappedRange()), count);
+			if (epoch === particles.epoch) particles.sync(new Float32Array(gpu.simReadBuffer.getMappedRange(0, copyBytes)), count);
 		} finally {
 			gpu.simReadBuffer.unmap();
 		}
@@ -1065,9 +1081,9 @@ function gpuCreateEntry() {
 	const inkTexture = device.createTexture({size: [tex, tex], format: 'rgba16float', usage});
 	const maskTexture = device.createTexture({size: [tex, tex], format: 'r16float', usage});
 	return {
-		inkTexture, inkHalf: new Uint16Array(tex * tex * 4),
+		inkTexture, inkHalf: new Uint16Array(tex * tex * 4), dataRef: null, dataBits: null,
 		maskTexture, maskHalf: new Uint16Array(tex * tex),
-		mask: null, inked: false, frame: 0,
+		mask: null, inked: false, hasInk: false, frame: 0,
 		inkBindGroup: device.createBindGroup({layout: gpu.textureLayout, entries: [{binding: 0, resource: inkTexture.createView()}]}),
 		maskBindGroup: device.createBindGroup({layout: gpu.textureLayout, entries: [{binding: 0, resource: maskTexture.createView()}]})
 	};
@@ -1076,20 +1092,38 @@ function gpuCreateEntry() {
 function gpuUploadMask(entry, mask) {
 	const tex = ink.tex;
 	const half = entry.maskHalf;
-	for (let i = 0, n = tex * tex; i < n; i++) half[i] = gpuToHalf(mask[i]);
+	const bits = new Uint32Array(mask.buffer, mask.byteOffset, mask.length);
+	for (let i = 0, n = tex * tex; i < n; i++) {
+		const x = bits[i], e = x >>> 23;
+		half[i] = gpuHalfBase[e] + (((x & 0x007fffff) + gpuHalfRound[e]) >>> gpuHalfShift[e]);
+	}
 	gpu.device.queue.writeTexture({texture: entry.maskTexture}, half, {bytesPerRow: tex * 2, rowsPerImage: tex}, {width: tex, height: tex});
 }
 
 function gpuUploadInk(entry, data) {
 	const tex = ink.tex;
 	const half = entry.inkHalf;
+	let nonZero = 0;
 	if (data) {
+		if (entry.dataRef !== data) {
+			entry.dataRef = data;
+			entry.dataBits = new Uint32Array(data.buffer, data.byteOffset, data.length);
+		}
+		const bits = entry.dataBits;
 		for (let i = 0, p = 0, n = tex * tex * 3; i < n; i += 3, p += 4) {
-			half[p] = gpuToHalf(data[i]);
-			half[p + 1] = gpuToHalf(data[i + 1]);
-			half[p + 2] = gpuToHalf(data[i + 2]);
+			const x0 = bits[i], e0 = x0 >>> 23;
+			const h0 = gpuHalfBase[e0] + (((x0 & 0x007fffff) + gpuHalfRound[e0]) >>> gpuHalfShift[e0]);
+			const x1 = bits[i + 1], e1 = x1 >>> 23;
+			const h1 = gpuHalfBase[e1] + (((x1 & 0x007fffff) + gpuHalfRound[e1]) >>> gpuHalfShift[e1]);
+			const x2 = bits[i + 2], e2 = x2 >>> 23;
+			const h2 = gpuHalfBase[e2] + (((x2 & 0x007fffff) + gpuHalfRound[e2]) >>> gpuHalfShift[e2]);
+			half[p] = h0; half[p + 1] = h1; half[p + 2] = h2;
+			nonZero |= h0 | h1 | h2;
 		}
 	} else half.fill(0);
+	const hadInk = entry.hasInk;
+	entry.hasInk = (nonZero & 0x7fff) !== 0;
+	if (!entry.hasInk && !hadInk) return;
 	gpu.device.queue.writeTexture({texture: entry.inkTexture}, half, {bytesPerRow: tex * 8, rowsPerImage: tex}, {width: tex, height: tex});
 }
 
@@ -1121,13 +1155,6 @@ function gpuPruneEntries() {
 	}
 }
 
-function gpuDrawGear(pass, pipeline, body, index) {
-	const entry = gpu.gearEntries.get(gears.items[index]);
-	pass.setPipeline(pipeline);
-	pass.setBindGroup(1, body ? entry.maskBindGroup : entry.inkBindGroup);
-	pass.draw(6, 1, 0, index);
-}
-
 // draw order mirrors render.draw: opaque ink interleaves body+ink per gear (later discs hide
 // earlier ink), glass and particle modes lay all bodies first and add the light on top
 function gpuDrawMaterial(pass) {
@@ -1137,14 +1164,35 @@ function gpuDrawMaterial(pass) {
 	pass.setBindGroup(0, gpu.group0BindGroup);
 	if (inkMode && !render.glass) {
 		for (let i = 0; i < n; i++) {
-			gpuDrawGear(pass, gpu.bodyPipeline, true, i);
-			gpuDrawGear(pass, gpu.inkPipeline, false, i);
+			const entry = gpu.gearEntries.get(gears.items[i]);
+			pass.setPipeline(gpu.bodyPipeline);
+			pass.setBindGroup(1, entry.maskBindGroup);
+			pass.draw(6, 1, 0, i);
+			if (entry.hasInk) {
+				pass.setPipeline(gpu.inkPipeline);
+				pass.setBindGroup(1, entry.inkBindGroup);
+				pass.draw(6, 1, 0, i);
+			}
 		}
 		return;
 	}
-	for (let i = 0; i < n; i++) gpuDrawGear(pass, gpu.bodyPipeline, true, i);
-	for (let i = 0; inkMode && i < n; i++) gpuDrawGear(pass, gpu.inkPipeline, false, i);
-	if (inkMode || particles.count === 0) return;
+	pass.setPipeline(gpu.bodyPipeline);
+	for (let i = 0; i < n; i++) {
+		const entry = gpu.gearEntries.get(gears.items[i]);
+		pass.setBindGroup(1, entry.maskBindGroup);
+		pass.draw(6, 1, 0, i);
+	}
+	if (inkMode) {
+		pass.setPipeline(gpu.inkPipeline);
+		for (let i = 0; i < n; i++) {
+			const entry = gpu.gearEntries.get(gears.items[i]);
+			if (!entry.hasInk) continue;
+			pass.setBindGroup(1, entry.inkBindGroup);
+			pass.draw(6, 1, 0, i);
+		}
+		return;
+	}
+	if (particles.count === 0) return;
 	pass.setPipeline(gpu.particlePipeline);
 	pass.draw(6, particles.count, 0, 0);
 }
@@ -1210,19 +1258,29 @@ async function gpuBuildInkPipelines(device) {
 			{binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}},
 			{binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
 			{binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
-			{binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}}
+			{binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'read-only-storage'}},
+			{binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'uniform', hasDynamicOffset: true, minBindingSize: 16}}
 		]});
 		const layout = device.createPipelineLayout({bindGroupLayouts: [gpu.inkLayout]});
-		gpu.inkParamsBuffer = device.createBuffer({size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+		gpu.inkParamsBuffer = device.createBuffer({size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
 		gpu.inkPipelines = {
 			fade: device.createComputePipeline({layout, compute: {module, entryPoint: 'fadePass'}}),
 			transfer: device.createComputePipeline({layout, compute: {module, entryPoint: 'transferPass'}})
 		};
-		gpu.inkParamU32 = new Uint32Array(8);
+		gpu.inkParamU32 = new Uint32Array(4);
 		gpu.inkParamF32 = new Float32Array(gpu.inkParamU32.buffer);
-		gpu.inkCapacity = 64;
-		gpu.inkMapCap = 64 * ink.tex * ink.tex;
-		gpu.inkPairCap = 64 * 64;
+		const align = Math.max(256, device.limits?.minUniformBufferOffsetAlignment || 256);
+		gpu.inkBatchStrideU32 = align >> 2;
+		gpu.inkCapacity = 0;
+		gpu.inkMapCap = 0;
+		gpu.inkPairCap = 0;
+		gpu.inkSlotMap = new Map();
+		gpu.inkCoarseSeen = new Int32Array(ink.tex * ink.tex).fill(-1);
+		gpu.inkCoarseList = new Uint32Array(ink.tex * ink.tex);
+		gpu.inkCoarseCounts = new Uint32Array(ink.tex * ink.tex);
+		gpu.inkCoarseOffsets = new Uint32Array(ink.tex * ink.tex);
+		gpu.inkZero = new Float32Array(ink.tex * ink.tex * 3);
+		gpu.inkFrameState = {pairCount: 0, batchCount: 0, dirtyCount: 0, totalTexels: 0, fadeFactor: 1};
 		const error = await device.popErrorScope();
 		if (error) { gpu.inkPipelines = null; return false; }
 		return true;
@@ -1232,126 +1290,236 @@ async function gpuBuildInkPipelines(device) {
 	}
 }
 
-// (re)allocate the ink storage and map buffers when the gear count grows; the bind group is tied to
-// the buffers, so it is rebuilt together. Called from the per-step upload the first time and on growth.
-function gpuEnsureInkBuffers(n) {
+// (re)allocate the ink storage and map buffers when the gear or pair count grows; the bind group is
+// tied to the buffers, so it is rebuilt together.
+function gpuEnsureInkBuffers(n, pairNeed = 64) {
 	const device = gpu.device;
 	const tex = ink.tex;
 	const stride = tex * tex * 3;
-	if (gpu.inkBuffer && n <= gpu.inkCapacity) return;
-	const cap = Math.max(gpu.inkCapacity * 2, n, 64);
-	const bytes = cap * stride * 4;
-	if (gpu.inkBuffer) { gpu.inkBuffer.destroy(); gpu.inkReadBuffer.destroy(); }
-	gpu.inkBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 'ink-storage'});
-	gpu.inkReadBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'ink-read'});
-	if (gpu.inkMapFineBuffer) { gpu.inkMapFineBuffer.destroy(); gpu.inkMapCoarseBuffer.destroy(); }
-	if (gpu.inkMapCap < cap * tex * tex) gpu.inkMapCap = cap * tex * tex;
-	const mapBytes = gpu.inkMapCap * 4;
-	gpu.inkMapFineBuffer = device.createBuffer({size: mapBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-map-fine'});
-	gpu.inkMapCoarseBuffer = device.createBuffer({size: mapBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-map-coarse'});
-	if (gpu.inkPairBuffer) gpu.inkPairBuffer.destroy();
-	if (gpu.inkPairCap < cap * cap) gpu.inkPairCap = cap * cap;
-	gpu.inkPairBuffer = device.createBuffer({size: gpu.inkPairCap * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-pairs'});
-	gpu.inkCapacity = cap;
-	gpu.inkUp = new Float32Array(cap * stride);
-	gpu.inkReadItems = new Array(cap);
-	gpu.inkMapFineUp = new Uint32Array(gpu.inkMapCap);
-	gpu.inkMapCoarseUp = new Uint32Array(gpu.inkMapCap);
-	gpu.inkPairU32 = new Uint32Array(gpu.inkPairCap * 8);
-	gpu.inkPairF32 = new Float32Array(gpu.inkPairU32.buffer);
+	const needGears = !gpu.inkBuffer || n > gpu.inkCapacity;
+	const needPairs = !gpu.inkPairBuffer || pairNeed > gpu.inkPairCap;
+	if (!needGears && !needPairs) return;
+	const cap = needGears ? Math.max(gpu.inkCapacity * 2, n, 32) : gpu.inkCapacity;
+	if (needGears) {
+		const bytes = cap * stride * 4;
+		if (gpu.inkBuffer) { gpu.inkBuffer.destroy(); gpu.inkReadBuffer.destroy(); }
+		gpu.inkBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: 'ink-storage'});
+		gpu.inkReadBuffer = device.createBuffer({size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'ink-read'});
+		if (gpu.inkMapFineBuffer) { gpu.inkMapFineBuffer.destroy(); gpu.inkGroupBuffer.destroy(); }
+		gpu.inkMapCap = Math.max(gpu.inkMapCap, cap * tex * tex);
+		gpu.inkMapFineBuffer = device.createBuffer({size: gpu.inkMapCap * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-map-fine'});
+		gpu.inkGroupBuffer = device.createBuffer({size: (gpu.inkMapCap + 1) * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-groups'});
+		gpu.inkCapacity = cap;
+		gpu.inkReadItems = new Array(cap);
+		gpu.inkReach = new Uint8Array(cap);
+		gpu.inkDenseOfGear = new Int32Array(cap);
+		gpu.inkGearOfDense = new Uint16Array(cap);
+		gpu.inkGearLastBatch = new Int32Array(cap);
+		gpu.inkMapFineUp = new Uint32Array(gpu.inkMapCap);
+		gpu.inkGroupUp = new Uint32Array((gpu.inkMapCap + 1) * 2);
+	}
+	const pairCap = needPairs ? Math.max(gpu.inkPairCap * 2, pairNeed, 64) : gpu.inkPairCap;
+	if (needPairs) {
+		if (gpu.inkPairBuffer) { gpu.inkPairBuffer.destroy(); gpu.inkBatchBuffer.destroy(); }
+		gpu.inkPairCap = pairCap;
+		gpu.inkPairBuffer = device.createBuffer({size: pairCap * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'ink-pairs'});
+		const alignBytes = gpu.inkBatchStrideU32 * 4;
+		gpu.inkBatchBuffer = device.createBuffer({size: pairCap * alignBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'ink-batches'});
+		gpu.inkPairU32 = new Uint32Array(pairCap * 4);
+		gpu.inkPairF32 = new Float32Array(gpu.inkPairU32.buffer);
+		gpu.inkBatchU32 = new Uint32Array(pairCap * gpu.inkBatchStrideU32);
+		gpu.inkBatchOffsets = Array.from({length: pairCap}, (_, i) => [i * alignBytes]);
+		gpu.inkActiveIndex = new Int32Array(pairCap);
+		gpu.inkActiveFSlot = new Int32Array(pairCap);
+		gpu.inkActiveCSlot = new Int32Array(pairCap);
+		gpu.inkPairBatch = new Int32Array(pairCap);
+		gpu.inkBatchThreads = new Uint32Array(pairCap);
+	}
 	gpu.inkBindGroup = device.createBindGroup({layout: gpu.inkLayout, entries: [
 		{binding: 0, resource: {buffer: gpu.inkParamsBuffer}},
 		{binding: 1, resource: {buffer: gpu.inkBuffer}},
 		{binding: 2, resource: {buffer: gpu.inkPairBuffer}},
-		{binding: 3, resource: {buffer: gpu.inkMapFineBuffer}},
-		{binding: 4, resource: {buffer: gpu.inkMapCoarseBuffer}}
+		{binding: 3, resource: {buffer: gpu.inkGroupBuffer}},
+		{binding: 4, resource: {buffer: gpu.inkMapFineBuffer}},
+		{binding: 5, resource: {buffer: gpu.inkBatchBuffer, size: 16}}
 	]});
 }
 
-// one fixed 1/30 substep on the device: snapshot the CPU ink into the GPU buffer (first substep only),
-// build every pair's lens map on the CPU, dispatch fade + level transfer, then read back
-// once after the whole frame so the CPU arrays stay the source of truth.
-function gpuInkBuildStep(first) {
+// builds the frame's lens maps and coarse-texel parallel batches once (gears step once per frame,
+// so all 1..4 substeps share identical geometry) and packs only touched gears into dense GPU slots
+// 0..dirtyCount-1 so both upload and mapAsync transfer only active material.
+function gpuInkBuildFrame(substeps) {
 	const device = gpu.device;
-	const n = gears.items.length;
+	const items = gears.items;
+	const n = items.length;
 	const tex = ink.tex;
 	const stride = tex * tex * 3;
-	gpuEnsureInkBuffers(n);
-	let pairCount = 0, mapLen = 0;
-	const pairs = gpu.inkPairU32, mF = gpu.inkMapFineUp, mC = gpu.inkMapCoarseUp;
-	for (const p of ink.pairs) {
-		if (p.kind === 'rim') continue; // contact-map transfers land in a later increment
-		const fine = p.fine, coarse = p.coarse;
-		const fSlot = gears.items.indexOf(fine);
-		const cSlot = gears.items.indexOf(coarse);
-		if (fSlot < 0 || cSlot < 0) continue;
-		const count = ink.lensMap(fine, coarse);
-		if (!count) continue;
-		if (mapLen + count > gpu.inkMapCap) return null; // scene too dense for the mapped buffers
-		for (let j = 0; j < count; j++) { mF[mapLen + j] = ink.mapFine[j]; mC[mapLen + j] = ink.mapCoarse[j]; }
-		const ratio = inkExtent(fine) / inkExtent(coarse);
-		const k = ratio * ratio;
-		const o = pairCount * 8;
-		pairs[o] = fSlot; pairs[o + 1] = cSlot;
-		gpu.inkPairF32[o + 2] = k; gpu.inkPairF32[o + 3] = ink.transferRate;
-		pairs[o + 4] = 0; pairs[o + 5] = mapLen; pairs[o + 6] = count; pairs[o + 7] = 0;
-		mapLen += count; pairCount++;
+	gpuEnsureInkBuffers(n, Math.max(1, ink.pairs.length));
+	const slotMap = gpu.inkSlotMap;
+	slotMap.clear();
+	const reach = gpu.inkReach;
+	for (let s = 0; s < n; s++) {
+		slotMap.set(items[s], s);
+		const surface = ink.surfaces.get(items[s]);
+		reach[s] = surface && surface.total > 0 ? 1 : 0;
 	}
-	if (first) {
-		const up = gpu.inkUp;
-		up.fill(0);
-		for (let s = 0; s < n; s++) {
-			const surface = ink.surfaces.get(gears.items[s]);
-			if (surface) up.set(surface.data, s * stride);
+	if (ink.transferRate > 0) {
+		for (let step = 0; step < substeps; step++) {
+			for (let i = 0; i < ink.pairs.length; i++) {
+				const p = ink.pairs[i];
+				if (p.kind === 'rim') continue;
+				const fSlot = slotMap.get(p.fine), cSlot = slotMap.get(p.coarse);
+				if (fSlot === undefined || cSlot === undefined || reach[fSlot] === reach[cSlot]) continue;
+				if (ink.pairLens(p, false).count > 0) reach[fSlot] = reach[cSlot] = 1;
+			}
 		}
-		device.queue.writeBuffer(gpu.inkBuffer, 0, up, 0, n * stride);
 	}
-	if (mapLen) {
-		device.queue.writeBuffer(gpu.inkMapFineBuffer, 0, mF, 0, mapLen);
-		device.queue.writeBuffer(gpu.inkMapCoarseBuffer, 0, mC, 0, mapLen);
-	}
-	if (pairCount) device.queue.writeBuffer(gpu.inkPairBuffer, 0, pairs, 0, pairCount * 8);
 	const fadeFactor = ink.fadeHalfLife > 0 ? Math.exp(-Math.LN2 / (30 * ink.fadeHalfLife)) : 1;
+	const denseOfGear = gpu.inkDenseOfGear;
+	denseOfGear.fill(-1, 0, n);
+	if (fadeFactor !== 1) {
+		for (let s = 0; s < n; s++) if (reach[s]) denseOfGear[s] = 0;
+	}
+	const lastBatch = gpu.inkGearLastBatch;
+	lastBatch.fill(-1, 0, n);
+	let activeCount = 0, batchCount = 0, totalMapLen = 0;
+	if (ink.transferRate > 0) {
+		for (let i = 0; i < ink.pairs.length; i++) {
+			const p = ink.pairs[i];
+			if (p.kind === 'rim') continue;
+			const fSlot = slotMap.get(p.fine), cSlot = slotMap.get(p.coarse);
+			if (fSlot === undefined || cSlot === undefined || (!reach[fSlot] && !reach[cSlot])) continue;
+			const lens = ink.pairLens(p, false);
+			if (!lens.count) continue;
+			if (totalMapLen + lens.count > gpu.inkMapCap) return null;
+			denseOfGear[fSlot] = denseOfGear[cSlot] = 0;
+			const b = Math.max(lastBatch[fSlot], lastBatch[cSlot]) + 1;
+			lastBatch[fSlot] = lastBatch[cSlot] = b;
+			if (b + 1 > batchCount) batchCount = b + 1;
+			gpu.inkActiveIndex[activeCount] = i;
+			gpu.inkActiveFSlot[activeCount] = fSlot;
+			gpu.inkActiveCSlot[activeCount] = cSlot;
+			gpu.inkPairBatch[activeCount] = b;
+			activeCount++;
+			totalMapLen += lens.count;
+		}
+	}
+	let dirtyCount = 0;
+	const gearOfDense = gpu.inkGearOfDense;
+	for (let s = 0; s < n; s++) {
+		if (denseOfGear[s] < 0) continue;
+		const d = dirtyCount++;
+		denseOfGear[s] = d;
+		gearOfDense[d] = s;
+		const surface = ink.surfaces.get(items[s]);
+		device.queue.writeBuffer(gpu.inkBuffer, d * stride * 4, surface ? surface.data : gpu.inkZero, 0, stride);
+	}
+	const state = gpu.inkFrameState;
+	state.pairCount = activeCount;
+	state.batchCount = batchCount;
+	state.dirtyCount = dirtyCount;
+	state.fadeFactor = fadeFactor;
+	state.totalTexels = dirtyCount * stride;
+	if (!dirtyCount) return state;
+	let pairCount = 0, groupCount = 0, mapLen = 0;
+	const pairs = gpu.inkPairU32, pairF32 = gpu.inkPairF32;
+	const groups = gpu.inkGroupUp, mF = gpu.inkMapFineUp;
+	const seen = gpu.inkCoarseSeen, cList = gpu.inkCoarseList, cCounts = gpu.inkCoarseCounts, cOffsets = gpu.inkCoarseOffsets;
+	const batchU32 = gpu.inkBatchU32, batchStride = gpu.inkBatchStrideU32;
+	for (let b = 0; b < batchCount; b++) {
+		const groupStart = groupCount;
+		for (let k = 0; k < activeCount; k++) {
+			if (gpu.inkPairBatch[k] !== b) continue;
+			const p = ink.pairs[gpu.inkActiveIndex[k]];
+			const lens = ink.pairLens(p, false);
+			const count = lens.count, mapFine = lens.mapFine, mapCoarse = lens.mapCoarse;
+			const pIdx = pairCount++;
+			const ratio = ink.extent(p.fine) / ink.extent(p.coarse);
+			const o = pIdx * 4;
+			pairs[o] = denseOfGear[gpu.inkActiveFSlot[k]];
+			pairs[o + 1] = denseOfGear[gpu.inkActiveCSlot[k]];
+			pairF32[o + 2] = ratio * ratio;
+			pairF32[o + 3] = ink.transferRate;
+			let unique = 0;
+			for (let j = 0; j < count; j++) {
+				const ct = (mapCoarse[j] / 3) | 0;
+				let u = seen[ct];
+				if (u < 0) { u = unique++; seen[ct] = u; cList[u] = ct; cCounts[u] = 1; }
+				else cCounts[u]++;
+			}
+			let run = mapLen;
+			const pTag = pIdx << 16;
+			for (let u = 0; u < unique; u++) {
+				cOffsets[u] = run;
+				const g = (groupCount + u) * 2;
+				groups[g] = pTag | cList[u];
+				groups[g + 1] = run;
+				run += cCounts[u];
+			}
+			for (let j = 0; j < count; j++) mF[cOffsets[seen[(mapCoarse[j] / 3) | 0]]++] = mapFine[j];
+			for (let u = 0; u < unique; u++) seen[cList[u]] = -1;
+			groupCount += unique;
+			mapLen = run;
+		}
+		const threads = (groupCount - groupStart) * 3;
+		batchU32[b * batchStride] = groupStart;
+		batchU32[b * batchStride + 1] = threads;
+		gpu.inkBatchThreads[b] = threads;
+	}
+	if (groupCount) {
+		groups[groupCount * 2] = 0;
+		groups[groupCount * 2 + 1] = mapLen;
+		device.queue.writeBuffer(gpu.inkMapFineBuffer, 0, mF, 0, mapLen);
+		device.queue.writeBuffer(gpu.inkGroupBuffer, 0, groups, 0, (groupCount + 1) * 2);
+		device.queue.writeBuffer(gpu.inkPairBuffer, 0, pairs, 0, pairCount * 4);
+		device.queue.writeBuffer(gpu.inkBatchBuffer, 0, batchU32, 0, batchCount * batchStride);
+	}
 	const pu = gpu.inkParamU32, pf = gpu.inkParamF32;
-	pf[0] = fadeFactor; pu[1] = tex; pu[2] = stride; pu[3] = pairCount; pu[4] = n * stride;
-	device.queue.writeBuffer(gpu.inkParamsBuffer, 0, pu, 0, 8);
-	return {pairCount, totalTexels: n * stride, fadeFactor};
+	pf[0] = fadeFactor; pu[1] = tex; pu[2] = stride; pu[3] = state.totalTexels;
+	device.queue.writeBuffer(gpu.inkParamsBuffer, 0, pu, 0, 4);
+	return state;
 }
 
-function gpuInkDispatch(step) {
-	if (step.pairCount === 0 && step.fadeFactor === 1) return false;
+function gpuInkRecord(state, substeps) {
+	if (state.totalTexels === 0) return null;
 	const wg = 256;
 	const encoder = gpu.device.createCommandEncoder();
 	const pass = encoder.beginComputePass();
-	pass.setBindGroup(0, gpu.inkBindGroup);
-	if (step.fadeFactor !== 1) {
-		pass.setPipeline(gpu.inkPipelines.fade);
-		pass.dispatchWorkgroups(Math.ceil(step.totalTexels / wg));
-	}
-	if (step.pairCount > 0) {
-		// the transfer loop is sequential by construction, so it runs on a single thread
-		pass.setPipeline(gpu.inkPipelines.transfer);
-		pass.dispatchWorkgroups(1);
+	for (let step = 0; step < substeps; step++) {
+		if (state.fadeFactor !== 1) {
+			pass.setBindGroup(0, gpu.inkBindGroup, gpu.inkBatchOffsets[0]);
+			pass.setPipeline(gpu.inkPipelines.fade);
+			pass.dispatchWorkgroups(Math.ceil(state.totalTexels / wg));
+		}
+		if (state.batchCount > 0) {
+			pass.setPipeline(gpu.inkPipelines.transfer);
+			for (let b = 0; b < state.batchCount; b++) {
+				const threads = gpu.inkBatchThreads[b];
+				if (!threads) continue;
+				pass.setBindGroup(0, gpu.inkBindGroup, gpu.inkBatchOffsets[b]);
+				pass.dispatchWorkgroups(Math.ceil(threads / wg));
+			}
+		}
 	}
 	pass.end();
-	gpu.device.queue.submit([encoder.finish()]);
-	return true;
+	return encoder;
 }
 
-async function gpuInkReadback() {
+async function gpuInkReadback(encoder, dirtyCount, gearOfDense, faded) {
 	const n = gears.items.length;
 	const stride = ink.tex * ink.tex * 3;
-	const bytes = n * stride * 4;
+	const count = dirtyCount === undefined ? n : dirtyCount;
+	const bytes = count * stride * 4;
 	const epoch = ink.epoch;
 	const items = gpu.inkReadItems;
 	for (let i = 0; i < n; i++) items[i] = gears.items[i];
-	const mapped = await gpuInkMapRead(gpu.inkBuffer, bytes, gpu.inkEpoch, false);
+	const mapped = await gpuInkMapRead(gpu.inkBuffer, bytes, gpu.inkEpoch, false, encoder);
 	if (!mapped) return;
 	try {
 		// UI edits can land while mapAsync yields; CPU material and slot identities take precedence.
 		if (epoch !== ink.epoch || n !== gears.items.length) return;
 		for (let i = 0; i < n; i++) if (items[i] !== gears.items[i]) return;
-		gpuInkApplyReadback(mapped, n, stride);
+		gpuInkApplyReadback(mapped, count, stride, gearOfDense, faded);
 	} finally {
 		if (gpu.inkReadAdhoc) { gpu.inkReadAdhoc.unmap(); gpu.inkReadAdhoc.destroy(); gpu.inkReadAdhoc = null; }
 		else gpu.inkReadBuffer.unmap();
@@ -1360,19 +1528,23 @@ async function gpuInkReadback() {
 
 let gpuInkMapBusy = false; // a previous staging map is still in flight; its buffer must not be resubmitted
 
-async function gpuInkMapRead(source, bytes, epoch, adhoc) {
+async function gpuInkMapRead(source, bytes, epoch, adhoc, encoder) {
 	// never submit a copy into a staging buffer whose previous mapAsync has not settled: on some
 	// implementations a device error wedges the map state and the resubmit is a validation error
 	// that takes the whole backend down. Skipping the readback keeps the last good frame instead.
-	if (gpuInkMapBusy) return null;
+	if (gpuInkMapBusy) {
+		if (encoder) { gpu.inkSubmitList[0] = encoder.finish(); gpu.device.queue.submit(gpu.inkSubmitList); }
+		return null;
+	}
 	const device = gpu.device;
 	const target = adhoc ? gpu.inkReadAdhoc : gpu.inkReadBuffer;
-	const encoder = device.createCommandEncoder();
-	encoder.copyBufferToBuffer(source, 0, target, 0, bytes);
-	device.queue.submit([encoder.finish()]);
+	const cmd = !adhoc && encoder ? encoder : device.createCommandEncoder();
+	cmd.copyBufferToBuffer(source, 0, target, 0, bytes);
+	gpu.inkSubmitList[0] = cmd.finish();
+	device.queue.submit(gpu.inkSubmitList);
 	gpuInkMapBusy = true;
 	try {
-		await target.mapAsync(GPUMapMode.READ);
+		await target.mapAsync(GPUMapMode.READ, 0, bytes);
 	} catch (err) {
 		gpuInkMapBusy = false;
 		if (adhoc) {
@@ -1383,7 +1555,7 @@ async function gpuInkMapRead(source, bytes, epoch, adhoc) {
 		if (epoch !== gpu.inkEpoch || gpu.device !== device) return null;
 		try { gpu.inkReadBuffer.unmap(); } catch (_) {} // clear a wedged map state if the impl allows it
 		gpu.inkReadAdhoc = device.createBuffer({size: gpu.inkReadBuffer.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'ink-read-adhoc'});
-		return gpuInkMapRead(source, bytes, epoch, true);
+		return gpuInkMapRead(source, bytes, epoch, true, null);
 	}
 	gpuInkMapBusy = false;
 	if (epoch !== gpu.inkEpoch) {
@@ -1393,19 +1565,25 @@ async function gpuInkMapRead(source, bytes, epoch, adhoc) {
 		if (adhoc) { gpu.inkReadAdhoc.destroy(); gpu.inkReadAdhoc = null; }
 		return null;
 	}
-	return new Float32Array(target.getMappedRange());
+	return new Float32Array(target.getMappedRange(0, bytes));
 }
 
-function gpuInkApplyReadback(mapped, n, stride) {
-	for (let s = 0; s < n; s++) {
+function gpuInkApplyReadback(mapped, count, stride, gearOfDense, faded) {
+	for (let d = 0; d < count; d++) {
+		const s = gearOfDense ? gearOfDense[d] : d;
 		const item = gears.items[s];
-		const region = mapped.subarray(s * stride, (s + 1) * stride);
+		const base = d * stride;
 		let total = 0;
-		for (let i = 0; i < stride; i++) total += region[i];
+		for (let i = 0; i < stride; i++) total += mapped[base + i];
 		if (total === 0 && !ink.surfaces.has(item)) continue;
 		let surface = ink.surfaces.get(item);
 		if (!surface) surface = ink.createSurface();
-		surface.data.set(region);
+		if (faded && total > 0 && total < 1e-4) {
+			surface.data.fill(0);
+			total = 0;
+		} else {
+			surface.data.set(mapped.subarray(base, base + stride));
+		}
 		surface.total = total;
 		surface.dirty = true;
 		ink.surfaces.set(item, surface);
@@ -1419,22 +1597,31 @@ async function gpuStepInk(dt) {
 	if (!(dt > 0)) return;
 	if (ink.pairsDirty) ink.rebuild();
 	for (const p of ink.pairs) if (p.kind === 'rim') { gpu.inkCpuSteps++; ink.step(dt); return; }
+	let hasInk = false;
+	for (const surface of ink.surfaces.values()) if (surface.total > 0) { hasInk = true; break; }
+	if (!hasInk) { ink.elapsed = 0; return; }
 	try {
 		if (!gpu.inkPipelines) {
 			const ok = await gpuBuildInkPipelines(gpu.device);
 			if (!ok) { gpu.inkCpuSteps++; ink.step(dt); return; }
 		}
 		ink.elapsed = Math.min(ink.elapsed + dt, 4 / 30);
-		let first = true, ran = false;
-		while (ink.elapsed >= 1 / 30) {
-			ink.elapsed -= 1 / 30;
-			if (ink.pairsDirty) ink.rebuild();
-			const step = gpuInkBuildStep(first);
-			if (!step) { gpu.inkCpuSteps++; ink.elapsed -= dt; ink.step(dt); return; }
-			if (gpuInkDispatch(step)) ran = true;
-			first = false;
+		let substeps = 0;
+		while (ink.elapsed >= 1 / 30) { ink.elapsed -= 1 / 30; substeps++; }
+		if (!substeps) return;
+		const state = gpuInkBuildFrame(substeps);
+		if (!state) {
+			gpu.inkCpuSteps++;
+			const rem = ink.elapsed + substeps / 30;
+			ink.elapsed = 0;
+			ink.step(rem);
+			return;
 		}
-		if (ran) { await gpuInkReadback(); gpu.inkGpuSteps++; }
+		const encoder = gpuInkRecord(state, substeps);
+		if (encoder) {
+			await gpuInkReadback(encoder, state.dirtyCount, gpu.inkGearOfDense, state.fadeFactor !== 1);
+			gpu.inkGpuSteps++;
+		}
 	} catch (err) {
 		gpuFallback('ink compute error: ' + (err && err.message || err));
 	}

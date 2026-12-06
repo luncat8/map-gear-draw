@@ -748,6 +748,15 @@ function gearApplyProfile() {
 			if (teeth < minTeeth || Math.abs(item.r - moduleSize * teeth / 2) > 1e-6) quantize = true;
 		} else if (item.teeth < minTeeth || Math.abs(item.r - moduleSize * item.teeth / 2) > 1e-6) quantize = true;
 	}
+	const tex = (typeof ink !== 'undefined' && ink.tex) || 160;
+	// settings-only presets (e.g. HDR pop) re-apply the current profile; skip mask rasterization when geometry already matches
+	if (target === gears.activeProfile && !gears.applyPending
+		&& (!toothed || (moduleSize === gears.activeModule && gears.toothAngle === gears.activeAngle && !quantize))
+		&& gears.items.every(item => item.mask && item.mask.length === tex * tex
+			&& (toothed ? Boolean(item.contour && item.teeth) : item.contour === null && item.outerR === item.r))
+		&& gearGroupsValid(false)) {
+		return {applied: true, moves: []};
+	}
 	const snapshot = gearGeometrySnapshot();
 	const oldExtents = new Map(snapshot.items.map(entry => [entry.item, entry.item.outerR ?? entry.item.r]));
 	const commit = () => {
@@ -756,7 +765,6 @@ function gearApplyProfile() {
 			gears.activeModule = moduleSize;
 			gears.activeAngle = gears.toothAngle;
 		}
-		for (const item of gears.items) gearAttachGeometry(item);
 	};
 	const reframe = () => {
 		for (const item of gears.items) {

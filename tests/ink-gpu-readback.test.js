@@ -162,3 +162,33 @@ test('readback releases staging even if material application throws', async () =
 	await assert.rejects(reading, /apply failed/);
 	assert.equal(f.staging.unmapped, 1);
 });
+
+test('dense active-slot readback maps ranged byte slice and leaves untouched gears clean', async () => {
+	const f = fixture();
+	const untouched = {x: 400, y: 0, r: 50, angle: 0};
+	f.context.gears.items.push(untouched);
+	f.gpu.inkCapacity = 4;
+	f.gpu.inkReadItems = new Array(4);
+	f.ink.fill(untouched, f.brush, true);
+	for (const s of f.ink.surfaces.values()) s.dirty = false;
+
+	const stride = f.ink.tex * f.ink.tex * 3;
+	let mapArgs = null, rangeArgs = null;
+	f.staging.mapAsync = (mode, offset, size) => { mapArgs = [mode, offset, size]; return f.pending.promise; };
+	f.staging.getMappedRange = (offset, size) => { rangeArgs = [offset, size]; return f.mapped.buffer.slice(offset, offset + size); };
+	// Dense slot 0 -> gear index 1 (tiny faded residue < 1e-4 snaps to 0); gears 0 and 2 untouched
+	f.mapped.fill(1e-9, 0, stride);
+	const gearOfDense = new Uint16Array([1]);
+	const reading = vm.runInContext('g => gpuInkReadback(null, 1, g, true)', f.context)(gearOfDense);
+	f.pending.resolve();
+	await reading;
+
+	assert.deepEqual(mapArgs, [1, 0, stride * 4], 'mapAsync requests only active dense slot bytes');
+	assert.deepEqual(rangeArgs, [0, stride * 4], 'getMappedRange reads only active dense slot bytes');
+	assert.equal(f.ink.surfaces.get(f.context.gears.items[0]).dirty, false, 'untouched gear 0 stays clean');
+	assert.equal(f.ink.surfaces.get(untouched).dirty, false, 'untouched gear 2 stays clean');
+	const fadedSurface = f.ink.surfaces.get(f.context.gears.items[1]);
+	assert.equal(fadedSurface.dirty, true);
+	assert.equal(fadedSurface.total, 0, 'sub-threshold faded residue snaps to zero');
+});
+

@@ -113,3 +113,107 @@ test('GPU ink fade matches the CPU step (exponential, no transfers)', () => {
 	assert.ok(Math.abs(sumArr(cpuA) - sumArr(gA)) < 1e-3, 'fade total matches');
 	assert.ok(maxDiff(cpuA, gA) < 1e-3, `fade pixel delta ${maxDiff(cpuA, gA).toExponential(2)}`);
 });
+
+test('coarse-grouped DAG-batched parallel transfer matches sequential inkLevel across multi-gear chains', () => {
+	ink.reset();
+	ink.redistMode = 'level';
+	ink.transferRate = 0.35;
+	ink.fadeHalfLife = 0;
+	ink.gearColor = false;
+	ink.fadeRandomHalfLife = 0;
+	const g0 = {x: 0, y: 0, r: 50, angle: 0.1};
+	const g1 = {x: 60, y: 0, r: 80, angle: 0.4};
+	const g2 = {x: 130, y: 15, r: 65, angle: -0.3};
+	const g3 = {x: 400, y: 0, r: 55, angle: 0.2};
+	const g4 = {x: 450, y: 10, r: 75, angle: -0.5};
+	const g5 = {x: 900, y: 0, r: 60, angle: 0};
+	gears.items = [g0, g1, g2, g3, g4, g5];
+	ink.fill(g0, {rgb: [2.5, 0.2, 0.1]});
+	ink.fill(g2, {rgb: [0.1, 1.8, 0.4]});
+	ink.fill(g3, {rgb: [0.3, 0.4, 3.0]});
+	ink.rebuild();
+
+	const gpuData = new Map();
+	for (const g of gears.items) {
+		const s = ink.surfaces.get(g);
+		if (s) gpuData.set(g, Float32Array.from(s.data));
+	}
+
+	// Build DAG batches and coarse-texel groups exactly as gpuInkBuildFrame + gpuInkWGSL execute
+	const lastBatch = new Map();
+	const batches = [];
+	for (const p of ink.pairs) {
+		if (p.kind === 'rim') continue;
+		const lens = ink.pairLens(p, false);
+		if (!lens.count) continue;
+		const b = Math.max(lastBatch.get(p.fine) ?? -1, lastBatch.get(p.coarse) ?? -1) + 1;
+		lastBatch.set(p.fine, b);
+		lastBatch.set(p.coarse, b);
+		if (!batches[b]) batches[b] = [];
+		const groups = new Map();
+		for (let i = 0; i < lens.count; i++) {
+			const ct = (lens.mapCoarse[i] / 3) | 0;
+			let list = groups.get(ct);
+			if (!list) { list = []; groups.set(ct, list); }
+			list.push(lens.mapFine[i]);
+		}
+		const ratio = ink.extent(p.fine) / ink.extent(p.coarse);
+		batches[b].push({p, groups, k: Math.fround(ratio * ratio), rate: Math.fround(ink.transferRate)});
+	}
+	assert.equal(batches.length, 2, '3-gear chain + disjoint pair pack into 2 parallel batches');
+
+	ink.step(4 / 30);
+
+	const f32 = Math.fround;
+	for (let step = 0; step < 4; step++) {
+		for (const batch of batches) {
+			for (const {p, groups, k, rate} of batch) {
+				if (!gpuData.has(p.fine)) gpuData.set(p.fine, new Float32Array(stride));
+				if (!gpuData.has(p.coarse)) gpuData.set(p.coarse, new Float32Array(stride));
+				const fine = gpuData.get(p.fine), coarse = gpuData.get(p.coarse);
+				for (const [ct, fines] of groups) {
+					for (let ch = 0; ch < 3; ch++) {
+						const cIdx = ct * 3 + ch;
+						let cVal = coarse[cIdx];
+						for (let j = 0; j < fines.length; j++) {
+							const fIdx = fines[j] + ch;
+							const fVal = fine[fIdx];
+							const m = f32(rate * f32(fVal - cVal));
+							fine[fIdx] = f32(fVal - m);
+							cVal = f32(cVal + f32(m * k));
+						}
+						coarse[cIdx] = cVal;
+					}
+				}
+			}
+		}
+	}
+
+	assert.equal(ink.surfaces.has(g5), false, 'isolated unpainted gear stays unallocated');
+	for (const g of [g0, g1, g2, g3, g4]) {
+		const cpuArr = ink.surfaces.get(g).data;
+		const gpuArr = gpuData.get(g);
+		assert.ok(maxDiff(cpuArr, gpuArr) < 1e-6, `gear delta ${maxDiff(cpuArr, gpuArr)}`);
+	}
+});
+
+test('pairLens reuses stationary lens maps and invalidates on pose or mask change', () => {
+	ink.reset();
+	const a = {x: 0, y: 0, r: 60, angle: 0, mask: null};
+	const b = {x: 70, y: 0, r: 90, angle: 0.4, mask: null};
+	gears.items = [a, b];
+	ink.rebuild();
+	const pair = ink.pairs[0];
+	const first = ink.pairLens(pair, false);
+	const firstCoarse0 = first.mapCoarse[0];
+	b.angle = 1.2;
+	const rotated = ink.pairLens(pair, false);
+	assert.equal(rotated, first, 'entry object is reused in place without reallocating');
+	assert.notEqual(rotated.mapCoarse[0], firstCoarse0, 'rotation recomputes cached lens indices');
+	const needUvEntry = ink.pairLens(pair, true);
+	assert.ok(needUvEntry.mapU && needUvEntry.mapU.length >= needUvEntry.count, 'UV upgrade populates UV arrays');
+	a.mask = new Float32Array(tex * tex);
+	const masked = ink.pairLens(pair, false);
+	assert.equal(masked.count, 0, 'zero mask invalidates cache and yields empty overlap');
+});
+
