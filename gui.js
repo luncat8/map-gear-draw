@@ -95,6 +95,15 @@ function guiBackendStatus() {
 	$('setting-headroom').disabled = !gpu.available || !gpu.extended;
 }
 
+// animate brushes edit the envelope with palette swatches; static brushes stamp their ink color,
+// so the panel swaps the envelope editor for the ink picker and the swatches switch roles
+function guiAnimateStatus() {
+	const animate = tools.editor().animate !== false;
+	$('brush-animate').checked = animate;
+	$('envelope-panel').hidden = !animate;
+	$('brush-color-row').hidden = animate;
+}
+
 function guiInit() {
 	$('force-cpu').checked = gpu.forceCPU === true;
 	$('force-cpu').addEventListener('change', event => {
@@ -173,7 +182,11 @@ function guiInit() {
 		tools.set('color', event.target.value);
 		brushEditor.refresh();
 	});
-	$('brush-animate').addEventListener('change', event => tools.set('animate', event.target.checked));
+	$('brush-animate').addEventListener('change', event => {
+		tools.set('animate', event.target.checked);
+		guiAnimateStatus();
+		brushEditor.refresh();
+	});
 	$('add-random-living').addEventListener('click', () => guiFeedback(`Added ${tools.addRandom()} sources (${tools.sources.length} total)`));
 	$('random-living-positions').addEventListener('click', () => guiFeedback(`Moved ${tools.randomizeSources()} sources`));
 	$('random-gear-positions').addEventListener('click', () => {
@@ -343,7 +356,7 @@ function guiToolStatus() {
 		input.previousElementSibling.value = input.value;
 	}
 	$('brush-color').value = editor.color;
-	$('brush-animate').checked = editor.animate !== false;
+	guiAnimateStatus();
 	brushEditor.refresh();
 	$('source-count').textContent = `${tools.sources.length} ${tools.sources.length === 1 ? 'source' : 'sources'}`;
 	$('auto-flow').setAttribute('aria-pressed', String(tools.autoFlow));
