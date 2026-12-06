@@ -295,6 +295,68 @@ async function checkFallback(browser, file) {
 	await page.close();
 }
 
+// ink parity: two overlapping discs, level mode, spun while the material steps on both backends; the
+// GPU readback must match the CPU arrays within tolerance and leveling must have actually exchanged ink
+async function checkInkParity(browser, file) {
+	const setup = () => {
+		sim.timeScale = 0;
+		gears.seed = 9003;
+		gears.profile = 'flat';
+		gears.toothModule = 6;
+		gears.countConnected = 0;
+		gears.countOverlapped = 2;
+		gears.countConcentric = 0;
+		gears.radiusAvg = 80;
+		gears.radiusSpread = 0.2;
+		gears.placement = 'dense';
+		gears.regenerate();
+		for (const item of gears.items) item.omega = 1.0;
+		ink.redistMode = 'level';
+		ink.transferRate = 0.6;
+		ink.fill(gears.items[0], {rgb: [1, 0.2, 0.05]}, true);
+		ink.fill(gears.items[1], {rgb: [0.05, 0.2, 1]}, true);
+		// regenerate while paused leaves the pairs of the boot scene behind (the app rebuilds them on
+		// the first unpaused frame); stepping here must do the same bookkeeping before transferring
+		ink.pairsDirty = true;
+	};
+	const stepInk = async steps => {
+		for (let i = 0; i < steps; i++) {
+			if (gpu.available) await gpu.stepInk(1 / 60);
+			else ink.step(1 / 60);
+		}
+		return {available: gpu.available};
+	};
+	const snapshot = () => {
+		const sum = item => { const s = ink.surfaces.get(item); if (!s) return 0; let t = 0; for (let i = 0; i < s.data.length; i++) t += s.data[i]; return t; };
+		const both = item => { const s = ink.surfaces.get(item); if (!s) return false; let r = 0, g = 0, b = 0; for (let i = 0; i < s.data.length; i += 3) { if (s.data[i] > 0.01) r++; if (s.data[i + 1] > 0.01) g++; if (s.data[i + 2] > 0.01) b++; } return r > 0 && g > 0 && b > 0; };
+		return {total: sum(gears.items[0]) + sum(gears.items[1]), bothA: both(gears.items[0]), bothB: both(gears.items[1]), available: gpu.available, reason: gpu.reason, gpuSteps: gpu.inkGpuSteps, cpuSteps: gpu.inkCpuSteps};
+	};
+	// the pages run one after the other so a constrained device never hosts two contexts at once
+	const runFixture = async forceCpu => {
+		const page = await browser.newPage({viewport: {width: 720, height: 560}});
+		try {
+			await page.goto(forceCpu ? file + '?forcecpu=1' : file);
+			await page.waitForFunction(() => gears.items.length > 0 && gpu.reason !== 'starting');
+			await page.evaluate(setup);
+			await page.evaluate(stepInk, 60);
+			const state = await page.evaluate(snapshot);
+			const shot = await stageShot(page);
+			return {state, shot};
+		} finally {
+			await page.close();
+		}
+	};
+	const {state: gpuState, shot: gpuShot} = await runFixture(false);
+	const {state: cpuState, shot: cpuShot} = await runFixture(true);
+	assert.equal(gpuState.available, true, `ink parity: GPU page uses the WebGPU ink path (reason: ${gpuState.reason})`);
+	assert.ok(gpuState.gpuSteps > 0, `ink parity: the device executed the ink compute (${gpuState.gpuSteps} gpu / ${gpuState.cpuSteps} cpu steps)`);
+	assert.ok(gpuState.bothA && gpuState.bothB, 'ink parity: leveling exchanged both colors onto each gear');
+	assert.ok(Math.abs(gpuState.total - cpuState.total) < 0.05, `ink parity: conserved totals agree (gpu=${gpuState.total.toFixed(4)} cpu=${cpuState.total.toFixed(4)})`);
+	const diff = await compare(browser, gpuShot, cpuShot);
+	console.log(`ink_parity_gpu_steps=${gpuState.gpuSteps} ink_parity_cpu_steps=${gpuState.cpuSteps} ink_parity_mean=${diff.mean.toFixed(3)} ink_parity_over=${diff.over.toFixed(5)}`);
+	assert.ok(diff.mean < 1.0 && diff.over < 0.02, `ink parity (level, spun): ${JSON.stringify(diff)}`);
+}
+
 async function run() {
 	const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined, args: gpuArgs});
 	try {
@@ -303,8 +365,9 @@ async function run() {
 		const opaque = await checkParity(browser, file, {glass: false, toneMap: 'reinhard'});
 		await checkParticlesAndHdr(browser, file);
 		await checkSimParity(browser, file);
+		await checkInkParity(browser, file);
 		await checkFallback(browser, file);
-		console.log(`gpu_glass_mean=${glass.mean.toFixed(3)} gpu_glass_over=${glass.over.toFixed(5)} gpu_opaque_mean=${opaque.mean.toFixed(3)} gpu_opaque_over=${opaque.over.toFixed(5)} particles=pass fallback=pass`);
+		console.log(`gpu_glass_mean=${glass.mean.toFixed(3)} gpu_glass_over=${glass.over.toFixed(5)} gpu_opaque_mean=${opaque.mean.toFixed(3)} gpu_opaque_over=${opaque.over.toFixed(5)} particles=pass ink=pass fallback=pass`);
 	} finally { await browser.close(); }
 }
 
