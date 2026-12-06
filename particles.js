@@ -99,13 +99,26 @@ function particlesCarrier(x, y, preferred, random) {
 	let chosen = -1;
 	let covered = 0;
 	for (let layer = gears.items.length - 1; layer >= 0; layer--) {
-		if (!particlesContains(gears.items[layer], x, y)) continue;
-		if (particles.layers === 'top' && particles.mode === 'free') return layer;
+		const item = gears.items[layer];
+		if (!particlesContains(item, x, y)) continue;
+		if (particles.layers === 'top' && particles.mode === 'free') {
+			// a disc fully inside the current pick is the visually inner gear and owns the point
+			if (chosen < 0 || particlesInner(item, gears.items[chosen])) chosen = layer;
+			continue;
+		}
 		if (!random && layer === preferred) return layer;
 		covered++;
 		if (chosen < 0 || random && Math.random() < 1 / covered) chosen = layer;
 	}
 	return chosen;
+}
+
+// a's whole pitch disc sits inside b's: the inner gear of a nested pair, whatever the stack order
+function particlesInner(a, b) {
+	const dx = a.x - b.x;
+	const dy = a.y - b.y;
+	const gap = b.r - a.r;
+	return gap > 0 && dx * dx + dy * dy <= gap * gap;
 }
 
 function particlesSpawn(x, y, layer, brush) {
@@ -347,7 +360,11 @@ function particlesGravityLayer(i) {
 	for (let layer = 0; layer < gears.items.length; layer++) {
 		if (layer === current) continue;
 		const target = gears.items[layer];
-		if (Math.hypot(target.x - item.x, target.y - item.y) >= target.r + item.r - particleDiameter) continue;
+		const distance = Math.hypot(target.x - item.x, target.y - item.y);
+		if (distance >= target.r + item.r - particleDiameter) continue;
+		// a non-coaxial gear fully inside another keeps its particles: they never drop through to the
+		// container; coaxial stacks keep their designed shared-interior exchange
+		if (distance > 1 && target.r >= distance + item.r) continue;
 		if (!particlesContains(target, x, y, particleRadius) || !particlesContains(target, x, y + particleDiameter, particleRadius)) continue;
 		const nextBottom = particlesBottom(target, x);
 		if (nextBottom <= bottom + particleRadius && !(blocked && chosen === current)) continue;

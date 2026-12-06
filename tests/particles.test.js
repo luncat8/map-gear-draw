@@ -63,6 +63,19 @@ test('top policy overrides targeted emissions and moves onto the visible coverin
 	assert.equal(p.gearId[1], 0, 'uncovered part of the bottom gear still carries material');
 });
 
+test('a gear fully inside another keeps its top-policy particles and its gravity floor', () => {
+	reset('free', [disc(40, 0, 30), disc(0, 0, 100)]);
+	p.friction = false;
+	spawn(40, 0, 0, brush);
+	p.step(1 / 60);
+	assert.equal(p.gearId[0], 0, 'the inner gear owns the point even below the container');
+	reset('gravity', [disc(0, 0, 100), disc(40, 0, 30)]);
+	spawn(40, 0, 1, brush);
+	advance(1.5);
+	assert.equal(p.gearId[0], 1, 'gravity never drops a nested carrier through to its container');
+	assert.ok(p.y[0] > 10 && p.y[0] < 40, 'the particle rests on the inner gear floor');
+});
+
 test('random exchange samples every overlapping layer, never a disconnected distant gear', () => {
 	reset('free', [disc(), disc(), disc(), disc(1000, 0)]);
 	p.layers = 'random';

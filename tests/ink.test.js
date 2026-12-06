@@ -170,6 +170,16 @@ test('pairs include only true overlaps, not concentric or rim contact', () => {
 	assert.equal(ink.pairs[0].fine, gears.items[2]);
 });
 
+test('a fully nested gear has no overlap lens with its container and keeps its ink', () => {
+	const [big, small] = layout({x: 0, y: 0, r: 100, angle: 0.3}, {x: 40, y: 0, r: 30, angle: 1.1});
+	ink.fill(small, brush);
+	const before = amount([big, small]);
+	for (let i = 0; i < 6; i++) ink.step(1 / 30);
+	assert.equal(ink.pairs.length, 0);
+	close(amount([big, small]), before, 'nested ink conserved');
+	assert.equal(ink.surfaces.get(big), undefined, 'nothing drains into the container');
+});
+
 test('empty-gear rule drains the full side through the lens, then holds', () => {
 	const [a, b] = layout({x: 0, y: 0, r: 100, angle: 0.3}, {x: 120, y: 0, r: 100, angle: 1.1});
 	ink.paint(a, 60, 0, {...brush, size: 40});

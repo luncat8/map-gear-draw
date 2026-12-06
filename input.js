@@ -63,20 +63,33 @@ function inputLocate(event) {
 }
 
 function inputHitGear(wx, wy) {
+	let hit = null;
 	for (let i = gears.items.length - 1; i >= 0; i--) {
 		const item = gears.items[i];
 		const dx = wx - item.x;
 		const dy = wy - item.y;
+		let inside;
 		if (!item.contour || typeof particles !== 'undefined' && particles.mode === 'gravity') {
-			if (dx * dx + dy * dy <= item.r * item.r) return item;
-			continue;
+			inside = dx * dx + dy * dy <= item.r * item.r;
+		} else {
+			if (dx * dx + dy * dy > item.outerR * item.outerR) continue;
+			const cosine = Math.cos(item.angle);
+			const sine = Math.sin(item.angle);
+			inside = gears.containsLocal(item, dx * cosine + dy * sine, -dx * sine + dy * cosine);
 		}
-		if (dx * dx + dy * dy > item.outerR * item.outerR) continue;
-		const cosine = Math.cos(item.angle);
-		const sine = Math.sin(item.angle);
-		if (gears.containsLocal(item, dx * cosine + dy * sine, -dx * sine + dy * cosine)) return item;
+		if (!inside) continue;
+		// a disc fully inside the current pick is the visually inner gear of a nested pair and wins
+		if (!hit || inputInner(item, hit)) hit = item;
 	}
-	return null;
+	return hit;
+}
+
+// a's whole pitch disc sits inside b's: stack order alone would hide a nested inner gear from picking
+function inputInner(a, b) {
+	const dx = a.x - b.x;
+	const dy = a.y - b.y;
+	const gap = b.r - a.r;
+	return gap > 0 && dx * dx + dy * dy <= gap * gap;
 }
 
 // a selection change reopens the draw gate and breaks the stroke so the next

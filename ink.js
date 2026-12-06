@@ -240,6 +240,8 @@ function inkRebuild() {
 				continue;
 			}
 			if (distance >= ea + eb) continue;
+			// a disc fully inside another has no overlap lens with its container: nested layers keep their ink
+			if (distance + Math.min(ea, eb) <= Math.max(ea, eb)) continue;
 			ink.pairs.push(ea <= eb ? {source: null, receiver: null, fine: a, coarse: b} : {source: null, receiver: null, fine: b, coarse: a});
 		}
 	}

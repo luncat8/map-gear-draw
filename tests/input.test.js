@@ -158,3 +158,16 @@ test('visible-contour hit-testing selects tooth tips and ignores tooth gaps', ()
 	realGears.profile = 'flat';
 	realGears.regenerate();
 });
+
+test('a gear fully inside another wins the hit regardless of stack order', () => {
+	reset();
+	const inner = {id: 2, x: 125, y: 100, r: 20};
+	gears.items = [inner, gear];
+	assert.equal(input.hitGear(125, 100), inner);
+	assert.equal(input.hitGear(140, 100), inner, 'a point both discs cover still picks the inner gear');
+	assert.equal(input.hitGear(95, 100), gear, 'a point only the container covers picks the container');
+	const outer = {id: 3, x: 160, y: 100, r: 50};
+	gears.items = [outer, gear];
+	assert.equal(input.hitGear(130, 100), gear, 'partial overlaps keep topmost picking');
+	gears.items = [gear];
+});
