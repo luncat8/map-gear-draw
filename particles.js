@@ -14,6 +14,7 @@ const particles = {
 	r: new Float32Array(particleCap), g: new Float32Array(particleCap), b: new Float32Array(particleCap),
 	gearId: new Int32Array(particleCap), age: new Float64Array(particleCap), cooldown: new Float32Array(particleCap),
 	reset: particlesReset, setMode: particlesSetMode, paint: particlesPaint, fill: particlesFill,
+	clearGear: particlesClearGear,
 	setLimit: particlesSetLimit, calibrate: particlesCalibrate,
 	summarize: particlesSummarize, step: particlesStep, preStep: particlesPreStep,
 	sync: particlesSync, draw: particlesDraw, contains: particlesContains
@@ -51,6 +52,19 @@ function particlesSetMode(mode) {
 	if (particles.mode === mode) return;
 	particles.mode = mode;
 	particlesReset();
+}
+
+// drops every particle a single gear carries; returns how many were removed
+function particlesClearGear(item) {
+	const layer = gears.items.indexOf(item);
+	if (layer < 0 || !particles.count) return 0;
+	let removed = 0;
+	for (let i = particles.count - 1; i >= 0; i--) {
+		if (particles.gearId[i] !== layer) continue;
+		particlesRemove(i);
+		removed++;
+	}
+	return removed;
 }
 
 function particlesContains(item, x, y, inset = 0) {

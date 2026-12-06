@@ -71,7 +71,7 @@ test('all built-in presets validate, phase-align toothed trains and place Living
 		}
 		for (const source of tools.sources) {
 			if (!source.target) {
-				assert.ok(['custom-1', 'custom-2'].includes(entry.id), 'only Custom #1 and hdr #2 have world-space Living brushes');
+				assert.ok(['custom-1', 'custom-2', 'custom-3'].includes(entry.id), 'only Custom #1, hdr #2 and HDR 3 have world-space Living brushes');
 				continue;
 			}
 			assert.ok(Math.hypot(source.x - source.target.x, source.y - source.target.y) <= source.target.r, `${entry.id} Living brush sits inside target gear`);

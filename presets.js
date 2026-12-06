@@ -101,6 +101,30 @@ const presetHdr2Gears = presetGearRows([
 	[16, 246.40869, -51.756928, 88, 1.782612, 0.833627, 0, 7, 0, 1, 1, null]
 ]);
 
+const presetHdr3Gears = presetGearRows([
+	[1, 0, 0, 72.196139, 1.812284, -0.232241, 0, 0, 0, -0.420569, -1, null],
+	[13, 0, 0, 34.538959, 0.942717, -0.232241, 1, 0, 1, 0.7426, 1, 'concentric'],
+	[14, 0, 0, 14.949414, -2.733296, -0.232241, 13, 0, 2, 0.399448, 1, 'concentric'],
+	[2, -4.193615, -161.940424, 82.118574, -2.553901, 0.608798, 0, 1, 0, 0.92428, 1, null],
+	[3, -116.335292, -74.188316, 60.275907, 1.623196, -0.829414, 2, 1, 0, 0.296113, 1, 'connected'],
+	[12, -116.335292, -74.188316, 22.186539, 1.28905, -0.829414, 3, 1, 1, -0.987606, -1, 'concentric'],
+	[4, 13.566557, 121.890325, 50.44685, -1.662216, 0.332367, 1, 0, 0, 0.755928, -1, 'connected'],
+	[5, 100.310094, -67.118592, 48.497773, -2.697317, 0.345725, 1, 0, 0, -0.967061, 1, 'connected'],
+	[6, 120.139654, 27.828363, 48.497773, -2.279655, -0.345725, 5, 0, 0, -0.011034, 1, 'connected'],
+	[7, 341.026356, -64.108231, 95.206482, 1.028925, -0.354361, 0, 2, 0, 0.015575, -1, null],
+	[15, 341.026356, -64.108231, 54.474373, 1.371725, -0.354361, 7, 2, 1, -0.374134, 1, 'concentric'],
+	[16, 341.026356, -64.108231, 20.05126, 1.57487, -0.354361, 15, 2, 2, 0.070902, 1, 'concentric'],
+	[8, 224.11566, -51.932284, 48.008419, 0.579339, 0.411718, 19, 5, 0, 1, 1, 'connected'],
+	[9, -83.928278, 95.923115, 50.44685, 0.349769, -0.332367, 4, 0, 0, 0.903146, 1, 'connected'],
+	[11, -83.928278, 95.923115, 19.975117, 2.360058, -0.332367, 9, 0, 1, 0.381795, 1, 'concentric'],
+	[10, 110.56039, 149.670448, 50.44685, -2.847048, -0.332367, 4, 0, 0, -0.918489, -1, 'connected'],
+	[17, 30.604373, -234.269711, 46.293558, -2.012363, 0.286894, 0, 3, 0, -0.225378, 1, null],
+	[18, -195.182488, -54.156484, 78.968349, 0.206577, -0.496658, 0, 4, 0, 0.523779, -1, null],
+	[19, 155.489375, 20.553502, 51.810197, -1.885594, -0.381507, 0, 5, 0, 0.112525, -1, null],
+	[20, 10.139569, 166.705513, 57.855697, -2.707725, 0.3854, 0, 6, 0, 0.126428, 1, null],
+	[21, -21.532036, -245.08539, 53.431991, 0.089706, 0.442128, 0, 7, 0, 0.329027, 1, null]
+]);
+
 const presetBuiltins = [
 	presetBase,
 	{
@@ -224,6 +248,35 @@ const presetBuiltins = [
 				{size: 44, flow: 0.025, falloff: 'flat', animate: true, color: '#3d9aff', timeline: {segments: [{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1}, {duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}]}},
 				{size: 46, flow: 0.02, falloff: 'cone', animate: true, color: '#ff5a3d', timeline: {segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]}},
 				{size: 45, flow: 0.02, falloff: 'cone', animate: true, color: '#ffd23d', timeline: {segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]}},
+				{size: 45, flow: 0.025, falloff: 'flat', animate: true, color: '#c93dff', timeline: {segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]}},
+				{size: 48, flow: 0.02, falloff: 'cone', animate: true, color: '#ff3d9a', timeline: {segments: [{duration: 350, sizeStart: 15, sizeEnd: 75, color: 5}, {duration: 250, sizeStart: 75, sizeEnd: 30, color: 5}, {duration: 300, sizeStart: 30, sizeEnd: 60, color: 5}]}}
+			]}}
+	},
+	{
+		id: 'custom-3', name: 'HDR 3', builtin: true,
+		composition: {seed: 27654, grouping: 0.6, countConnected: 7, countConcentric: 6, countOverlapped: 5, radiusAvg: 96, radiusSpread: 0.5,
+			gears: {profile: 'flat', toothModule: 6, toothAngle: 20, items: presetHdr3Gears,
+				drivers: [1, 2, 7, 17, 18, 19, 20, 21], actual: {connected: 7, overlapped: 5, concentric: 6}},
+			camera: {x: 24.630024, y: -96.470879, scale: 1.143557},
+			living: [
+				presetLiving(4, 36, 10, 1),
+				presetLiving(1, 38, -152, 2),
+				presetLiving(2, -84, -64, 3),
+				presetLiving(3, 313.04181, -49.386791, null, {color: '#00c4f5'}),
+				presetLiving(3, 304.118671, -33.213633, null, {color: '#09f630'}),
+				presetLiving(3, 299.657101, -9.232814, null, {color: '#ffd23d'}),
+				presetLiving(3, 276.79161, -3.098187, null, {animate: true, color: '#ffd23d', timeline: {segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 4}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 5}]}}),
+				presetLiving(3, 348.176468, 10.844164, null, {flow: 0.4})
+			]},
+		settings: {
+			ink: {redistMode: 'swap', brushCap: false, paintCeiling: 4},
+			render: {toneMap: 'reinhard', exposure: 2.5},
+			sim: {timeScale: 8},
+			tools: {active: 'move', slot: 3, slots: [
+				{size: 40, flow: 0.02, falloff: 'cone', animate: true, color: '#3dff9a', timeline: {segments: [{duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}, {duration: 400, sizeStart: 40, sizeEnd: 40, color: 0}]}},
+				{size: 44, flow: 0.025, falloff: 'flat', animate: true, color: '#3d9aff', timeline: {segments: [{duration: 806, sizeStart: 40, sizeEnd: 40, color: 1}, {duration: 1474, sizeStart: 40, sizeEnd: 44, color: null}]}},
+				{size: 46, flow: 0.02, falloff: 'cone', animate: true, color: '#ff5a3d', timeline: {segments: [{duration: 400, sizeStart: 12, sizeEnd: 46, color: 2}, {duration: 400, sizeStart: 46, sizeEnd: 80, color: 2}]}},
+				{size: 19, flow: 0.02, falloff: 'cone', animate: false, color: '#474747', timeline: {segments: [{duration: 450, sizeStart: 15, sizeEnd: 75, color: 3}, {duration: 450, sizeStart: 75, sizeEnd: 15, color: 3}]}},
 				{size: 45, flow: 0.025, falloff: 'flat', animate: true, color: '#c93dff', timeline: {segments: [{duration: 350, sizeStart: 80, sizeEnd: 45, color: 4}, {duration: 350, sizeStart: 45, sizeEnd: 10, color: 4}]}},
 				{size: 48, flow: 0.02, falloff: 'cone', animate: true, color: '#ff3d9a', timeline: {segments: [{duration: 350, sizeStart: 15, sizeEnd: 75, color: 5}, {duration: 250, sizeStart: 75, sizeEnd: 30, color: 5}, {duration: 300, sizeStart: 30, sizeEnd: 60, color: 5}]}}
 			]}}

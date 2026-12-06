@@ -13,6 +13,7 @@ const ink = {
 	lx: null, mapFine: null, mapCoarse: null, mapU: null, mapV: null, sharers: null,
 	reframeScratch: null, rimFine: null, rimCoarse: null, rimMaskA: null, rimMaskB: null,
 	reset: inkReset, paint: inkPaint, fill: inkFill, image: inkImage, step: inkStep, rebuild: inkRebuild,
+	clearGear: inkClearGear,
 	reframe: inkReframe, summarize: inkSummarize,
 	createSurface: inkCreateSurface, paintSurface: inkPaintSurface, surfaceImage: inkSurfaceImage, fadeSurface: inkFadeSurface
 };
@@ -35,6 +36,15 @@ function inkReset() {
 	ink.pairs.length = 0;
 	ink.pairsDirty = true;
 	ink.elapsed = 0;
+}
+
+// empties one gear's material in place so rim pairs and the surface map stay valid
+function inkClearGear(item) {
+	const surface = ink.surfaces.get(item);
+	if (!surface) return;
+	surface.data.fill(0);
+	surface.total = 0;
+	surface.dirty = true;
 }
 
 function inkCreateSurface() {

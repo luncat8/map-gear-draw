@@ -137,6 +137,9 @@ function inputStamp(now) {
 	if (tool === 'fill') {
 		tools.fillGear(input.selected);
 		input.stamped = true;
+	} else if (tool === 'erase') {
+		tools.clearGear(input.selected);
+		input.stamped = true;
 	} else if (tool === 'living') {
 		tools.placeSource(input.worldX, input.worldY);
 		input.stamped = true;

@@ -164,7 +164,7 @@ function guiInit() {
 	});
 	$('fit-view').addEventListener('click', camera.fit);
 	tools.onChange = guiToolStatus;
-	for (const name of ['move', 'move-group', 'brush', 'living', 'fill']) {
+	for (const name of ['move', 'move-group', 'brush', 'living', 'fill', 'erase']) {
 		$(`tool-${name}`).addEventListener('click', () => {
 			tools.select(name);
 		});
@@ -322,12 +322,13 @@ function guiSyncLive() {
 }
 
 function guiToolStatus() {
-	for (const name of ['move', 'move-group', 'brush', 'living', 'fill']) {
+	for (const name of ['move', 'move-group', 'brush', 'living', 'fill', 'erase']) {
 		$(`tool-${name}`).setAttribute('aria-pressed', String(tools.active === name));
 	}
 	const hints = {
 		brush: 'Click or drag on a gear to paint.',
 		fill: 'Click a gear to fill it with color.',
+		erase: 'Click or drag over gears to erase their material and color.',
 		living: 'Click a gear to place a Living brush; it paints while motion runs.',
 		move: 'Drag a gear to reposition it alone (snaps to rim contact and to axes); pull far to unattach. Drag a Living marker to move it.',
 		'move-group': 'Drag a gear to move its whole connected group with Living brushes (snaps to contact and attaches on drop).'

@@ -42,11 +42,15 @@
 				<button id="random-living-positions" class="tool-icon" type="button" title="Random Living positions" aria-label="Random Living positions">⌖</button>
 				<button id="random-gear-positions" class="tool-icon" type="button" title="Random gear positions" aria-label="Random gear positions">⇄</button>
 				<button id="random-speeds" class="tool-icon" type="button" title="Random rotation speeds" aria-label="Random rotation speeds">↻</button></span>
-				<span class="tool-cluster"><button id="tool-brush" class="tool-button" type="button" aria-pressed="true">✎ Brush</button></span>
-				<span class="tool-cluster"><button id="tool-living" class="tool-button" type="button" aria-pressed="false">✳ Living</button>
-				<button id="add-random-living" class="tool-icon" type="button" title="Add sources to half of the gears without replacing existing sources" aria-label="Add random Living sources">＋</button></span>
-				<span class="tool-cluster"><button id="tool-fill" class="tool-button" type="button" aria-pressed="false">◉ Fill</button>
-				<button id="random-fill" class="tool-icon" type="button" title="Fill half of the gears with random palette colors" aria-label="Random palette fill">◫</button></span>
+				<span class="tool-cluster tool-stack"><button id="tool-brush" class="tool-button" type="button" aria-pressed="true">✎ Brush</button>
+				<button id="clear-ink" class="tool-icon tool-clean" type="button" title="Living sources continue painting while motion is running" aria-label="Clear material">⊘</button></span>
+				<span class="tool-cluster tool-stack double"><button id="tool-living" class="tool-button" type="button" aria-pressed="false">✳ Living</button>
+				<button id="add-random-living" class="tool-icon" type="button" title="Add sources to half of the gears without replacing existing sources" aria-label="Add random Living sources">＋</button>
+				<button id="remove-source" class="tool-icon tool-clean" type="button" title="Remove selected Living source" aria-label="Remove selected source" disabled>x</button>
+				<button id="clear-sources" class="tool-icon tool-clean" type="button" title="Remove all Living sources" aria-label="Remove all sources" disabled>xx</button></span>
+				<span class="tool-cluster tool-stack double"><button id="tool-fill" class="tool-button" type="button" aria-pressed="false">◉ Fill</button>
+				<button id="random-fill" class="tool-icon" type="button" title="Fill half of the gears with random palette colors" aria-label="Random palette fill">◫</button>
+				<button id="tool-erase" class="tool-button tool-clean" type="button" aria-pressed="false" title="Erase a gear's material and color; click one or more gears">⌫</button></span>
 			</div>
 		</section>
 		<aside class="panel" aria-label="Settings">
@@ -115,8 +119,6 @@
 				<div class="plot-readout" id="plot-readout" role="status"></div>
 				<div class="plot-phase" id="plot-phase" role="status"></div>
 				</details>
-				<div class="source-actions"><button id="remove-source" type="button" disabled>Remove selected</button><button id="clear-sources" type="button" disabled>Remove all sources</button></div>
-				<button id="clear-ink" class="wide" type="button" title="Living sources continue painting while motion is running">Clear material</button>
 				<p id="clear-hint" class="clear-hint" hidden>Living sources will keep painting. Pause or remove them to keep the canvas clear.</p>
 			</div>
 			</section>

@@ -25,3 +25,6 @@ in url i recommend save difference, but in files and clipboard - whole preset.
 it was implemented in
 draft/prototype/deepseek41-b3.html
 but i am not sure is base64 good, can url keep all (non default) values as arg=value or better to encode. maybe if small changes then better to store param=value, and when a lot of changes - all. because changes are related to initial then some generic base preset should be saved and be stable after we will make final version of this app.
+
+
+add presets, round insignificant float and skip values if engine allow.

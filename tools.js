@@ -12,7 +12,7 @@ const tools = {
 	addRandom: toolsAddRandom, randomizeSources: toolsRandomizeSources, randomFill: toolsRandomFill,
 	randomSlots: toolsRandomSlots, defaultSlots: toolsDefaultSlots,
 	removeSelected: toolsRemoveSelected, toggleAutoFlow: toolsToggleAutoFlow,
-	clearSources: toolsClearSources, deselect: toolsDeselect,
+	clearSources: toolsClearSources, clearGear: toolsClearGear, deselect: toolsDeselect,
 	restore: toolsRestore, restoreSettings: toolsRestoreSettings, restoreSources: toolsRestoreSources,
 	moveWithGroup: toolsMoveWithGroup
 };
@@ -454,6 +454,15 @@ function toolsClearSources() {
 	tools.sources.length = 0;
 	tools.selected = null;
 	toolsNotify();
+}
+
+// erases one gear's material (ink or particles) and its own color tint
+function toolsClearGear(gear) {
+	if (!gear) return false;
+	if (typeof particles !== 'undefined' && particles.mode !== 'off') particles.clearGear(gear);
+	else ink.clearGear(gear);
+	gears.setTint(gear, null);
+	return true;
 }
 
 function toolsPreview(ctx) {
